@@ -57,8 +57,10 @@ jobs:
         run: brew install shellcheck
 
       # Local gate ≡ CI gate: fmt-check + lint + test + tokens-check +
-      # contract-check + secret-check + TD-2 gates + swift-lint + shell-check.
-      # Citation gate SKIPs here (vendor is dev-only, submodules:false).
+      # contract-check + secret-check + TD-2 gates + Phase R gates
+      # (file-length ratchet, module-deps, ui-atomicity, scaffold self-test)
+      # + swift-lint + shell-check. Citation gate SKIPs here (vendor is
+      # dev-only, submodules:false).
       - name: make check
         run: make check
 
