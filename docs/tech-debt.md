@@ -29,27 +29,6 @@ land here instead of inflating code comments or review prose (user directive
 - **Trigger:** Phase 1 merge train complete (1.4 + 1.5b landed).
 - **Owner:** integrator demo pass, not a code lane.
 
-## TD-4 — REST SSE delta visibility (live finding 2026-12-23)
-
-- **What:** `dokk ask` new-chat path: server persisted the exact reply
-  (`chats show` → `assistant: DOKK-LIVE-OK`) but the CLI printed no text
-  deltas ("tool-only or empty response"). Either REST chunks carry a shape
-  `delta_text()` doesn't read, or the server routes deltas elsewhere on the
-  new-chat path. Relates to completions.json x-needs-human item 2 (REST vs
-  socket duplication, unverified).
-- **Live evidence (Lane 1.6 `dokk verify` + integrator re-run with the
-  realtime feature enabled):** REST SSE = **0 chunks in 30 s**, twice, while
-  the server persists the reply — REST carries no deltas on the new-chat
-  path. Socket = connected with the real sid, **events flowing** (1
-  tool/status event inside the 30 s probe window; no text delta observed
-  YET — the agentic loop runs tools before the answer phase, so the probe
-  window likely ends too early).
-- **Remaining:** sustained socket observation — the 1.5b streaming UI demo
-  is the decisive capture (continuous listen, not a 30 s window). If deltas
-  still don't arrive, inspect `chat:completion` envelope variants vs
-  `decode_envelope` and the vendor emission sites (realtime.json cites).
-- **Owner:** Lane 1.5b demo capture; fix in the owning layer (P6).
-
 ## TD-5 — Chat UI follow-ups (J7 non-blocking, 2026-12-23)
 
 - **What:** (1) ChatStreamView.swift:317 hardcodes model id `qwen3.8-max`
@@ -57,8 +36,25 @@ land here instead of inflating code comments or review prose (user directive
   a later lane; (2) parseToolName/parseCitation duplicated between
   DokkCoreBridge.swift and ChatStreamModel.swift with minor signature
   differences — dedup into one shared parser; (3) app roots hardcode the
-  rocket-server URL and DokkCoreBridge carries a DEBUG-only Keychain seed
-  from the CLI session (TD-3 demo) — replace with in-app PKCE login UI
-  (FFI login()/DokkLoginPrompt already exist) + a server settings surface.
+  rocket-server URL and DokkCoreBridge carries a DEBUG-only seed from the
+  CLI session (TD-3 demo) — replace with in-app PKCE login UI (FFI
+  login()/DokkLoginPrompt already exist) + a server settings surface;
+  (4) DEBUG-sim builds use FileSessionStore (container file) because the
+  sim keychain rejects ad-hoc signatures (-34018) and fake-team
+  entitlements make SpringBoard deny launch — real-device iOS session
+  path is untested until a dev-team signing identity exists.
 - **Trigger:** model-picker/settings lane (Wave 2 UI) / next apple refactor.
 - **Owner:** swift-apple lane; integrator schedules.
+
+## TD-6 — CLI `ask` cannot show new-chat text (REST-only consumer)
+
+- **What:** TD-4 live verdict (2026-12-23): on the vendor-native new-chat
+  path text deltas route exclusively via socket.io; REST SSE carries zero
+  chunks. `dokk ask` is REST-only, so new-chat replies print nothing even
+  though the server persists them. Give `ask` a socket subscribe path when
+  a PKCE session exists (reuse SocketIoRealtime + the verify probe's
+  observation loop), keeping REST for API-key mode.
+- **Trigger:** Wave 2 CLI lane (or integrator follow-up before the demo
+  narrative claims `ask` streams).
+- **Owner:** dokk-cli lane; contract evidence in completions.json
+  x-dokk-note.resolution.

@@ -161,6 +161,28 @@ to open-webui), combinations allowed.
   OWUI API docs — the `parent_id: null` new-chat path is non-obvious from the
   `POST /api/chat/completions` description).
 
+## UC-9 — REST SSE carries zero chunks on the new-chat path while the reply persists
+
+- Evidence: live capture 2026-12-23 (`dokk verify`, rocket-server v0.14.3,
+  PKCE session): same new-chat request (`parent_id:null`, chat_id omitted)
+  observed on both transports — REST SSE 0 chunks / 0 delta chars in 90 s,
+  socket.io 20 events / 16 delta chars with the exact reply. Vendor context:
+  `main.py:1774-1775`, `:1808` (REST error-body suppression when
+  session_id+chat_id present), `utils/chat.py:234-240` +
+  `middleware.py:7279` (stream dispatch / [DONE]); the success-path REST
+  generator yields nothing for new chats even with session_id omitted
+  (mechanism line-level unverified — live observation is the ground truth).
+- Why it's odd: a REST client that follows the documented completions
+  contract sees an empty stream for a reply the server persists — silent
+  data loss for every non-socket consumer, with no error and no [DONE]
+  payload carrying the text.
+- Dokk resolution: socket-first streaming (rule 2/3) is the primary path;
+  `verify` reports both transports side by side; CLI `ask` socket path
+  tracked as TD-6. Status: `improved` (Dokk-native socket streaming +
+  explicit TD-4 verdict in completions.json x-dokk-note) +
+  `upstream-candidate` (REST SSE should carry the delta stream or the
+  socket-only routing should be documented).
+
 > Provenance: head-start J1 mining drafts (2026-12-23; 302/302 draft
 > file:line refs machine-verified). Register citations re-verified against
 > the pinned submodule in lane review. Slices land in `docs/api/domains/`

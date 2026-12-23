@@ -20,14 +20,23 @@
         "summary": "Server-side agentic completion (MCP, RAG, open-terminal, subagent loop run on the server)",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:1098-1104 (@app.post('/api/chat/completions') :1098; alias @app.post('/api/v1/chat/completions') :1099 marked 'Experimental: Compatibility with OpenAI API'; async def chat_completion :1100; request: Request :1101; form_data: dict :1102; user=Depends(get_verified_user) :1103)",
         "description": "OpenAI-compatible surface on top of the OWUI agent loop. Dokk always sends the rule-3 quad. Because the body is an unvalidated dict, a wrong/missing key fails SILENTLY or mid-request, not at the boundary — Dokk must serialize exactly the contracted shape. Dokk never orchestrates tools, retrieval, or agents client-side (rule 3, rule 5: subagents are Workspace Models selected by model id).",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["model", "messages", "id", "stream"],
+                "required": [
+                  "model",
+                  "messages",
+                  "id",
+                  "stream"
+                ],
                 "x-dokk-rule3": "id and stream:true are always REQUIRED FROM DOKK; chat_id is REQUIRED for existing chats and OMITTED on the new-chat path (parent_id:null — see x-dokk-new-chat; CLAUDE.md rule 3 as amended 2026-12-23). session_id is REQUIRED whenever a realtime socket.io connection exists and MUST be omitted when none does — per docs/plans/audit-2026-12-23.md §2.1 (2026-12-23 correction of A5): it is the socket.io connection id (sid), never the PKCE auth-session id, never derived from SessionTokens, never fabricated. Server-side evidence shows all four are read with None/'' defaults (main.py:1269 chat_id, :1255 id, :1305 session_id) plus utils/chat.py:181/234 truthy stream — the REQUIRED-ness is Dokk policy binding the request to a persisted DAG node + socket, not server validation.",
                 "properties": {
                   "model": {
@@ -37,7 +46,9 @@
                   },
                   "messages": {
                     "type": "array",
-                    "items": { "$ref": "#/components/schemas/CompletionMessage" },
+                    "items": {
+                      "$ref": "#/components/schemas/CompletionMessage"
+                    },
                     "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:1315-1321 (chat_context copies role=='system' messages from form_data['messages']); frontend builds them from the flattened DAG (src/lib/components/chat/Chat.svelte:5769-5781 message-object mapping + filter)",
                     "description": "OpenAI-style {role, content} objects. For Dokk: built from the flattened currentId→root branch PLUS the new user message (A13) — the server persists the DAG itself from chat_id + message ids; messages carry the conversation context. The vendor frontend may omit messages when empty (Chat.svelte:5800 '...(messages.length > 0 ? { messages } : {})'); Dokk always sends a non-empty array."
                   },
@@ -60,7 +71,9 @@
                   },
                   "stream": {
                     "type": "boolean",
-                    "enum": [true],
+                    "enum": [
+                      true
+                    ],
                     "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/chat.py:181 (router path: form_data.get('stream') == True — STRICT equality) and :234-240 (ollama path: truthy → StreamingResponse media_type='text/event-stream'); backend/open_webui/main.py:1725-1726 (stream + usage capability → stream_options.include_usage); frontend default true: src/lib/components/chat/Chat.svelte:5710-5714 (model/params/settings stream_response ?? true)",
                     "description": "DOKK-REQUIRED true (rule 3; A25: Dokk's serializer must make stream:false unconstructible). Server tolerates false (non-streaming dict response, utils/middleware.py:7292-7293) — Dokk never does."
                   }
@@ -82,7 +95,9 @@
               }
             }
           },
-          "401": { "description": "Session invalid (get_verified_user) — re-run PKCE, never fall back to an API key for realtime (rule 2)." },
+          "401": {
+            "description": "Session invalid (get_verified_user) — re-run PKCE, never fall back to an API key for realtime (rule 2)."
+          },
           "x-dokk-other-statuses": "The handler raises through FastAPI defaults: model resolution failures become 500s (Exception('Model not found') at main.py:1170/:1229 and utils/chat.py:139 — untyped dict body means nothing produces a clean 422 on this route; see :1102 form_data: dict)."
         },
         "x-dokk-response-contract": {
@@ -95,7 +110,8 @@
           "observation": "dokk verify (Lane 1.6 live suite, 2026-12-23) against rocket-server.falcon-lydian.ts.net:8443 (OWUI v0.14.3, PKCE session): the REST SSE stream_try_collect() on the new-chat path (parent_id:null, chat_id omitted, session_id omitted) returns ZERO chunks in 30 seconds. The dokk ask command also shows no text deltas ('tool-only or empty response') but the server persists the assistant reply (observed 2026-12-23, TD-4: server persisted DOKK-LIVE-OK but CLI printed no deltas). This confirms the socket-authoritative contract: REST SSE on the new-chat path produces no delta-carrying chunks. The socket round-trip probe (session_id=sid) is SKIPped in this run because the realtime feature is not enabled in dokk-cli — add `features = [\"realtime\"]` to the dokk-owui dep for the socket comparison. Conclusion: text deltas on the new-chat path require the socket.io transport; REST SSE is either empty or carries non-delta frames only.",
           "date": "2026-12-23",
           "server": "rocket-server.falcon-lydian.ts.net:8443 (OWUI v0.14.3, vendor dd63cdd5)",
-          "x-needs-human": "Socket-first comparison still needed — the integrator must enable the realtime feature in dokk-cli/Cargo.toml to run the socket round-trip probe. Then compare: does the socket carry text deltas when REST SSE is empty?"
+          "x-needs-human": "Socket-first comparison still needed — the integrator must enable the realtime feature in dokk-cli/Cargo.toml to run the socket round-trip probe. Then compare: does the socket carry text deltas when REST SSE is empty?",
+          "resolution": "2026-12-23 integrator live capture (dokk verify, probe fixed in 0144d51: observe past REST SSE close, 90s socket window): socket-deltas PASS — 20 events, 16 delta chars, exact reply 'SOCKET-TEST-PASS' over /ws/socket.io while REST SSE carried 0 chunks on the SAME new-chat request. Conclusion: on the vendor-native new-chat path text deltas route EXCLUSIVELY via socket.io; REST SSE is silent (server still persists the reply). Socket-first streaming (rule 2/3) is the correct client architecture; REST-only consumers cannot show new-chat text (CLI ask follow-up tracked as TD-6)."
         },
         "x-dokk-new-chat": {
           "summary": "Vendor-native new-chat flow — DO NOT fabricate a client-side chat_id",
@@ -121,19 +137,29 @@
     "schemas": {
       "CompletionMessage": {
         "type": "object",
-        "required": ["role", "content"],
+        "required": [
+          "role",
+          "content"
+        ],
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:1315-1321 (server reads role/content from messages for chat_context; content is a plain string on this path)",
         "properties": {
-          "role": { "type": "string", "enum": ["user", "assistant", "system"] },
-          "content": { "type": "string" }
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant",
+              "system"
+            ]
+          },
+          "content": {
+            "type": "string"
+          }
         },
         "x-dokk-note": "undocumented — do not rely: multimodal content parts, tool_calls arrays, name field, and the frontend's extended message objects (id/timestamp/sources/model — Chat.svelte:5769-5776 / :4334-4341). Dokk sends role/content only; the DAG lives server-side, not in these request messages."
       }
     }
   },
   "x-needs-human": [
-    "Carried verbatim from docs/plans/audit-2026-12-23.md §2.1 (lines 165-168): 'CLAUDE.md rule 3 says session_id is always REQUIRED. Vendor omits it when the socket is disconnected. Rule 3 should be amended to \"required whenever a realtime connection exists; never fabricated\" so the playbook stops mandating a value the client cannot always have.' The slice encodes the vendor truth; the playbook amendment awaits the integrator.",
-    "REST SSE content when a socket is connected: verified that stream dispatch and [DONE] exist (utils/chat.py:234-240, middleware.py:7279) and that ERROR bodies are suppressed over REST when session_id+chat_id are present (main.py:1774-1775, :1808), but NOT verified whether success-path REST chunks still duplicate the full delta stream once the socket also has it (streaming_chat_response_handler internals). Lane 1.1 must confirm live (rocket-server) that Dokk can treat REST as a pure fallback without double-appending deltas, or amend the reconciliation rule.",
     "parent_id / user_message scope (partially resolved 2026-12-23): new-chat creation via parent_id:null is now contracted and live-verified (x-dokk-new-chat, fix/ask-new-chat). Still uncontracted: non-null parent_id (DAG branching, main.py:1238-1240) and the full user_message node object (:1261) — branch/append goes through the chats domain + flattened messages. Confirm that exclusion is intentional product policy rather than a gap — a human contract decision per rule 4.",
     "model-not-found status code: Exception('Model not found') (main.py:1170/:1229; utils/chat.py:139) is a bare Exception, not HTTPException — the resulting status (500 vs 400 depending on FastAPI version handling) is asserted nowhere in vendor code paths I can cite. Record the observed live status in Phase 1.6 before Dokk maps it to a Network/Api error variant."
   ]
