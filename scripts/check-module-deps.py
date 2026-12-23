@@ -61,7 +61,17 @@ LAYERS = {
     "crates/dokk-owui/src/socketio/tests/decode.rs": "infrastructure",
     "crates/dokk-owui/src/socketio/tests/client.rs": "infrastructure",
     "crates/dokk-owui/src/transport.rs": "infrastructure",
+    "crates/dokk-owui/src/transport/types.rs": "infrastructure",
+    "crates/dokk-owui/src/transport/trait_mod.rs": "infrastructure",
+    "crates/dokk-owui/src/transport/encoding.rs": "infrastructure",
+    "crates/dokk-owui/src/transport/http.rs": "infrastructure",
+    "crates/dokk-owui/src/transport/path.rs": "infrastructure",
+    "crates/dokk-owui/src/transport/tests.rs": "infrastructure",
     "crates/dokk-owui/src/mock.rs": "infrastructure",
+    "crates/dokk-owui/src/mock/routing.rs": "infrastructure",
+    "crates/dokk-owui/src/mock/guard.rs": "infrastructure",
+    "crates/dokk-owui/src/mock/transport.rs": "infrastructure",
+    "crates/dokk-owui/src/mock/tests.rs": "infrastructure",
 }
 FORBIDDEN = {
     "reqwest": r"\breqwest\b",
