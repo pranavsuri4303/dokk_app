@@ -512,12 +512,20 @@ private func parseToolName(json: String) -> String {
     return "tool"
 }
 
+/// Parse a citation from the vendor wire shape:
+/// `{source: {name, url?}, document: [...], metadata: [{source, name}]}`.
+/// Title always comes from `source.name`. URL is `source.url` with a
+/// fallback to `metadata[0].source` for `view_file` / `fetch_url` variants
+/// that carry the locator in metadata instead of inside `source`.
 private func parseCitation(json: String) -> (title: String, url: String)? {
     guard let data = json.data(using: .utf8),
-        let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        let source = obj["source"] as? [String: Any]
     else { return nil }
-    let title = obj["title"] as? String ?? obj["name"] as? String ?? "source"
-    let url = obj["url"] as? String ?? obj["link"] as? String ?? ""
+    let title = source["name"] as? String ?? "source"
+    let url = source["url"] as? String
+        ?? (obj["metadata"] as? [[String: Any]])?.first?["source"] as? String
+        ?? ""
     return (title: title, url: url)
 }
 

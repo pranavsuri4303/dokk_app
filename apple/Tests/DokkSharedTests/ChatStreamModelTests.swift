@@ -267,7 +267,7 @@ final class ChatStreamModelTests: XCTestCase {
 
     @MainActor
     func testCitationAppearsInStream() async {
-        let citeJson = #"{"title":"Dokk docs","url":"https://dokk.dev"}"#
+        let citeJson = #"{"source":{"name":"Dokk docs","url":"https://dokk.dev"},"document":["Dokk docs"],"metadata":[{"source":"https://dokk.dev","name":"Dokk docs"}]}"#
         let events: [DokkCore.DokkStreamEvent] = [
             deltaEvent(text: "Citations:"),
             sourceEvent(json: citeJson),

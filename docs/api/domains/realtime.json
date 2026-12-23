@@ -144,8 +144,8 @@
       }
     },
     "source": {
-      "description": "data IS the citation object itself (not wrapped): {source:{name,url}, document[], metadata[]}.",
-      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:933 (event_emitter({'type':'source','data':source})), :5596-5613 (url_citation shape)"
+      "description": "data IS the citation object itself (not wrapped): {source:{name[,url]}, document[], metadata[]}. source.name is always the display title. source.url is optional (present only in url_citation variant); view_file / knowledge_files / fetch_url variants carry the locator in metadata[0].source instead. x-source below covers all four variants.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:933 (event_emitter({'type':'source','data':source})), :494-509 (view_file source shape), :517-528 (fetch_url source shape), :553-558 (knowledge_files source shape), :5596-5613 (url_citation source shape)"
     },
     "chat:message:error": {
       "description": "data = {error:{content}} where content is a string or an object; some paths add done:true. Dokk stringifies non-string content as JSON.",
