@@ -4,7 +4,7 @@
 CARGO ?= cargo
 PYTHON ?= python3
 
-.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check secret-check check cli ffi release app ios-sim clean
+.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check wire-coverage-check comment-check realtime-check frozen-check swift-lint swift-fmt shell-check ci-lint
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -18,8 +18,13 @@ fmt-check: ## Fail if Rust code is not formatted
 lint: ## Clippy across the whole workspace, warnings are errors
 	$(CARGO) clippy --workspace --all-targets -- -D warnings
 
-test: ## Run all Rust tests
-	$(CARGO) test --workspace
+test: ## Run all Rust tests (nextest when installed — compact output; doctests via cargo)
+	@if command -v cargo-nextest >/dev/null 2>&1; then \
+		$(CARGO) nextest run --workspace --status-level fail --final-status-level slow; \
+		$(CARGO) test --doc --workspace; \
+	else \
+		$(CARGO) test --workspace; \
+	fi
 
 tokens: ## Regenerate design token outputs (DokkTheme.swift, tokens.css)
 	$(PYTHON) scripts/gen-tokens.py
@@ -30,13 +35,43 @@ tokens-check: ## Fail if generated token outputs are stale
 contract: ## Regenerate the aggregated OpenAPI contract from per-domain slices
 	$(PYTHON) scripts/gen-contract.py
 
-contract-check: ## Fail if the generated contract is stale
+contract-check: ## Lane-safe: validate domain slices (aggregate freshness is main-only, R3)
+	$(PYTHON) scripts/gen-contract.py --check-domains
+
+contract-aggregate-check: ## Main/integrator only: fail if the generated aggregate is stale
 	$(PYTHON) scripts/gen-contract.py --check
 
 secret-check: ## Fail if tracked files contain credential-shaped values (R9)
 	./scripts/secret-scan.sh
 
-check: fmt-check lint test tokens-check contract-check secret-check ## Full pre-commit gate (what CI runs)
+citations-check: ## Validate contract x-source citations against vendor (skips without vendor)
+	$(PYTHON) scripts/check-citations.py
+
+wire-coverage-check: ## R4: every implemented endpoint has a MockTransport wire test
+	$(PYTHON) scripts/check-wire-coverage.py
+
+comment-check: ## Comment-density ratchet (TD-1); ARGS="--diff main" for lane scope
+	$(PYTHON) scripts/check-comment-density.py $(ARGS)
+
+realtime-check: ## Rules 2/3 realtime grep-checks as a script (retro 2026-12-23)
+	$(PYTHON) scripts/check-realtime.py
+
+frozen-check: ## R2 freeze + R1 ownership vs a diff; ARGS="--base main --domain <d>..."
+	$(PYTHON) scripts/check-frozen-files.py $(ARGS)
+
+swift-lint: ## swift-format lint (bundled toolchain; generated code excluded)
+	./scripts/swift-lint.sh
+
+swift-fmt: ## Format Swift sources in place (generated code excluded)
+	./scripts/swift-lint.sh --fix
+
+shell-check: ## shellcheck all shell scripts
+	shellcheck scripts/*.sh
+
+ci-lint: ## actionlint the CI workflow
+	actionlint .github/workflows/*.yml
+
+check: fmt-check lint test tokens-check contract-check secret-check citations-check wire-coverage-check comment-check realtime-check swift-lint shell-check ## Full pre-commit gate (what CI runs)
 
 cli: ## Run the Dokk CLI, e.g. make cli -- -- ARGS="models"
 	$(CARGO) run -p dokk-cli -- $(ARGS)

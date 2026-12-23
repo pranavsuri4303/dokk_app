@@ -115,7 +115,22 @@ def main() -> None:
         action="store_true",
         help="do not write; exit 1 if output on disk differs from generated content",
     )
+    parser.add_argument(
+        "--check-domains",
+        action="store_true",
+        help="lane-safe validation: every slice parses and has the required structure; "
+        "aggregate freshness is NOT checked (integrator regenerates on main, R3)",
+    )
     args = parser.parse_args()
+
+    if args.check_domains:
+        slices = load_slices()
+        for sl, p in zip(slices, sorted(DOMAINS_DIR.glob("*.json"))):
+            for key in ("openapi", "info", "paths"):
+                if key not in sl:
+                    fail(f"{p.name} missing required top-level key {key!r}")
+        print(f"gen-contract: {len(slices)} domain slice(s) valid")
+        return
 
     content = generate()
 
