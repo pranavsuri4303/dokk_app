@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dokk — Open WebUI v0.14.3 contract slice: realtime (socket.io events)",
-    "version": "0.14.3-slice.realtime.1-draft",
+    "version": "0.14.3-slice.realtime.2-draft",
     "description": "DRAFT domain slice (2026-12-23) for the realtime socket.io transport that Dokk consumes at /ws/socket.io. This slice documents the CONNECT handshake, token rotation, chat-room join/leave, and the structured event envelope that the server emits. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3), backend/open_webui/socket/main.py. Dokk's consumer is crates/dokk-owui/src/realtime.rs (RealtimeTransport trait, EventEnvelope, RealtimeEvent enum).",
     "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
   },
@@ -20,27 +20,80 @@
     "token_rotation": "In-place via user-join event (socket/main.py:801-805). NEVER use session:refresh — it is browser-cookie-only (socket/main.py:808-819, requires via_cookie=True)."
   },
   "x-dokk-events": {
-    "description": "All server→client stream events arrive on Socket.IO event name 'events' (realtime.rs:47: EVENTS_EVENT_NAME). The envelope is {chat_id, message_id, internal?, data: {type, data}} per socket/main.py:1902-1913.",
+    "description": "All server→client stream events arrive on Socket.IO event name 'events' (realtime.rs: EVENTS_EVENT_NAME), but the envelope is NOT universal: each emitting handler builds its own shape and only `data: {type, data?}` is present on every variant. Corrected 2026-12-23 (wire-verifier fix round): the previous universal {chat_id, message_id, internal?, data} claim was refuted by typing (socket/main.py:1085-1096, no message_id) and access:updated (socket/main.py:696, no ids at all). Dokk's EventEnvelope makes every key except `data` optional; variants it does not decode surface verbatim as RealtimeEvent::Unrecognized (rule 4), and message-scoped kinds missing their ids are treated as malformed, never guessed.",
     "envelope_shape": {
       "chat_id": {
         "type": "string",
-        "description": "Chat the event belongs to.",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1906"
+        "description": "OPTIONAL. Chat the event belongs to. Present on message events, shared chat-room copies, typing, chat:presence, chat:access, and chat:children. ABSENT on session/global notices (access:updated, notifications:changed, note:updated, canvas/artifact access updates).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1906 (present); :696, models/notifications.py:89, tools/builtin.py:94, routers/users.py:487 (absent)"
       },
       "message_id": {
         "type": "string",
-        "description": "Assistant message the event belongs to.",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1907"
+        "description": "OPTIONAL. Assistant message the event belongs to. Present ONLY on message events and shared chat-room copies. ABSENT on typing, chat:presence, chat:access, chat:children, and all data-only notices.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1907, :1951 (present); :1085-1096 (typing), :290-301 (presence), :847 (chat:access), utils/subagents.py:639 (chat:children), :696 (access:updated) — all omit it"
       },
       "internal": {
         "type": "boolean",
-        "description": "True for internal/subagent events. Vendor adds {'internal': True} when the event is internal or came from a subagent run; the web UI shows no notifications for these. The key is OMITTED (not false) for ordinary events — Dokk's EventEnvelope uses #[serde(default)] so it deserializes as false when absent. Lane 1.1 uses this to suppress internal events natively (rule 5: subagents are server-side Workspace Models).",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1906-1908 (**({'internal': True} if internal or request_info.get('subagent') else {}))"
+        "description": "OPTIONAL, message-event emitter only. True for internal/subagent events. Vendor adds {'internal': True} when the event is internal or came from a subagent run; the web UI shows no notifications for these. The key is OMITTED (not false) for ordinary events — Dokk's EventEnvelope uses #[serde(default)] so it deserializes as false when absent. The decoder suppresses internal events natively (rule 5: subagents are server-side Workspace Models). No other emitter ever sets this key.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1908-1909 (**({'internal': True} if internal or request_info.get('subagent') else {}))"
+      },
+      "user_id": {
+        "type": "string",
+        "description": "OPTIONAL. Sending user id on shared chat-room copies and typing events. Absent on direct message events and data-only notices.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1952 (shared copy), :1089 (typing)"
+      },
+      "user": {
+        "type": "object",
+        "description": "OPTIONAL. Sender identity {id, name} on typing events only. Dokk keeps it opaque and verbatim (rule 4); no product decoding yet.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1090 ('user': {'id': sender.id, 'name': sender.name})"
+      },
+      "shared": {
+        "type": "boolean",
+        "description": "OPTIONAL. True on chat-room broadcast copies: the shared event filter, typing, chat:presence, and chat:access. Absent (not false) on direct user-room events.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1953 (shared copy), :1091 (typing), :294 (presence), :847 (chat:access)"
       },
       "data": {
         "type": "object",
-        "description": "Typed inner payload {type, data}. The type field carries the event kind; data is kind-specific.",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1910 ('data': event_data)"
+        "description": "Typed inner payload {type, data?} — the ONLY universal key. The type field carries the event kind; the inner data key is itself optional (access:updated carries {type} only).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1910 ('data': event_data); :696 ({'data': {'type': 'access:updated'}} — no inner data)"
+      }
+    },
+    "envelope_variants": {
+      "description": "Per-emitter envelope shapes on event name 'events'. Dokk's EventEnvelope models the union (every key except data optional). Added 2026-12-23 fix round after wire verification refuted the universal-envelope claim.",
+      "message": {
+        "shape": "{chat_id, message_id, internal?, data}",
+        "emitted_to": "user:{id} room (or the temporary-chat owner's session)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1903-1913"
+      },
+      "shared_chat_room_copy": {
+        "shape": "{chat_id, message_id, user_id, shared: true, data}",
+        "emitted_to": "chat:{chat_id} room, skip_sid=requester; chat:completion copies are key-filtered (done/error/usage/finish_reason/content/selected_model_id/sources/output/sequence)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1947-1958 (emit), :1932-1945 (filter)"
+      },
+      "typing": {
+        "shape": "{chat_id, user_id, user: {id, name}, shared: true, data: {type: 'typing', data: {typing}}}",
+        "emitted_to": "chat:{chat_id} room, skip_sid=sender; emitted by the events:chat handler, NOT the event emitter; no message_id, no internal",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1085-1096"
+      },
+      "chat_presence": {
+        "shape": "{chat_id, shared: true, data: {type: 'chat:presence', data: {users}}}",
+        "emitted_to": "chat:{chat_id} room; no message_id",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:290-301"
+      },
+      "chat_access": {
+        "shape": "{chat_id, shared: true, data: {type: 'chat:access', data: {}}}",
+        "emitted_to": "chat:{chat_id} room via refresh_access; no message_id",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:847 (ItemAccess.event), :915 (sio.emit('events', access.event, room=room))"
+      },
+      "chat_children": {
+        "shape": "{chat_id, data: {type: 'chat:children'}}",
+        "emitted_to": "user:{id} room; no message_id, no inner data",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/subagents.py:639, :961"
+      },
+      "data_only_notice": {
+        "shape": "{data: {type, data?}} — no chat_id, no message_id, no internal",
+        "kinds": ["access:updated", "notifications:changed", "note:updated", "canvas:access:updated", "artifact:access:updated"],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:696 (access:updated to=sid), :861 (canvas:access:updated), :869 (artifact:access:updated); routers/users.py:487 (access:updated broadcast); models/notifications.py:89 (notifications:changed); tools/builtin.py:94 (note:updated)"
       }
     }
   },
@@ -112,7 +165,42 @@
     },
     "internal_suppression": {
       "description": "Envelopes with internal:true (internal/subagent bookkeeping) are suppressed natively by Dokk's decoder — rule 5: subagents are server-side Workspace Models; their bookkeeping is not user-facing.",
-      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1906-1908"
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1908-1909"
+    },
+    "variant_envelope_kinds": {
+      "description": "Fix-round append (2026-12-23): kinds emitted on event name 'events' with NON-message envelopes (see x-dokk-events.envelope_variants). Dokk parses all of them (EventEnvelope ids optional) and surfaces them verbatim as RealtimeEvent::Unrecognized until a product lane decodes them; none are silently dropped, none are guessed (rule 4).",
+      "typing": {
+        "envelope": "{chat_id, user_id, user: {id, name}, shared: true, data: {type: 'typing', data: {typing: bool}}} — NO message_id",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1085-1096 (events:chat typing handler; room=chat:{chat_id}, skip_sid=sender)"
+      },
+      "access:updated": {
+        "envelope": "{data: {type: 'access:updated'}} — no chat_id, no message_id, no inner data",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:696 (disconnect_sessions_for_users, to=sid before disconnect); routers/users.py:487 (default-permissions change, broadcast)"
+      },
+      "notifications:changed": {
+        "envelope": "{data: {type: 'notifications:changed'}} — data only",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/notifications.py:89 (emit_changes, room=user:{user_id})"
+      },
+      "note:updated": {
+        "envelope": "{data: {type: 'note:updated', data: <note.model_dump()>}} — data only; payload opaque to Dokk",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/tools/builtin.py:94 (_emit_note_updated, to=note:{note.id})"
+      },
+      "chat:children": {
+        "envelope": "{chat_id, data: {type: 'chat:children'}} — no message_id, no inner data",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/subagents.py:639, :961 (room=user:{user.id})"
+      },
+      "chat:presence": {
+        "envelope": "{chat_id, shared: true, data: {type: 'chat:presence', data: {users: [{id, name}]}}} — no message_id",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:290-301 (publish_chat_presence, room=chat:{chat_id})"
+      },
+      "chat:access": {
+        "envelope": "{chat_id, shared: true, data: {type: 'chat:access', data: {}}} — no message_id",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:847 (ItemAccess.event for chat rooms), :915 (refresh_access emit)"
+      },
+      "canvas:access:updated / artifact:access:updated": {
+        "envelope": "{data: {type, data: {id}}} — data only",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:861 (canvas), :869 (artifact), :1501 (canvas re-check)"
+      }
     }
   },
   "paths": {
