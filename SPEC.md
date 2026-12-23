@@ -9,6 +9,11 @@ truth. Dokk is a thin client for everything the server owns (auth, history, RAG,
 agentic loops) and a power tool for everything the server cannot do (native git
 browsing, embedded terminal, local model fallback).
 
+> **Scope note (2026-12-23):** v1 expanded to native-everywhere (macOS,
+> Windows, Linux, iOS, Android) over the shared Rust core — see "Non-goals
+> and scope" below and `docs/plans/scope-2026-12-23-native-everywhere.md`.
+> The full product-statement restructure follows the core seams.
+
 **Target users:** developers and power users running private AI infrastructure who
 want their chat history, knowledge bases, and agent tools to follow them across
 devices via their own server, while keeping native speed, keyboard-driven workflows,
@@ -132,8 +137,10 @@ Exit criteria:
 - No client-side RAG pipeline, embeddings, or retrieval — the server owns it.
 - No client-side agent/MCP orchestration — the agentic loop stays server-side.
 - **Platform scope (amended 2026-12-23):** v1 ships native macOS, Windows,
-  Linux, iOS, and Android apps over the shared Rust core; web via the
-  WASM-ready core. See `docs/plans/scope-2026-12-23-native-everywhere.md`.
+  Linux, iOS, and Android apps over the shared Rust core. Web via the
+  WASM-ready core remains a target; v1 inclusion is unconfirmed (open
+  question in the scope record). See
+  `docs/plans/scope-2026-12-23-native-everywhere.md`.
 - **Multi-user (amended 2026-12-23):** per-user spaces on the server are in
   scope; backend (OWUI on the Linux server vs Supabase) decided at the
   post-core restructure. Server-mediated GitHub repo→project→KB/memory

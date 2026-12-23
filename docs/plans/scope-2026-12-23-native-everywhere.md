@@ -52,5 +52,6 @@ the v1 backend starting point.
   component; GitHub App vs OAuth; per-user space isolation.
 - Which OSS projects to mine, and which features map to which seams.
 
-Research outputs land in `/tmp/dokk-research/` and fold into the v3 docs at
-restructure time.
+Research outputs land in `/tmp/dokk-research/` (volatile scratch) and are
+folded into tracked `docs/research/` + the v3 docs at restructure time, so
+nothing the restructure depends on lives only in `/tmp`.
