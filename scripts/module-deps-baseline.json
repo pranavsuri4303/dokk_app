@@ -1,0 +1,5 @@
+{
+  "crates/dokk-owui/src/realtime.rs": [
+    "auth-module"
+  ]
+}
