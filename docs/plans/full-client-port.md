@@ -164,7 +164,14 @@ Multipart{parts}}`** + optional headers + query builder on `TransportRequest`;
 MockTransport records body kind/content-type, query-aware routes, auth-route
 guard, **scripted chunked stream mock** (split UTF-8/JSON) (A20);
 `RealtimeTransport` WS seam trait (object-safe, async, ungated) +
-`socketio.rs` stub; `tokio-tungstenite` (rustls) cfg-gated (R7).
+`socketio.rs` stub. **Amended 2026-12-23 (spike verdict supersedes the
+original `tokio-tungstenite` (rustls) line):** per
+`docs/spikes/socketio-client.md`, adopt `socketio-next =0.2.1` (exact pin,
+rustls, live-verified vs python-socketio 5.16.2) behind the seam instead of
+hand-rolling on tokio-tungstenite. No socket dependency lands in 0.3 — the
+dep + MSRV 1.80→1.85 bump arrive via the integrator's dedicated
+`chore/deps-socketio` PR before Lane 1.1. Concrete native clients stay
+`#[cfg(not(target_arch = "wasm32"))]` (R7); the trait and stub are ungated.
 
 **0.4 `refactor/core-seams`** — `lib.rs` → `ffi/` modules + stubs;
 `pub(crate) dispatch` helper + documented per-domain `impl DokkController`
