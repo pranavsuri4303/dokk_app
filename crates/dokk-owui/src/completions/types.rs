@@ -1,48 +1,4 @@
-//! Completion request/response types (contract rule 3).
-//!
-//! Two request paths exist, matching vendor v0.14.3 exactly:
-//!
-//! **Existing chat** — `POST /api/chat/completions` MUST include `chat_id`,
-//! `id`, `session_id`, and `stream: true`. That exact quad is what makes Open
-//! `WebUI` run its own server-side agentic loop (MCP / RAG / open-terminal /
-//! subagents) — Dokk never orchestrates tools client-side. The field names
-//! `chat_id` and `session_id` are **`snake_case` on the wire**; that is the
-//! contract, not an oversight.
-//!
-//! **New chat** — the vendor-native flow sends `parent_id: null` and OMITS
-//! `chat_id` entirely (vendor `main.py:1238`: `is_new_chat = 'parent_id' in
-//! form_data and form_data['parent_id'] is None and not form_data.get('chat_id')`).
-//! The server assigns a `chat_id` server-side (`main.py:1329-1330`:
-//! `metadata['chat_id'] = str(uuid4())`), builds the full DAG history
-//! (`main.py:1407-1445`), and persists it. Sending a client-fabricated uuid
-//! as `chat_id` against a non-existent chat raises `404 NOT_FOUND`
-//! (`main.py:1562-1564`). Use [`CompletionRequest::agentic_new_chat`] for
-//! this path; use [`CompletionRequest::agentic`] for existing chats.
-//!
-//! `session_id` is the **socket.io connection id (`sid`)** of the client's
-//! live `/ws/socket.io` connection. Vendor ground truth (v0.14.3):
-//! `src/lib/components/chat/Chat.svelte:1817` sets
-//! `let sessionId = $socket?.id` and sends it as `session_id` at
-//! `Chat.svelte:4344`; the server resolves it with
-//! `SESSION_POOL.get(sid)` (`backend/open_webui/socket/main.py:504-508`,
-//! called from `backend/open_webui/main.py:1348`), a pool keyed by socket.io
-//! connection id. It is **not** the PKCE auth-session row id returned by
-//! `/api/v1/auths/sessions/requests` ([`crate::auth::SessionTokens::session_id`])
-//! — putting that value here makes the pool lookup miss and interactive /
-//! direct-tool event callbacks cannot reach the client.
-//!
-//! Because a `sid` only exists once the realtime client (Lane 1.1) has
-//! connected, `session_id` is an explicit **caller-supplied**
-//! [`Option`] on [`CompletionRequest`]. It is never derived from credentials
-//! and never fabricated: vendor sends `session_id: undefined` (field omitted)
-//! when the socket is not connected, and `main.py:1305` reads it with
-//! `form_data.pop('session_id', None)`, so an absent field is vendor-faithful
-//! while a placeholder string is not. `stream` is enforced to `true` in
-//! serialization even if the struct was constructed with `false`.
-//!
-//! Rule 2 still gates the call: completions require a PKCE
-//! [`AuthSource::Session`]; the credential authorizes the request, it just no
-//! longer supplies `session_id`.
+//! Completion request/response types — `CompletionRequest`, SSE chunk types (contract rule 3).
 
 use serde::ser::SerializeStruct as _;
 use serde::{Deserialize, Serialize};
@@ -54,7 +10,7 @@ use crate::transport::TransportRequest;
 /// Wire path for completions.
 pub const COMPLETIONS_PATH: &str = "/api/chat/completions";
 
-/// Message role on the completion wire (rule 3 values).
+/// Message role on the completion wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
@@ -87,35 +43,29 @@ impl ChatMessage {
 }
 
 /// Body of `POST /api/chat/completions`.
+///
+/// `stream` is enforced to `true` in serialization. `session_id` is the
+/// caller-supplied socket.io `sid` — never derived from credentials and never
+/// fabricated (rule 2/3). Use [`CompletionRequest::agentic`] for existing chats,
+/// [`CompletionRequest::agentic_new_chat`] for new-conversation path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletionRequest {
-    /// Model id selected from `GET /api/v1/models`.
+    /// Model id from `GET /api/v1/models`.
     pub model: String,
-    /// Conversation context for the request (flattened DAG + new prompt).
+    /// Conversation context (flattened DAG + new prompt).
     pub messages: Vec<ChatMessage>,
-    /// Persisted chat uuid. `Some` for existing chats (rule 3); `None` for
-    /// the vendor-native new-chat path ([`CompletionRequest::agentic_new_chat`]),
-    /// which sends `parent_id: null` instead and lets the server assign one
-    /// (`main.py:1238`, `:1329-1330`).
+    /// Persisted chat uuid. `Some` for existing chats; `None` for the
+    /// vendor-native new-chat path (server assigns one).
     pub chat_id: Option<String>,
     /// Fresh uuid per request.
     pub id: String,
-    /// Socket.io connection id (`sid`) of the caller's live `/ws/socket.io`
-    /// connection (vendor `Chat.svelte:1817`, `$socket?.id`). Caller-supplied
-    /// and wired by the Lane 1.1 realtime client; `None` omits the field on
-    /// the wire exactly as vendor does while the socket is disconnected
-    /// (`main.py:1305`: `form_data.pop('session_id', None)`). This is never
-    /// the PKCE auth-session id and never a fabricated value (rule 3/4).
+    /// Socket.io connection id (`sid`). `None` omits the field on the wire
+    /// (vendor-faithful while disconnected). Not the PKCE auth-session id.
     pub session_id: Option<String>,
-    /// DAG-branch intent. `None` (default) → existing-chat path (serialize
-    /// `chat_id`, omit `parent_id`). `Some(None)` → new-chat path (serialize
-    /// `parent_id: null`, omit `chat_id` — vendor `main.py:1238`, `:1329-1330`).
-    /// `Some(Some(uuid))` → explicit parentId for a follow-up (not yet in use).
-    /// Set automatically by [`CompletionRequest::agentic`] and
-    /// [`CompletionRequest::agentic_new_chat`].
+    /// DAG-branch intent. `None` → existing-chat path; `Some(None)` →
+    /// new-chat path (serializes `parent_id: null`). Set by constructors.
     pub parent_id: Option<Option<String>>,
-    /// Must be `true` for the agentic loop; serialization always emits `true`
-    /// regardless of this field's value.
+    /// Must be `true`; serialization always emits `true` regardless.
     pub stream: bool,
 }
 
@@ -124,9 +74,6 @@ impl Serialize for CompletionRequest {
     where
         S: serde::Serializer,
     {
-        // New-chat path: parent_id is Some(None) → serialize parent_id: null,
-        // omit chat_id. Existing-chat path: parent_id is None → serialize
-        // chat_id (if Some), omit parent_id.
         let is_new_chat = matches!(&self.parent_id, Some(None));
         let has_chat_id = !is_new_chat && self.chat_id.is_some();
         let field_count = 4 // model, messages, id, stream
@@ -138,17 +85,11 @@ impl Serialize for CompletionRequest {
         state.serialize_field("messages", &self.messages)?;
         state.serialize_field("id", &self.id)?;
         if has_chat_id {
-            // &Option<String> serializes as the inner string (since it's Some).
             state.serialize_field("chat_id", &self.chat_id)?;
         }
-        // Vendor omits `session_id` when `$socket?.id` is undefined
-        // (Chat.svelte:4344 → JSON.stringify drops the key). Omit — never
-        // `null`, `""`, or a placeholder.
         if let Some(sid) = &self.session_id {
             state.serialize_field("session_id", sid)?;
         }
-        // parent_id serializes as: None (field omitted), Some(None) → null,
-        // Some(Some(id)) → "<uuid>"
         if let Some(parent) = &self.parent_id {
             state.serialize_field("parent_id", parent)?;
         }
@@ -159,17 +100,7 @@ impl Serialize for CompletionRequest {
 }
 
 impl CompletionRequest {
-    /// Construct the mandatory agentic-loop request for an **existing chat**
-    /// with `stream: true`.
-    ///
-    /// `chat_id` must reference a persisted chat on the server — sending a
-    /// client-fabricated uuid that does not exist raises `404 NOT_FOUND`
-    /// (`main.py:1562-1564`). For a fresh conversation, use
-    /// [`CompletionRequest::agentic_new_chat`] instead.
-    ///
-    /// `session_id` is the caller's socket.io `sid` ([`CompletionRequest::session_id`]).
-    /// Pass `None` until the Lane 1.1 realtime client can supply a real one;
-    /// the field is then omitted on the wire rather than fabricated.
+    /// Existing-chat request with `stream: true`. Requires a PKCE session credential.
     #[must_use]
     pub fn agentic(
         model: impl Into<String>,
@@ -189,20 +120,8 @@ impl CompletionRequest {
         }
     }
 
-    /// Construct a **new-chat** request using the vendor-native flow.
-    ///
-    /// Sends `parent_id: null` and omits `chat_id` entirely. The server
-    /// detects this (`main.py:1238`), assigns a fresh `chat_id`
-    /// (`main.py:1329-1330`), builds the full DAG history (`main.py:1407-1445`),
-    /// and persists the chat server-side. The response chunks do not expose
-    /// the server-assigned `chat_id`; callers receive the stream but must
-    /// treat the conversation as "created server-side" until the chats domain
-    /// (GET /api/v1/chats/) provides it.
-    ///
-    /// `id` is a client-generated uuid for the new assistant message node
-    /// (the vendor frontend's `responseMessageId`); it is always sent.
-    ///
-    /// `session_id` follows the same rule as [`CompletionRequest::agentic`].
+    /// New-chat request using the vendor-native flow (sends `parent_id: null`,
+    /// omits `chat_id`; server assigns one).
     #[must_use]
     pub fn agentic_new_chat(
         model: impl Into<String>,
@@ -221,7 +140,7 @@ impl CompletionRequest {
         }
     }
 
-    /// The wire JSON, used by transports and tests alike.
+    /// The wire JSON.
     ///
     /// # Errors
     ///
@@ -261,7 +180,7 @@ pub struct ChunkChoice {
     /// Incremental fields.
     #[serde(default)]
     pub delta: ChunkDelta,
-    /// `"stop"` / `"length"` / … on the final chunk (absent earlier).
+    /// Finish reason on the final chunk (absent earlier).
     #[serde(default)]
     pub finish_reason: Option<String>,
 }
@@ -269,7 +188,7 @@ pub struct ChunkChoice {
 /// One SSE `data:` payload from the completion stream.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ChatChunk {
-    /// Chunk id (undocumented stability — do not rely).
+    /// Chunk id.
     #[serde(default)]
     pub id: String,
     /// Choices carried by this chunk.
@@ -278,7 +197,7 @@ pub struct ChatChunk {
 }
 
 impl ChatChunk {
-    /// Concatenated text content of every delta in this chunk.
+    /// Concatenated text of every delta in this chunk.
     #[must_use]
     pub fn delta_text(&self) -> String {
         self.choices
@@ -301,7 +220,6 @@ pub enum SseItem {
     Chunk(ChatChunk),
     /// The `data: [DONE]` terminator.
     Done,
-    /// A `data:` line that is neither valid JSON nor `[DONE]` — surfaced so
-    /// callers can log or ignore without killing the stream.
+    /// A `data:` line that is not valid JSON nor `[DONE]`.
     Malformed(String),
 }

@@ -1,8 +1,4 @@
-//! Resolved `Open WebUI` client: base URL + transport + credential.
-//!
-//! This is the object `dokk-core` and `dokk-cli` build on. It never holds
-//! more than one credential kind; pick `AuthSource::ApiKey` or
-//! `AuthSource::Session` per construction (rule 2).
+//! `OwuiClient` — resolved `Open WebUI` client (base URL + transport + credential).
 
 mod accessors;
 
@@ -17,11 +13,7 @@ use crate::error::OwuiError;
 use crate::resources::{ChatListEntry, KnowledgeEntry, OwuiModel};
 use crate::transport::{Transport, TransportRequest};
 
-/// A resolved `Open WebUI` client: base URL + transport + default credential.
-///
-/// This is the object `dokk-core` and `dokk-cli` build on. It never holds
-/// more than one credential kind; pick `AuthSource::ApiKey` or
-/// `AuthSource::Session` per construction (rule 2).
+/// A resolved `Open WebUI` client. Pick `AuthSource::ApiKey` or `Session` (rule 2).
 #[derive(Clone)]
 pub struct OwuiClient {
     base: String,
@@ -39,12 +31,11 @@ impl std::fmt::Debug for OwuiClient {
 }
 
 impl OwuiClient {
-    /// Build a client from a server URL string, a transport, and a credential.
+    /// Build a client from a server URL, transport, and credential.
     ///
     /// # Errors
     ///
-    /// [`OwuiError::NotConfigured`] when `server_url` is not a valid
-    /// `http`/`https` URL.
+    /// [`OwuiError::NotConfigured`] on invalid/missing `http`/`https` URL.
     pub fn new(
         server_url: &str,
         transport: Arc<dyn Transport>,
@@ -69,7 +60,7 @@ impl OwuiClient {
         })
     }
 
-    /// The normalized server base URL (no trailing slash).
+    /// Normalized server base URL (no trailing slash).
     #[must_use]
     pub fn server_url(&self) -> &str {
         &self.base
@@ -81,15 +72,8 @@ impl OwuiClient {
         &self.auth
     }
 
-    /// The PKCE **auth-session** row id (vendor `session_id` from
-    /// `/api/v1/auths/sessions/requests`), or [`OwuiError::NotConfigured`] for
-    /// API-key/anonymous clients.
-    ///
-    /// This is *not* the completion wire `session_id`: that field is the
-    /// socket.io connection id (`sid`), supplied by the caller on
-    /// [`CompletionRequest::session_id`] (see [`completions`]). This value is
-    /// only useful for auth bookkeeping (session approval URL, refresh slot
-    /// key) and as a rule-2 "is this a PKCE session credential" probe.
+    /// The PKCE auth-session row id, or [`OwuiError::NotConfigured`] for
+    /// API-key/anonymous clients. Not the completion wire `session_id`.
     ///
     /// # Errors
     ///
@@ -106,12 +90,7 @@ impl OwuiClient {
 
     /// `GET /api/v1/auths/` — identity probe used by `dokk status`.
     ///
-    /// The identity payload beyond `id` is not pinned by the contract, so the
-    /// raw JSON is surfaced instead of inventing fields (rule 4).
-    ///
-    /// # Errors
-    ///
-    /// Transport/HTTP/decode errors.
+    /// The raw JSON is surfaced instead of inventing fields (rule 4).
     pub async fn whoami(&self) -> Result<serde_json::Value, OwuiError> {
         let resp = self
             .transport
@@ -120,11 +99,7 @@ impl OwuiClient {
         resp.json()
     }
 
-    /// `GET /health` — reachability probe that needs no credentials.
-    ///
-    /// # Errors
-    ///
-    /// Transport/HTTP errors.
+    /// `GET /health` — reachability probe, no credentials needed.
     pub async fn health(&self) -> Result<String, OwuiError> {
         let resp = self
             .transport
@@ -134,28 +109,16 @@ impl OwuiClient {
     }
 
     /// Delegate to [`resources::ModelsResource::list`].
-    ///
-    /// # Errors
-    ///
-    /// As documented there.
     pub async fn list_models(&self) -> Result<Vec<OwuiModel>, OwuiError> {
         self.models().list().await
     }
 
     /// Delegate to [`resources::ChatsResource::list`].
-    ///
-    /// # Errors
-    ///
-    /// As documented there.
     pub async fn list_chats(&self) -> Result<Vec<ChatListEntry>, OwuiError> {
         self.chats().list().await
     }
 
     /// Delegate to [`resources::ChatsResource::list_page`].
-    ///
-    /// # Errors
-    ///
-    /// As documented there.
     pub async fn list_chats_page(
         &self,
         page: Option<u32>,
@@ -165,16 +128,11 @@ impl OwuiClient {
     }
 
     /// Delegate to [`resources::ChatsResource::get`].
-    ///
-    /// # Errors
-    ///
-    /// As documented there.
     pub async fn get_chat(&self, chat_id: &str) -> Result<ChatDoc, OwuiError> {
         self.chats().get(chat_id).await
     }
 
-    /// Fetch a chat and flatten its active branch (rule 1 — flattened before
-    /// anything crosses `UniFFI`).
+    /// Fetch a chat and flatten its active branch (rule 1).
     ///
     /// # Errors
     ///
@@ -189,22 +147,12 @@ impl OwuiClient {
     }
 
     /// Delegate to [`resources::KnowledgeResource::list`].
-    ///
-    /// # Errors
-    ///
-    /// As documented there.
     pub async fn list_knowledge(&self) -> Result<Vec<KnowledgeEntry>, OwuiError> {
         self.knowledge().list().await
     }
 
-    /// Stream a completion (rule 3 body guarantees live in [`completions`]).
-    ///
-    /// Requires a PKCE [`AuthSource::Session`]; API-key-only clients get a
-    /// single [`OwuiError::NotConfigured`] item without any transport call.
-    /// The credential authorizes the request only; the wire `session_id` is
-    /// whatever socket.io `sid` the caller put on
-    /// [`CompletionRequest::session_id`] (`None` → omitted, as vendor does
-    /// while disconnected).
+    /// Stream a completion. Requires a PKCE session; API-key clients get
+    /// [`OwuiError::NotConfigured`] without any transport call.
     pub fn stream_completion(
         &self,
         req: CompletionRequest,

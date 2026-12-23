@@ -1,20 +1,5 @@
-//! The [`RealtimeTransport`] trait — the real-time seam implemented by the
-//! Lane 1.1 socket.io client.
-//!
-//! ## Contract rule 2, encoded in the signature
-//!
-//! socket.io **rejects `sk-...` API keys**. [`RealtimeTransport::connect`]
-//! takes `&SessionTokens` — the native-client PKCE session — so it is
-//! *structurally impossible* to point an API key at the socket transport.
-//!
-//! ## Scope of this module
-//!
-//! The seam trait. CONNECT auth dict, chat-room join/leave, token rotation,
-//! and disconnect. Envelope **decoding**, sequence tracking / gap→resync,
-//! reconnect, and token rotation plumbing live in
-//! [`crate::socketio`] (Lane 1.1, behind `socketio-next =0.2.1` adopted by
-//! `docs/spikes/socketio-client.md`; native-only under the `realtime`
-//! Cargo feature, R7 — WASM keeps the stub).
+//! [`RealtimeTransport`] trait — the realtime seam (rule 2). `connect()` takes
+//! `SessionTokens`, not `AuthSource`, so API keys can never reach the socket.
 
 use async_trait::async_trait;
 use tokio::sync::broadcast;
@@ -24,69 +9,37 @@ use super::events::RealtimeEventReceiver;
 use crate::auth::SessionTokens;
 use crate::error::OwuiError;
 
-/// The real-time seam implemented by the Lane 1.1 socket.io client.
+/// Real-time seam implemented by the socket.io client (Lane 1.1).
 ///
-/// Object-safe (via `async_trait`), async, and **ungated** (R7): the trait
-/// compiles on WASM; concrete native clients are cfg-gated in their own
-/// modules.
+/// Object-safe, ungated (R7): compiles on WASM; native clients are cfg-gated.
 #[async_trait]
 pub trait RealtimeTransport: Send + Sync {
-    /// Establish the socket.io connection for a **session** credential.
-    ///
-    /// Note the parameter type: `SessionTokens`, not `AuthSource` — contract
-    /// rule 2 (API keys never reach the socket). CONNECT carries
-    /// `{"token": <access JWT>}`.
-    ///
-    /// # Errors
-    ///
-    /// [`OwuiError::Network`] on connect failure, [`OwuiError::Auth`] when the
-    /// session is rejected.
+    /// Connect for a session credential (CONNECT sends `{"token": <JWT>}`).
     async fn connect(&self, session: &SessionTokens) -> Result<(), OwuiError>;
 
-    /// Join a chat's event room: emit `events:chat`
-    /// `{chat_id, data:{type:"join"}}` and await the **boolean** ack.
-    ///
-    /// # Errors
-    ///
-    /// [`OwuiError::Network`] when disconnected; [`OwuiError::Auth`] when the
-    /// server refuses the join.
+    /// Join a chat's event room (emit `events:chat` → boolean ack).
     async fn join_chat(&self, chat_id: &str) -> Result<(), OwuiError>;
 
-    /// Leave a chat's event room: emit `events:chat`
-    /// `{chat_id, data:{type:"leave"}}` and await the boolean ack.
-    ///
-    /// # Errors
-    ///
-    /// As [`RealtimeTransport::join_chat`].
+    /// Leave a chat's event room.
     async fn leave_chat(&self, chat_id: &str) -> Result<(), OwuiError>;
 
-    /// Rotate the access token in place: emit `user-join`
-    /// `{"auth":{"token":<new>}}` (object ack `{id,name}`). Never use
-    /// `session:refresh` — it is browser-cookie-only.
-    ///
-    /// # Errors
-    ///
-    /// As [`RealtimeTransport::connect`].
+    /// Rotate the access token in place via `user-join`.
+    /// Never use `session:refresh` — it is browser-cookie-only.
     async fn rotate_token(&self, session: &SessionTokens) -> Result<(), OwuiError>;
 
     /// Close the connection and release resources.
-    ///
-    /// # Errors
-    ///
-    /// [`OwuiError::Network`] on a failed close handshake.
     async fn disconnect(&self) -> Result<(), OwuiError>;
 
     /// Stream of decoded events. Multiple receivers see the same events.
     fn events(&self) -> RealtimeEventReceiver;
 }
 
-/// Placeholder implementation used until the socket.io client lands.
+/// Placeholder: returns [`OwuiError::NotImplemented`] for every method.
 #[derive(Debug, Default)]
 pub struct UnimplementedRealtime;
 
-/// Hint shared by every placeholder method. The socket.io engine itself
-/// lives in [`crate::socketio`] (native-only, cargo feature `realtime`);
-/// this placeholder remains for WASM and feature-off builds (R6/R7).
+/// Hint used by all placeholder methods. Native-only behind `realtime` feature;
+/// WASM keeps this stub (R6/R7).
 pub const REALTIME_NOT_IMPLEMENTED_HINT: &str =
     "socket.io realtime is native-only: build dokk-owui with the `realtime` feature (socketio-next =0.2.1); WASM keeps this stub";
 
