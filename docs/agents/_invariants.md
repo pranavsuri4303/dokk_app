@@ -90,7 +90,9 @@ text. Never modify `vendor/`.
 - **Deterministic gates (TD-2, in `make check`):** citation validator,
   wire-test coverage (R4: implemented ⇒ tested), comment-density ratchet
   (new files ≤0.30; existing files hold baseline — TD-1), realtime rule-2/3
-  checks, swift-format lint, shellcheck. Lane-scoped:
+  checks, swift-format lint, shellcheck. **Phase R gates:** file-length
+  ratchet, module-dep direction, UI atomicity, scaffolder self-test
+  (`--diff main` scopes the ratchets to a lane). Lane-scoped:
   `check-frozen-files.py --base main --domain <d>` (R1/R2). LLM review judges
   only what these cannot encode; never re-derive a gate decision by eye.
 - `make contract-check` validates domain slices only; the aggregate is
@@ -99,3 +101,27 @@ text. Never modify `vendor/`.
   (a worktree holds it) — diff/show against the ref.
 - Wave workflows record verdicts via `scripts/wave-journal.py` (git common
   dir, survives session restarts); restart recovery reads the journal first.
+
+## Phase R architecture rules (binding 2026-12-23; `docs/plans/phase-r-architecture.md`)
+
+- **Layers inside `dokk-owui`:** domain (DAG `chats`, wire/event types,
+  `error`) ← application (`client`, `resources`) ← infrastructure
+  (`transport`, `auth`, `socketio`, `mock`). Inner never imports outer;
+  `lib.rs`/`mod.rs` are composition-root wiring (exempt). The layer map lives
+  in `check-module-deps.py`; the integrator extends it at wiring time.
+- **File-length caps:** Rust prod 400 / Rust tests 500 / Swift views 200 /
+  Swift other 300; generated exempt. Over-cap files are grandfathered at
+  their committed baseline and may not grow; under-cap files are governed by
+  the cap. Integrator runs `check-file-length.py --update-baseline` after
+  each split.
+- **Atomic Swift UI:** one public `View`/`Observable` component per file
+  (private helpers fine); shared atoms/molecules/organisms under
+  `apple/Shared/UI/`; view models stay thin and fake-testable.
+- **New domains arrive via `scripts/scaffold-domain.py`:** R6 stubs across
+  all five layers, contract slice cited but never invented; the integrator
+  wires the frozen `mod.rs`/`lib.rs`/`main.rs` from its printed checklist.
+- **Phase R lanes are `refactor/<slug>`, refactor-only:** move code, preserve
+  public APIs via re-exports, tests keep names/assertions; no features, no
+  P4 fixes, no FFI catch-up, no chat-stack merge. Lane ownership is the
+  integrator's prompt allow-set; every new path goes in
+  `check-frozen-files.py --allow`.
