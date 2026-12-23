@@ -6,11 +6,26 @@ on:
     branches: [main]
 
 jobs:
+  branch-name:
+    name: Branch policy
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate branch name
+        run: |
+          b="${{ github.head_ref }}"
+          if ! echo "$b" | grep -qE '^(feat|fix|chore|docs|refactor|test|build)/[a-z0-9]+(-[a-z0-9]+)*$'; then
+            echo "::error::branch '$b' violates feat|fix|chore|docs|refactor|test|build/<kebab-slug>"
+            exit 1
+          fi
+
   workspace:
-    name: Workspace (fmt, clippy, test, tokens)
-    runs-on: macos-14
+    name: Workspace (make check)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: false # vendor is dev-only reference, never needed to build
 
       - name: Set up Rust toolchain
         run: |
@@ -24,23 +39,62 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Format check
-        run: cargo fmt --all -- --check
+      # Local gate ≡ CI gate: fmt-check + lint + test + tokens-check +
+      # contract-check + secret-check.
+      - name: make check
+        run: make check
 
-      - name: Clippy (warnings are errors)
-        run: cargo clippy --workspace --all-targets -- -D warnings
+  wasm:
+    name: WASM readiness (dokk-owui)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
 
-      - name: Tests
-        run: cargo test --workspace
-
-      - name: Design tokens are up to date
+      - name: Set up Rust toolchain
         run: |
-          python3 scripts/gen-tokens.py
-          git diff --exit-code
+          rustup show
+          rustup target add wasm32-unknown-unknown
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: wasm-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: cargo check (wasm32)
+        run: cargo check -p dokk-owui --target wasm32-unknown-unknown
+
+  swift:
+    name: Swift build + tests (mock bridge era)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: swift build
+        working-directory: apple
+        run: swift build
+
+      - name: swift test
+        working-directory: apple
+        run: swift test
+
+      - name: Hardcoded color/spacing grep (tokens-only styling)
+        run: |
+          if grep -rnE 'Color\(\.(red|blue|green|yellow|orange|purple|pink|gray|black|white)\)|\.padding\([0-9]+\)|\.font\(\.system\(size: *[0-9]+' apple --include='*.swift' | grep -v 'Theme/'; then
+            echo "::error::hardcoded colors/spacing/fonts outside Theme/ — use DokkTheme tokens"
+            exit 1
+          fi

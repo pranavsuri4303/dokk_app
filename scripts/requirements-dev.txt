@@ -1,0 +1,4 @@
+# Pinned fixture server for the Lane 1.1 realtime integration test
+# (docs/spikes/socketio-client.md verified against these exact versions).
+python-socketio==5.16.2
+python-engineio==4.15.1
