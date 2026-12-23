@@ -16,6 +16,5 @@
   "crates/dokk-owui/src/resources/chats.rs": 1140,
   "crates/dokk-owui/src/resources/folders.rs": 1314,
   "crates/dokk-owui/src/resources/models.rs": 570,
-  "crates/dokk-owui/src/socketio.rs": 1624,
   "crates/dokk-owui/src/transport.rs": 1167
 }
