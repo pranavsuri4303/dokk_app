@@ -1,0 +1,9 @@
+# UniFFI Swift bindings configuration (docs/spikes/apple-packaging.md §1.3/§6.2).
+#
+# ffi_module_name is the C module name: it must equal the modulemap module
+# name, the generated Swift `import`, and the SwiftPM binaryTarget name
+# (`DokkCoreFFI`, wired by Lane 1.5). module_name names the generated Swift
+# file (DokkCore.swift) and the high-level bindings module.
+[bindings.swift]
+module_name = "DokkCore"
+ffi_module_name = "DokkCoreFFI"

@@ -11,6 +11,12 @@ repository.workspace = true
 [lib]
 crate-type = ["lib", "staticlib", "cdylib"]
 
+# UniFFI Swift bindgen CLI (uniffi 0.33 dedicated Swift entry point).
+# Invoked by scripts/build-xcframework.sh; see src/bin/uniffi-bindgen.rs.
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
 [dependencies]
 dokk-owui = { path = "../dokk-owui" }
 futures.workspace = true
