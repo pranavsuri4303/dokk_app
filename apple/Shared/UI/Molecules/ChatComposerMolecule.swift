@@ -2,7 +2,8 @@ import SwiftUI
 
 /// A shared composer bar: text field + send/stop button. Both the legacy
 /// MessageListView and the streaming ChatStreamView use this molecule,
-/// parameterized by draft binding, enabled state, and callbacks.
+/// parameterized by draft binding, enabled state, callbacks, and optional
+/// keyboard shortcuts (nil = no shortcut, preserving legacy behavior).
 public struct ChatComposerMolecule: View {
     @Binding private var draft: String
     private let canCompose: Bool
@@ -11,6 +12,10 @@ public struct ChatComposerMolecule: View {
     private let stopAction: () -> Void
     private let sendLabel: String
     private let stopLabel: String
+    private let sendShortcutKey: KeyEquivalent?
+    private let sendShortcutModifiers: EventModifiers
+    private let stopShortcutKey: KeyEquivalent?
+    private let stopShortcutModifiers: EventModifiers
 
     public init(
         draft: Binding<String>,
@@ -19,7 +24,11 @@ public struct ChatComposerMolecule: View {
         sendAction: @escaping () -> Void,
         stopAction: @escaping () -> Void,
         sendLabel: String = "Send",
-        stopLabel: String = "Stop"
+        stopLabel: String = "Stop",
+        sendShortcutKey: KeyEquivalent? = nil,
+        sendShortcutModifiers: EventModifiers = [],
+        stopShortcutKey: KeyEquivalent? = nil,
+        stopShortcutModifiers: EventModifiers = []
     ) {
         self._draft = draft
         self.canCompose = canCompose
@@ -28,6 +37,10 @@ public struct ChatComposerMolecule: View {
         self.stopAction = stopAction
         self.sendLabel = sendLabel
         self.stopLabel = stopLabel
+        self.sendShortcutKey = sendShortcutKey
+        self.sendShortcutModifiers = sendShortcutModifiers
+        self.stopShortcutKey = stopShortcutKey
+        self.stopShortcutModifiers = stopShortcutModifiers
     }
 
     public var body: some View {
@@ -52,27 +65,49 @@ public struct ChatComposerMolecule: View {
                 .disabled(!canCompose)
 
             if isStreaming {
-                Button(action: stopAction) {
-                    Image(systemName: "stop.circle.fill")
-                        .font(.dokkTitle)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(DokkTheme.Palette.accent)
-                .accessibilityLabel(stopLabel)
+                stopButton
             } else {
-                Button(action: sendAction) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.dokkTitle)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(DokkTheme.Palette.accent)
-                .disabled(
-                    !canCompose
-                        || draft.trimmingCharacters(in: .whitespaces).isEmpty
-                )
-                .accessibilityLabel(sendLabel)
+                sendButton
             }
         }
         .padding(DokkTheme.Spacing.md)
+    }
+
+    @ViewBuilder
+    private var stopButton: some View {
+        let base = Button(action: stopAction) {
+            Image(systemName: "stop.circle.fill")
+                .font(.dokkTitle)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(DokkTheme.Palette.accent)
+        .accessibilityLabel(stopLabel)
+
+        if let key = stopShortcutKey {
+            base.keyboardShortcut(key, modifiers: stopShortcutModifiers)
+        } else {
+            base
+        }
+    }
+
+    @ViewBuilder
+    private var sendButton: some View {
+        let base = Button(action: sendAction) {
+            Image(systemName: "arrow.up.circle.fill")
+                .font(.dokkTitle)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(DokkTheme.Palette.accent)
+        .disabled(
+            !canCompose
+                || draft.trimmingCharacters(in: .whitespaces).isEmpty
+        )
+        .accessibilityLabel(sendLabel)
+
+        if let key = sendShortcutKey {
+            base.keyboardShortcut(key, modifiers: sendShortcutModifiers)
+        } else {
+            base
+        }
     }
 }

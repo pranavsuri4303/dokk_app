@@ -35,7 +35,11 @@ public struct ChatBubbleMolecule: View {
                     .font(.dokkBody)
                     .foregroundStyle(DokkTheme.Palette.text)
                     .padding(DokkTheme.Spacing.md)
-                    .frame(maxWidth: 460, alignment: isUser ? .trailing : .leading)
+                    .frame(
+                        // TODO(tokens): request bubbleMaxWidth token
+                        maxWidth: 460,
+                        alignment: isUser ? .trailing : .leading
+                    )
                     .background(
                         isUser
                             ? DokkTheme.Palette.userBubble

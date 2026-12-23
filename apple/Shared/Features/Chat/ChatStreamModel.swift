@@ -40,10 +40,10 @@ public final class ChatStreamModel {
         func fetchMessages(chatId: String) async -> [DokkMessage]
     }
 
-    /// Testing init with a scripted source.
-    public init(streamSource: any StreamSource) {
-        self.controller = nil
-        self.streamSource = streamSource
+    /// Testing init with a scripted source. Delegates to the injected
+    /// init with a nil controller.
+    public convenience init(streamSource: any StreamSource) {
+        self.init(controller: nil, streamSource: streamSource)
     }
 
     /// Injected init: controller for REST calls, streamSource for realtime.

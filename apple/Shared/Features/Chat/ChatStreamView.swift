@@ -46,8 +46,7 @@ public struct ChatStreamView: View {
 
     // MARK: - Toolbar
 
-    @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
+    @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         if !availableModels.isEmpty {
             ToolbarItem(placement: .automatic) {
                 Picker("Model", selection: $model.activeModelId) {
@@ -119,7 +118,6 @@ public struct ChatStreamView: View {
     }
 
     // MARK: - Item rendering
-
     @ViewBuilder
     private func streamItemView(_ item: StreamItem) -> some View {
         switch item {
@@ -141,7 +139,6 @@ public struct ChatStreamView: View {
     }
 
     // MARK: - Gutter
-
     private var gutterMinLength: CGFloat {
         DokkTheme.Spacing.xxl + DokkTheme.Spacing.lg
     }
@@ -247,7 +244,6 @@ public struct ChatStreamView: View {
     }
 
     // MARK: - Composer
-
     private var composerBar: some View {
         ChatComposerMolecule(
             draft: $model.draft,
@@ -256,9 +252,12 @@ public struct ChatStreamView: View {
             sendAction: { submitComposition() },
             stopAction: { model.cancelStream() },
             sendLabel: "Send message",
-            stopLabel: "Stop streaming"
-        )
-        .onSubmit { submitComposition() }
+            stopLabel: "Stop streaming",
+            sendShortcutKey: .return,
+            sendShortcutModifiers: [.command],
+            stopShortcutKey: ".",
+            stopShortcutModifiers: [.command]
+        ).onSubmit { submitComposition() }
     }
 
     private func submitComposition() {

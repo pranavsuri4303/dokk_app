@@ -2,6 +2,9 @@ import DokkCore
 import Foundation
 
 extension ChatStreamModel {
+    /// Fire the completion (REST) when a real controller is available.
+    /// When testing with a scripted StreamSource, skip the REST call and
+    /// stream directly from pre-built events.
     func runStream(
         chatId: String, modelId: String, content: String,
         assistantId: String, token: UUID
@@ -34,6 +37,9 @@ extension ChatStreamModel {
         }
     }
 
+    /// Vendor-native new-chat path: sendNewMessage kicks off the server
+    /// agent loop. When testing with a scripted StreamSource, skip the
+    /// REST call and stream directly from pre-built events.
     func runNewChatStream(
         modelId: String, content: String, assistantId: String, token: UUID
     ) async {
@@ -51,6 +57,10 @@ extension ChatStreamModel {
             }
         }
 
+        // For new chats, activeChatId is nil — use a placeholder for the
+        // subscription. The server-assigned chatId arrives in the first
+        // event and is adopted in applyDone/applyDelta. The scripted test
+        // source ignores the argument.
         let subChatId = activeChatId ?? "new-chat-placeholder"
         let eventStream = streamSource.streamEvents(chatId: subChatId)
         guard !Task.isCancelled, streamToken == token else { return }
