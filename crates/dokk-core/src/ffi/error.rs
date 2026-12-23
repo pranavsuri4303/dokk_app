@@ -49,7 +49,7 @@ pub const DETAIL_INVALID_TOKEN: &str =
 /// assigns `_error_message`; the no-arg return is `constants.py:16-18`).
 /// Means [`DokkError::NotFound`] **only** on `GET /chats/{id}/pinned`
 /// (`routers/chats.py:2040`) and `POST /chats/{id}/pin`
-/// (`routers/chats.py:2061`). The same literal on clone/share/folder/tags
+/// (`routers/chats.py:2061`). The same literal on clone/archive/folder/tags
 /// routes (`routers/chats.py:2256, 2372, 2570, 2591, 2663`) is **not**
 /// `NotFound` — surface it generically there.
 pub const DETAIL_DEFAULT: &str = "Something went wrong :/";
@@ -154,7 +154,7 @@ pub enum DokkError {
     /// - `POST /api/v1/chats/{id}/pin`: 401 + [`DETAIL_DEFAULT`]
     ///   (`routers/chats.py:2061`).
     ///
-    /// The [`DETAIL_DEFAULT`] literal on any other route (clone/share/folder/
+    /// The [`DETAIL_DEFAULT`] literal on any other route (clone/archive/folder/
     /// tags: `routers/chats.py:2256, 2372, 2570, 2591, 2663`) is **not**
     /// `NotFound`. Never map from status alone.
     #[error("not found")]
