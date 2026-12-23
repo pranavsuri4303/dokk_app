@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1.0.105"
 clap = { version = "4.5.61", features = ["derive"] }
-dokk-owui = { path = "../dokk-owui" }
+dokk-owui = { path = "../dokk-owui", features = ["realtime"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "signal"] }
 futures.workspace = true
 serde.workspace = true
