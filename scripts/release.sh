@@ -40,6 +40,8 @@ fi
 pids=(); names=()
 job() { # job <name> <script...>
   local name="$1"; shift
+  # Pre-create as fail: a job SIGKILL'd before its guard still counts as failed.
+  echo fail > "$out/logs/$name.status"
   ( "$@" > "$out/logs/$name.log" 2>&1 \
       && echo ok > "$out/logs/$name.status" \
       || echo fail > "$out/logs/$name.status" ) &

@@ -75,7 +75,7 @@ text. Never modify `vendor/`.
 
 ## Git + gates
 
-- Branch `feat|fix|chore|docs/<slug>` from fresh main; worktree-isolated;
+- Branch `feat|fix|chore|docs|refactor|test|build/<slug>` from fresh main; worktree-isolated;
   `git submodule update --init --depth 1` in fresh worktrees before vendor reads.
 - ALL git/file ops inside your own worktree path — never the repo root checkout.
 - Atomic Conventional Commits; checkpoint only after `make check` green
