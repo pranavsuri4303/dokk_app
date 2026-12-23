@@ -10,7 +10,9 @@ private struct EmptyBridge: DokkBridgeProtocol {
     func fetchModels() async -> [DokkModel] { [] }
     func fetchChats() async -> [DokkChat] { [] }
     func fetchMessages(chatId: String) async -> [DokkMessage] { [] }
-    func send(prompt: String, chatId: String, modelId: String) async -> AsyncStream<DokkStreamEvent> {
+    func send(
+        prompt: String, chatId: String, modelId: String
+    ) async -> AsyncStream<DokkShared.DokkStreamEvent> {
         AsyncStream { $0.finish() }
     }
 }
@@ -57,7 +59,9 @@ private final class GatedMessagesBridge: DokkBridgeProtocol, @unchecked Sendable
         return messagesByChat[chatId] ?? []
     }
 
-    func send(prompt: String, chatId: String, modelId: String) async -> AsyncStream<DokkStreamEvent> {
+    func send(
+        prompt: String, chatId: String, modelId: String
+    ) async -> AsyncStream<DokkShared.DokkStreamEvent> {
         AsyncStream { $0.finish() }
     }
 }
@@ -123,7 +127,9 @@ private final class GatedLoadBridge: DokkBridgeProtocol, @unchecked Sendable {
 
     func fetchMessages(chatId: String) async -> [DokkMessage] { [] }
 
-    func send(prompt: String, chatId: String, modelId: String) async -> AsyncStream<DokkStreamEvent> {
+    func send(
+        prompt: String, chatId: String, modelId: String
+    ) async -> AsyncStream<DokkShared.DokkStreamEvent> {
         AsyncStream { $0.finish() }
     }
 }
