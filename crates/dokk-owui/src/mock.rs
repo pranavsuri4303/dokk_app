@@ -215,9 +215,11 @@ mod tests {
             .request(TransportRequest::get(
                 "/api/v1/ping",
                 AuthSource::Session(SessionTokens {
+                    session_id: "sess-1".into(),
                     access_token: "a".into(),
                     refresh_token: None,
                     expires_at_unix_ms: 0,
+                    refresh_expires_at_unix_ms: 0,
                 }),
             ))
             .await

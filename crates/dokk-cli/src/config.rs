@@ -1,11 +1,13 @@
 //! Credential persistence for the `dokk` CLI.
 //!
 //! File: `$DOKK_CONFIG_DIR` (if set) else `~/.dokk/credentials.json`, mode
-//! `0600` (unix). Contains either an `sk-...` API key (REST only) or native
-//! PKCE session tokens (REST + realtime) — contract rule 2.
+//! `0600` (unix), written atomically via a private temp file + rename.
+//! Contains either an `sk-...` API key (REST only) or native PKCE session
+//! tokens (REST + realtime) — contract rule 2.
 
+use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 
 use dokk_owui::auth::SessionTokens;
@@ -16,7 +18,7 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_SERVER: &str = "https://rocket-server.falcon-lydian.ts.net:8443";
 
 /// On-disk credential state.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Credentials {
     /// Stored server URL (empty → use flag/env/default precedence).
     #[serde(default)]
@@ -27,6 +29,17 @@ pub struct Credentials {
     /// Native-client PKCE session, when logged in by browser.
     #[serde(default)]
     pub session: Option<SessionTokens>,
+}
+
+/// Manual `Debug` so credentials/key material never appear in logs.
+impl fmt::Debug for Credentials {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Credentials")
+            .field("server_url", &self.server_url)
+            .field("api_key", &self.api_key.as_ref().map(|_| "<redacted>"))
+            .field("session", &self.session.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
 }
 
 impl Credentials {
@@ -51,25 +64,51 @@ impl Credentials {
         }
     }
 
-    /// Persist with `0600` permissions (unix); directory is created `0700`.
-    pub fn save(&self, dir: &std::path::Path) -> io::Result<std::path::PathBuf> {
+    /// Persist atomically with `0600` permissions (unix); directory is created
+    /// `0700`. The temp file is created with mode `0600` via `OpenOptionsExt`
+    /// so there is never a world-readable window, then renamed into place.
+    ///
+    /// # Errors
+    ///
+    /// Propagates filesystem/serialization errors.
+    pub fn save(&self, dir: &std::path::Path) -> io::Result<PathBuf> {
         fs::create_dir_all(dir)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
         }
+        let data = serde_json::to_vec_pretty(self)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         let path = dir.join("credentials.json");
-        fs::write(
-            &path,
-            serde_json::to_vec_pretty(self).expect("serializable"),
-        )?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        let mut last_err = None;
+        for attempt in 0_u32..100 {
+            let tmp = dir.join(format!(
+                ".credentials.json.tmp.{}.{}",
+                std::process::id(),
+                attempt
+            ));
+            match create_private_file(&tmp) {
+                Ok(mut file) => {
+                    let result = (|| -> io::Result<()> {
+                        file.write_all(&data)?;
+                        file.sync_all()?;
+                        drop(file);
+                        fs::rename(&tmp, &path)
+                    })();
+                    if let Err(err) = result {
+                        let _ = fs::remove_file(&tmp);
+                        return Err(err);
+                    }
+                    return Ok(path);
+                }
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                    last_err = Some(err);
+                }
+                Err(err) => return Err(err),
+            }
         }
-        Ok(path)
+        Err(last_err.unwrap_or_else(|| io::Error::other("could not create temp credential file")))
     }
 
     /// The stored credential, preferring the PKCE session (rule 2 superset).
@@ -98,6 +137,17 @@ impl Credentials {
     }
 }
 
+fn create_private_file(path: &std::path::Path) -> io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 /// Mask any key material for display: never echo more than the scheme.
 #[must_use]
 pub fn mask_key(key: &str) -> String {
@@ -110,6 +160,16 @@ pub fn mask_key(key: &str) -> String {
     }
 }
 
+/// Secret-free description of an [`AuthSource`] for `dokk status`.
+#[must_use]
+pub fn masked_auth(auth: &AuthSource) -> String {
+    match auth {
+        AuthSource::Session(_) => "session (PKCE)".to_string(),
+        AuthSource::ApiKey(key) => format!("api-key ({})", mask_key(key)),
+        AuthSource::Anonymous => "none".to_string(),
+    }
+}
+
 /// Server precedence: `--server` flag > `$DOKK_SERVER` > stored credentials >
 /// built-in default.
 #[must_use]
@@ -118,6 +178,22 @@ pub fn resolve_server(flag: Option<&str>, env: Option<&str>, creds: &Credentials
         .or_else(|| env.map(str::to_string))
         .or_else(|| (!creds.server_url.is_empty()).then(|| creds.server_url.clone()))
         .unwrap_or_else(|| DEFAULT_SERVER.to_string())
+}
+
+/// Credential precedence: explicit flag > `$DOKK_API_KEY` > stored credentials
+/// (PKCE session first, then stored API key) > none.
+///
+/// `DOKK_API_KEY` is REST-only (`sk-...`), matching `.env.example`; when set it
+/// overrides stored credentials. Empty values are treated as unset.
+#[must_use]
+pub fn resolve_auth(flag: Option<&str>, env: Option<&str>, creds: &Credentials) -> AuthSource {
+    if let Some(key) = flag.filter(|k| !k.is_empty()) {
+        return AuthSource::ApiKey(key.to_string());
+    }
+    if let Some(key) = env.filter(|k| !k.is_empty()) {
+        return AuthSource::ApiKey(key.to_string());
+    }
+    creds.auth_source()
 }
 
 /// Format Unix milliseconds as `YYYY-MM-DD HH:MM` UTC (civil-from-days).
@@ -132,6 +208,12 @@ pub fn format_unix_ms(ms: i64) -> String {
         sod / 3600,
         (sod % 3600) / 60
     )
+}
+
+/// Format Unix **seconds** as `YYYY-MM-DD HH:MM` UTC.
+#[must_use]
+pub fn format_unix_s(seconds: i64) -> String {
+    format_unix_ms(seconds.saturating_mul(1000))
 }
 
 /// Howard Hinnant's `civil_from_days` (days since Unix epoch → Y-M-D UTC).
@@ -186,6 +268,76 @@ mod tests {
     }
 
     #[test]
+    fn auth_precedence_flag_env_store_default() {
+        let stored = Credentials {
+            server_url: String::new(),
+            api_key: Some("sk-stored".into()),
+            session: Some(SessionTokens {
+                session_id: "sess".into(),
+                access_token: "at".into(),
+                refresh_token: Some("rt".into()),
+                expires_at_unix_ms: 1,
+                refresh_expires_at_unix_ms: 2,
+            }),
+        };
+        assert!(matches!(
+            resolve_auth(Some("sk-flag"), Some("sk-env"), &stored),
+            AuthSource::ApiKey(ref k) if k == "sk-flag"
+        ));
+        assert!(matches!(
+            resolve_auth(None, Some("sk-env"), &stored),
+            AuthSource::ApiKey(ref k) if k == "sk-env"
+        ));
+        // empty env falls back to stored
+        assert!(matches!(
+            resolve_auth(None, Some(""), &stored),
+            AuthSource::Session(_)
+        ));
+        assert!(matches!(
+            resolve_auth(None, None, &stored),
+            AuthSource::Session(_)
+        ));
+        let key_only = Credentials {
+            api_key: Some("sk-stored".into()),
+            ..Credentials::default()
+        };
+        assert!(matches!(
+            resolve_auth(None, None, &key_only),
+            AuthSource::ApiKey(ref k) if k == "sk-stored"
+        ));
+        assert!(matches!(
+            resolve_auth(None, None, &Credentials::default()),
+            AuthSource::Anonymous
+        ));
+    }
+
+    #[test]
+    fn credentials_debug_is_redacted() {
+        let creds = Credentials {
+            server_url: "https://x.test".into(),
+            api_key: Some("sk-very-secret".into()),
+            session: Some(SessionTokens {
+                session_id: "sess-id".into(),
+                access_token: "access-secret".into(),
+                refresh_token: Some("refresh-secret".into()),
+                expires_at_unix_ms: 1,
+                refresh_expires_at_unix_ms: 2,
+            }),
+        };
+        let dbg = format!("{creds:?}");
+        for secret in [
+            "sk-very-secret",
+            "access-secret",
+            "refresh-secret",
+            "sess-id",
+        ] {
+            assert!(!dbg.contains(secret), "leaked {secret} in {dbg}");
+        }
+        assert!(dbg.contains("https://x.test"));
+        assert!(dbg.contains("<redacted>"));
+    }
+
+    #[test]
     fn format_unix_ms_known_dates() {
         assert_eq!(format_unix_ms(0), "1970-01-01 00:00");
         // 2024-01-01 00:00:00 UTC
@@ -194,6 +346,7 @@ mod tests {
         assert_eq!(format_unix_ms(1_709_214_300_000), "2024-02-29 13:45");
         // pre-epoch inputs clamp sanely via div_euclid
         assert_eq!(format_unix_ms(-1), "1969-12-31 23:59");
+        assert_eq!(format_unix_s(1_704_067_200), "2024-01-01 00:00");
     }
 
     #[test]
@@ -204,9 +357,11 @@ mod tests {
             server_url: "https://x.test".into(),
             api_key: Some("sk-zzz".into()),
             session: Some(SessionTokens {
+                session_id: "sess-1".into(),
                 access_token: "a".into(),
                 refresh_token: Some("r".into()),
                 expires_at_unix_ms: 1,
+                refresh_expires_at_unix_ms: 2,
             }),
         };
         let path = creds.save(&dir).unwrap();
@@ -220,13 +375,24 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn credentials_file_mode_is_0600() {
+    fn credentials_file_mode_is_0600_without_leftover_temp() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path().to_path_buf();
         let path = Credentials::default().save(&dir).unwrap();
-        let mode = fs::metadata(path).unwrap().permissions().mode();
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
+        let dir_mode = fs::metadata(&dir).unwrap().permissions().mode();
+        assert_eq!(dir_mode & 0o777, 0o700);
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .filter(|name| name.to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "temp files left behind: {leftovers:?}"
+        );
     }
 
     #[test]
