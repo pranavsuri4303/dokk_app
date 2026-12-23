@@ -19,11 +19,10 @@ impl DokkController {
     /// — run dokk login").
     ///
     /// `session_id` on the wire is the socket.io connection id (`sid`, vendor
-    /// `Chat.svelte:1817`), not the PKCE auth-session id. This Swift-facing
-    /// entry point cannot supply one yet, so it passes `None` and the field is
-    /// omitted exactly as vendor does while the socket is disconnected; the
-    /// Lane 1.1 realtime client will thread the real `sid` through
-    /// [`DokkController::send_message_with_socket_sid`].
+    /// `Chat.svelte:1817`), not the PKCE auth-session id. Session-aware
+    /// controllers (Lane 1.4) thread the live `sid` from their realtime
+    /// connection; while no socket is connected the field is omitted exactly
+    /// as vendor does — never fabricated.
     ///
     /// # Errors
     ///
@@ -34,14 +33,54 @@ impl DokkController {
         model_id: String,
         content: String,
     ) -> Result<String, DokkError> {
-        // Lane 1.1: replace `None` with the live socket.io `sid`. Never the
-        // PKCE auth-session id and never a placeholder string.
-        self.send_message_with_socket_sid(chat_id, model_id, content, None)
+        let sid = self.live_socket_sid();
+        self.send_message_with_socket_sid(chat_id, model_id, content, sid)
             .await
+    }
+
+    /// New conversation via the vendor-native path: `parent_id: null`,
+    /// `chat_id` omitted; the server assigns and persists the chat
+    /// (`main.py:1238`, `:1329-1330`, `:1407+`). Returns the assembled REST
+    /// text, which may be empty on this path (TD-4) — the socket stream is
+    /// primary: the server-assigned `chat_id` arrives on subscribed events
+    /// and the chat list.
+    ///
+    /// # Errors
+    ///
+    /// See [`DokkError`].
+    pub async fn send_new_message(
+        &self,
+        model_id: String,
+        content: String,
+    ) -> Result<String, DokkError> {
+        let sid = self.live_socket_sid();
+        let request_id = uuid::Uuid::new_v4().to_string();
+        self.dispatch(move |client| async move {
+            client.auth().session_id()?;
+            let req = CompletionRequest::agentic_new_chat(
+                model_id,
+                vec![OwuiChatMessage::new(Role::User, content)],
+                request_id,
+                sid,
+            );
+            let mut stream = client.stream_completion(req);
+            let mut text = String::new();
+            while let Some(chunk) = stream.try_next().await? {
+                text.push_str(&chunk.delta_text());
+            }
+            Ok(text)
+        })
+        .await
     }
 }
 
 impl DokkController {
+    /// The live socket.io `sid` when a session controller's realtime
+    /// connection exists; `None` otherwise (field omitted on the wire).
+    fn live_socket_sid(&self) -> Option<String> {
+        super::session::session_state(self).and_then(|state| state.inner.realtime.socket_sid())
+    }
+
     /// Rule-3 completion with an explicit socket.io connection id (`sid`).
     ///
     /// Rust-side seam (not `UniFFI`-exported; the Swift surface is
@@ -115,7 +154,7 @@ mod tests {
     use std::sync::Arc;
 
     #[tokio::test]
-    async fn send_message_builds_dag_context_and_omits_sid_until_lane_1_1() {
+    async fn send_message_builds_dag_context_and_omits_sid_without_socket() {
         let mock = Arc::new(MockTransport::new());
         mock.canned(
             HttpMethod::Get,
@@ -153,8 +192,8 @@ mod tests {
         let body = body.expect("POST body");
         assert_eq!(body["chat_id"], CHAT_UUID);
         assert_eq!(body["stream"], true);
-        // No socket.io sid exists before Lane 1.1: the field is omitted, and
-        // the PKCE auth-session id must NOT be sent in its place.
+        // No realtime connection on this controller: the field is omitted,
+        // and the PKCE auth-session id must NOT be sent in its place.
         assert!(body.get("session_id").is_none(), "{body}");
         assert!(!body.to_string().contains(SESSION_UUID));
         assert!(body["id"].as_str().unwrap().len() >= 36, "uuid v4");
@@ -222,6 +261,93 @@ mod tests {
         assert_ne!(body["session_id"], SESSION_UUID);
         assert_eq!(body["chat_id"], CHAT_UUID);
         assert_eq!(body["stream"], true);
+    }
+
+    #[tokio::test]
+    async fn send_message_threads_the_live_socket_sid() {
+        use crate::ffi::session::fixtures::{tokens, MockRealtime, RecordingStore, SOCKET_SID};
+        use crate::ffi::session::SessionState;
+        let mock = Arc::new(MockTransport::new());
+        mock.canned_raw(
+            HttpMethod::Post,
+            "/api/chat/completions",
+            200,
+            "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n",
+        );
+        let c = SessionState::test_controller(
+            mock.clone(),
+            Some(tokens("synthetic-access", i64::MAX / 2)),
+            MockRealtime::new(Some(SOCKET_SID)),
+            RecordingStore::with_blob(None),
+        );
+        c.send_message(CHAT_UUID.into(), "m".into(), "hi".into())
+            .await
+            .unwrap();
+        let (_, body) = mock.last_body().unwrap();
+        let body = body.unwrap();
+        // The wire session_id is the socket sid, never the PKCE session id.
+        assert_eq!(body["session_id"], SOCKET_SID);
+        assert_ne!(body["session_id"], SESSION_UUID);
+    }
+
+    #[tokio::test]
+    async fn send_new_message_uses_vendor_native_path_with_sid() {
+        use crate::ffi::session::fixtures::{tokens, MockRealtime, RecordingStore, SOCKET_SID};
+        use crate::ffi::session::SessionState;
+        let mock = Arc::new(MockTransport::new());
+        mock.canned_raw(
+            HttpMethod::Post,
+            "/api/chat/completions",
+            200,
+            "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n",
+        );
+        let c = SessionState::test_controller(
+            mock.clone(),
+            Some(tokens("synthetic-access", i64::MAX / 2)),
+            MockRealtime::new(Some(SOCKET_SID)),
+            RecordingStore::with_blob(None),
+        );
+        let text = c
+            .send_new_message("qwen3.8-flash".into(), "hello".into())
+            .await
+            .unwrap();
+        assert_eq!(text, "hi");
+        let (path, body) = mock.last_body().unwrap();
+        assert_eq!(path, "/api/chat/completions");
+        let body = body.unwrap();
+        // Vendor-native new chat: parent_id null, chat_id omitted (main.py:1238).
+        assert!(body.get("parent_id").is_some());
+        assert!(body["parent_id"].is_null());
+        assert!(body.get("chat_id").is_none(), "{body}");
+        assert_eq!(body["session_id"], SOCKET_SID);
+        assert_eq!(body["stream"], true);
+        assert!(body["id"].as_str().unwrap().len() >= 36);
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["role"], "user");
+        assert_eq!(messages[0]["content"], "hello");
+    }
+
+    #[tokio::test]
+    async fn send_new_message_omits_sid_without_a_socket() {
+        let mock = Arc::new(MockTransport::new());
+        mock.canned_raw(
+            HttpMethod::Post,
+            "/api/chat/completions",
+            200,
+            "data: [DONE]\n\n",
+        );
+        let c = session_controller(mock.clone(), SESSION_UUID);
+        let text = c
+            .send_new_message("m".into(), "hello".into())
+            .await
+            .unwrap();
+        assert_eq!(text, "");
+        let (_, body) = mock.last_body().unwrap();
+        let body = body.unwrap();
+        assert!(body.get("session_id").is_none(), "{body}");
+        assert!(body["parent_id"].is_null());
+        assert!(body.get("chat_id").is_none());
     }
 
     #[tokio::test]
