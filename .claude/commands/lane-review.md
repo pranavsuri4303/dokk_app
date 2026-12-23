@@ -4,9 +4,19 @@ description: J7 lane review — five OWUI rules + R1–R9 + embedded security ch
 
 # /lane-review <lane-branch>
 
+**Deterministic first (user directive 2026-12-23):** run the script gates
+before any judgment — `scripts/secret-scan.sh`, `make contract-check`,
+`make tokens-check`, and the lane's own wire tests. Cite their output; never
+re-judge by eye what a gate already decided. As TD-2 gates land
+(`docs/tech-debt.md`: citation validator, wire-test coverage, comment
+density, frozen-file detector), run them here too and shrink this checklist.
+LLM judgment is ONLY for what scripts cannot encode.
+
 Review `git diff main..<lane-branch>`. Output APPROVE or REQUEST_CHANGES with
 numbered findings citing file:line. Blocking: any contract-rule or R-invariant
 violation, any secret. Be pragmatic — judge the diff, don't invent process.
+Comment bloat is a finding only when it obscures logic; bulk reduction is
+TD-1, not a lane blocker.
 
 **Five rules (CLAUDE.md):** DAG map + camelCase + unit-correct timestamps;
 auth split (no API key on socket.io); completions quad + real-or-omitted

@@ -25,7 +25,11 @@ text. Never modify `vendor/`.
   evidence and recorded in `docs/upstream-candidates.md`. Findings propagate
   the same day into their owning artifact.
 - **P7** Deterministic gates before LLM checks; minimal machinery — no
-  speculative seams, no accumulating tech debt.
+  speculative seams, no accumulating tech debt. Reviews run script gates
+  first and judge only what gates cannot encode (TD-2, `docs/tech-debt.md`).
+- **Style (user directive 2026-12-23):** lean comments — why over what, no
+  restated signatures, no essay headers. Existing bloat is TD-1, not a lane
+  blocker; new code is lean from the first commit.
 
 ## Lane invariants
 
