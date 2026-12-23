@@ -1,7 +1,5 @@
 {
-  "apple/Shared/Features/Chat/ChatStreamModel.swift": 505,
-  "apple/Shared/Features/Chat/ChatStreamView.swift": 343,
-  "apple/Shared/Views/ChatListView.swift": 262,
+  "apple/Shared/Features/Chat/ChatStreamView.swift": 274,
   "apple/Tests/DokkSharedTests/ChatListModelTests.swift": 380,
   "apple/Tests/DokkSharedTests/ChatStreamModelTests.swift": 575,
   "crates/dokk-cli/src/cmd/verify.rs": 410,
