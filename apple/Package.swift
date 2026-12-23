@@ -1,8 +1,17 @@
 // swift-tools-version: 5.9
-// DokkApple: shared SwiftUI theme + bridge protocol + per-platform roots.
+// DokkApple: shared SwiftUI theme + bridge + per-platform app executables.
+//
+// Dependency chain (Lane 1.5 spike-verified layout):
+//   DokkCoreFFI (binaryTarget, Binaries/DokkCore.xcframework)
+//   -> DokkCore (generated UniFFI bindings, Bindings/)
+//   -> DokkShared (protocol, theme, view models, views, Shared/)
+//   -> DokkBridge (DokkCoreBridge, Keychain, stream bridges, Bridge/)
+//   -> DokkMac / DokkiOS (executable @main App targets, macOS/, iOS/)
+//
 // Tools 5.9 compiles every target in Swift-5 language mode by default, which
-// keeps strict-concurrency rules from breaking the build while the Milestone-2
-// UniFFI bindings are still unwired.
+// keeps strict-concurrency rules from breaking the build while generated
+// UniFFI bindings settle. @Observable is available in Swift 5.9 (iOS 17+ /
+// macOS 14+).
 import PackageDescription
 
 let package = Package(
@@ -13,26 +22,37 @@ let package = Package(
     ],
     products: [
         .library(name: "DokkShared", targets: ["DokkShared"]),
-        .library(name: "DokkMacOS", targets: ["DokkMacOS"]),
-        .library(name: "DokkiOS", targets: ["DokkiOS"]),
+        .executable(name: "DokkMac", targets: ["DokkMac"]),
+        .executable(name: "DokkiOS", targets: ["DokkiOS"]),
     ],
     targets: [
+        .binaryTarget(
+            name: "DokkCoreFFI",
+            path: "Binaries/DokkCore.xcframework"
+        ),
+        .target(
+            name: "DokkCore",
+            dependencies: ["DokkCoreFFI"],
+            path: "Bindings"
+        ),
         .target(
             name: "DokkShared",
+            dependencies: ["DokkCore"],
             path: "Shared"
         ),
         .target(
-            name: "DokkMacOS",
-            dependencies: ["DokkShared"],
+            name: "DokkBridge",
+            dependencies: ["DokkShared", "DokkCore"],
+            path: "Bridge"
+        ),
+        .executableTarget(
+            name: "DokkMac",
+            dependencies: ["DokkShared", "DokkBridge"],
             path: "macOS"
         ),
-        // DokkiOS is the iOS-only entry point in practice; SPM's manifest API
-        // has no per-target platform gate, so it is simply platform-neutral
-        // Swift here (its iOS-specific styling is behind #if os(iOS)) and is
-        // built for iOS via the app target / xcodebuild.
-        .target(
+        .executableTarget(
             name: "DokkiOS",
-            dependencies: ["DokkShared"],
+            dependencies: ["DokkShared", "DokkBridge"],
             path: "iOS"
         ),
         .testTarget(
