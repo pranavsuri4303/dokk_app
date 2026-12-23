@@ -1,4 +1,5 @@
 use super::*;
+use crate::auth::pkce::is_state_charset_valid;
 
 #[test]
 fn pkce_s256_known_answer_vector() {

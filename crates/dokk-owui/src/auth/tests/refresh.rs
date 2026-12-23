@@ -1,4 +1,5 @@
 use super::*;
+use crate::error::OwuiError;
 use crate::transport::{Transport, TransportRequest, TransportResponse};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;

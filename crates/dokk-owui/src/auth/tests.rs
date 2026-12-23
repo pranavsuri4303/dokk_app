@@ -4,7 +4,7 @@
 //! child test modules can reach both production types and shared fixtures via
 //! a single `use super::*;`.
 
-use super::*;
+pub use super::*;
 use crate::mock::MockTransport;
 use crate::transport::HttpMethod;
 use serde_json::json;

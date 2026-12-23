@@ -1,4 +1,5 @@
 use super::*;
+use crate::auth::types::RawCredentials;
 
 #[test]
 fn refresh_due_uses_configured_lead_window() {

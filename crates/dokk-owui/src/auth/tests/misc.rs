@@ -1,4 +1,6 @@
 use super::*;
+use crate::auth::types::RawCredentials;
+use crate::error::OwuiError;
 
 #[test]
 fn approve_url_uses_plural_sessions_and_path_encoding() {

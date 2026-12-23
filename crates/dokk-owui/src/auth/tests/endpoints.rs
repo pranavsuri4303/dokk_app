@@ -1,4 +1,5 @@
 use super::*;
+use crate::error::OwuiError;
 
 #[tokio::test]
 async fn create_session_request_sends_vendor_payload() {
