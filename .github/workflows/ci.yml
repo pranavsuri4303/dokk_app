@@ -52,6 +52,10 @@ jobs:
         with:
           tool: nextest
 
+      # macOS runner images do not ship shellcheck (ubuntu ones do).
+      - name: Install shellcheck
+        run: brew install shellcheck
+
       # Local gate ≡ CI gate: fmt-check + lint + test + tokens-check +
       # contract-check + secret-check + TD-2 gates + swift-lint + shell-check.
       # Citation gate SKIPs here (vendor is dev-only, submodules:false).
