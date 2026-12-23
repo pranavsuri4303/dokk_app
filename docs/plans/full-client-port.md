@@ -197,7 +197,7 @@ metrics for A23).
 
 | Lane | Worker | Job (pinned designs) | Owned files | Exit |
 |---|---|---|---|---|
-| **1.1 realtime** | T1 opus `socketio-engineer` | Hand-rolled **EIO4 / Socket.IO v5** websocket-only client on tokio-tungstenite (AR §3): `wss://…/ws/socket.io/?EIO=4&transport=websocket`, real HTTP upgrade; server `2`→client `3` ping/pong (25s/20s); CONNECT `40{"token":…}`; **`events` envelope** `{chat_id,message_id,data:{type,data}}` → redesigned `RealtimeEvent` (Delta/ReasoningDelta/Snapshot/ToolItem/Source/Status/Done/Error/Title) with **sequence tracking + gap→resync**; `user-join {auth:{token}}` in-place rotation + reconnect w/ backoff+jitter supplying fresh token; `events:chat {chat_id,data:{type:"join"}}` boolean ack. No browser markers. | `socketio.rs`, `realtime.rs`, `tests/fixtures/realtime/` | Frame-codec unit tests; integration test vs pinned python-socketio echo fixture (env-gated, explicit skip) |
+| **1.1 realtime** | T1 opus `socketio-engineer` | **AMENDED by spike** (`docs/spikes/socketio-client.md`): adopt **`socketio-next =0.2.1`** (rustls, exact pin, live-verified vs python-socketio 5.16.2) behind the `Realtime` trait, native-only cfg/feature keeping dokk-owui WASM-ready. Crate owns EIO4/v5 framing, websocket-only connect, heartbeat, reconnect+backoff. Dokk owns: CONNECT auth `{"token":…}` + `auth_with` rotation from the shared token store; `user-join {auth:{token}}` in-place rotation; `events:chat {chat_id,data:{type:"join"}}` boolean ack + re-join after reconnect; **`events` envelope** `{chat_id,message_id,data:{type,data}}` → redesigned `RealtimeEvent` (Delta/ReasoningDelta/Snapshot/ToolItem/Source/Status/Done/Error/Title) with **sequence tracking + gap→resync**. No browser markers. MSRV 1.80→1.85 + dep pin land via integrator `chore/deps-socketio` PR before this lane. | `socketio.rs`, `realtime.rs`, `tests/fixtures/realtime/` | Wrapper unit tests (auth rotation, resync, rejoin); integration test vs pinned python-socketio echo fixture (env-gated, explicit skip) |
 | **1.2 chats** | T2 rust-core | `page`/`limit` pagination (+sort/status/include_*), `POST /{id}` merge update, DELETE→bool, `/params` `/tags` PATCHes, pinned list; folders + pins domains per vendor (AR §1) | `resources/{chats,folders,pins}.rs` + contracts + tests | mock wire tests per endpoint |
 | **1.3 models** | T2 rust-core | `GET /models/{id}`, metadata surface; resolve trailing-slash question with 1.6 evidence | `resources/models.rs` + contract | mock tests |
 | **1.4 FFI session+streaming** | T1 `ffi-streaming-engineer` | `DokkController::login()` (URL surfacing + loopback), **Keychain-backed session store** (cfg apple, in dokk-core), session-aware constructor, shared refresh loop (REST+socket); **sync callback interface** `DokkEventListener::on_event(DokkStreamEvent)` invoked from tokio task reading broadcast; `subscribe → handle`, explicit `cancel()`; completions use real session_id + DAG messages | `ffi/{session,chat,realtime}.rs` | bindings smoke; Swift `AsyncStream` bridge test |
@@ -321,8 +321,13 @@ Adoption = integrator dependency PR between waves (R2). First spike batch
 | local search | tantivy vs GRDB FTS5 | client-side chat index (§5.4) — weight vs capability |
 | Ollama client | `ollama-rs` | replace hand-rolled client in dokk-local? |
 
-Spikes never block the critical path: Lane 1.1 proceeds hand-roll unless a
-spike verdict lands before its start and the integrator swaps the decision.
+Spikes never block the critical path. **Verdicts landed 2026-12-23**
+(`docs/spikes/README.md`): socket.io → **adopt `socketio-next =0.2.1`** (Lane
+1.1 amended above); Swift stack → adopt SwiftTerm / MarkdownUI /
+KeyboardShortcuts (macOS-only) / GRDB (Swift-layer cache+FTS), reject Splash /
+tantivy / ollama-rs. Adoption order: MarkdownUI → KeyboardShortcuts → GRDB →
+SwiftTerm, each via integrator dep PR + `/dep-audit`. Toolchain floor: Swift
+≥6.2 locally satisfied (6.3.3); CI runner/Xcode bump in Phase 0.7.
 
 ---
 
