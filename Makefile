@@ -4,7 +4,7 @@
 CARGO ?= cargo
 PYTHON ?= python3
 
-.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check secret-check check cli ffi release clean
+.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check secret-check check cli ffi release app ios-sim clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -44,9 +44,21 @@ cli: ## Run the Dokk CLI, e.g. make cli -- -- ARGS="models"
 ffi: ## Build the UniFFI XCFramework for macOS + iOS
 	./scripts/build-xcframework.sh
 
+app: ## Build DokkMac.app (auto-runs make ffi if artifacts missing)
+	@if [ ! -d apple/Binaries/DokkCore.xcframework ] || [ -z "$$(ls apple/Bindings/*.swift 2>/dev/null)" ]; then \
+		$(MAKE) ffi; \
+	fi
+	./scripts/bundle-mac-app.sh
+
+ios-sim: ## Build DokkiOS-sim.app for iOS simulator (auto-runs make ffi if artifacts missing)
+	@if [ ! -d apple/Binaries/DokkCore.xcframework ] || [ -z "$$(ls apple/Bindings/*.swift 2>/dev/null)" ]; then \
+		$(MAKE) ffi; \
+	fi
+	./scripts/bundle-ios-sim.sh
+
 release: ## Gate + build all platform artifacts in parallel → build/release/v<version>/
 	./scripts/release.sh
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
-	rm -rf build/
+	rm -rf build/ apple/.build/ apple/Binaries/ apple/Bindings/
