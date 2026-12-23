@@ -50,7 +50,9 @@ pub use completions::{ChatChunk, ChatMessage, CompletionRequest, Role};
 pub use error::OwuiError;
 pub use mock::MockTransport;
 pub use realtime::{EventEnvelope, RealtimeEvent, RealtimeTransport, UnimplementedRealtime};
-pub use resources::{ChatListEntry, KnowledgeEntry, OwuiModel};
+pub use resources::{
+    ChatListEntry, KnowledgeEntry, OwuiAccessGrant, OwuiModel, OwuiModelDetail, OwuiModelUser,
+};
 pub use socketio::SocketIoRealtime;
 pub use transport::{HttpMethod, Transport, TransportRequest, TransportResponse};
 

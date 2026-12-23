@@ -79,7 +79,10 @@ pub use machines::MachinesResource;
 pub use mcp::McpResource;
 pub use memories::MemoriesResource;
 pub use mfa::MfaResource;
-pub use models::{ModelInfo, ModelsResource, OwuiModel, MODELS_PATH};
+pub use models::{
+    ModelInfo, ModelsResource, OwuiAccessGrant, OwuiModel, OwuiModelDetail, OwuiModelUser,
+    MODELS_PATH, MODEL_DETAIL_PATH,
+};
 pub use notes::NotesResource;
 pub use notifications::NotificationsResource;
 pub use pins::PinsResource;
