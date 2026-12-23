@@ -101,7 +101,9 @@ Single source: `docs/agents/_invariants.md` (created Phase 0.7).
   `crates/dokk-core/src/ffi/<d>.rs`, `crates/dokk-cli/src/cmd/<d>.rs`,
   `apple/Shared/Features/<D>/**`, **`docs/api/domains/<d>.json` (lane-owned)**,
   `docs/agents/<d>.md`, and lane-declared fixture dirs
-  (`crates/dokk-owui/tests/fixtures/<d>/`).
+  (`crates/dokk-owui/tests/fixtures/<d>/`). Exception (worker-packs audit
+  2026-12-23): the auths lane also owns `crates/dokk-owui/src/auth.rs` — PKCE
+  primitives predate the resources/ restructure and stay at crate top level.
 - **R2 — Shared-file freeze after Phase 0.** Integrator-only: all `lib.rs` /
   `mod.rs`, `Cargo.toml`s, `Cargo.lock`, `Package.swift`, `main.rs`,
   `DokkBridge.swift`, `design/tokens.json`, `docs/api/openapi-subset.json`

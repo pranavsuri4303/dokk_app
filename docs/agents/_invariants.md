@@ -33,7 +33,9 @@ text. Never modify `vendor/`.
   `crates/dokk-owui/src/resources/<d>.rs` (+tests), `crates/dokk-core/src/ffi/<d>.rs`,
   `crates/dokk-cli/src/cmd/<d>.rs`, `apple/Shared/Features/<D>/**`,
   `docs/api/domains/<d>.json`, `docs/agents/<d>.md`,
-  `crates/dokk-owui/tests/fixtures/<d>/`.
+  `crates/dokk-owui/tests/fixtures/<d>/`. Exception: the auths lane also owns
+  `crates/dokk-owui/src/auth.rs` (PKCE primitives predate the resources/
+  restructure and stay at crate top level).
 - **R2 Shared-file freeze.** Integrator-only: all `lib.rs`/`mod.rs`,
   `Cargo.toml`s, `Cargo.lock`, `Package.swift`, `main.rs`, `DokkBridge.swift`,
   `design/tokens.json`, `docs/api/openapi-subset.json` (generated), `Makefile`,
