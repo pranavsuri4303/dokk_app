@@ -1,0 +1,25 @@
+[package]
+name = "dokk-core"
+description = "UniFFI boundary crate: flat, Swift-friendly records and DokkController for SwiftUI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+dokk-owui = { path = "../dokk-owui" }
+futures.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+uniffi = { version = "0.33.0", features = ["cli"] }
+uuid = { version = "1.20.0", features = ["v4"] }
+
+[lints]
+workspace = true

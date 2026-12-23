@@ -1,0 +1,119 @@
+# CLAUDE.md — Dokk engineering playbook
+
+Dokk is a native macOS + iOS AI workspace: a shared Rust core exposed to SwiftUI via
+UniFFI (packaged as an XCFramework), acting as a thin client to a self-hosted
+Open WebUI v0.14.3 server ("rocket-server"), plus Mac-native power tools that exist
+only in the app. Android and web are out of scope for v1.
+
+## Architecture — Path A: thin client + Mac-native power
+
+The server is the single source of truth for backend AI state. Dokk consumes server
+capabilities and never reimplements them; Dokk adds only what a server cannot provide.
+
+**Owned by Open WebUI on rocket-server (never rebuild in Dokk):**
+
+- Authentication and user management (native PKCE client sessions)
+- Chat history, persistence, and cross-device sync (DAG-structured)
+- RAG and Knowledge Bases (open-webui / oikb)
+- MCP integrations via mcpo (GitHub, Slack)
+- Remote shell and file access to the Mac via open-webui / open-terminal
+- Cheap subagents, exposed as Open WebUI Workspace Models
+
+**Owned by Dokk:**
+
+- Shared Rust core: `crates/dokk-owui` (pure-Rust OWUI client) → `crates/dokk-core`
+  (UniFFI boundary) → XCFramework; transport is an async trait and stays WASM-ready
+- `crates/dokk-local`: macOS-only tools — git browsing via `gix`, PTY via
+  `portable-pty`, local Ollama fallback (`http://localhost:11434`)
+- Native SwiftUI apps: `apple/macOS`, `apple/iOS`, shared code in `apple/Shared`
+- Single-source design system: `design/tokens.json` → `scripts/gen-tokens.py` →
+  `apple/Shared/Theme/DokkTheme.swift` + `design/generated/tokens.css`
+- First-class CLI: `crates/dokk-cli`, binary name `dokk`
+
+## The 5 mandatory Open WebUI v0.14.3 API contract rules
+
+> **Non-negotiable.** Every change that touches `crates/dokk-owui`, `crates/dokk-core`,
+> `crates/dokk-cli`, or `apple/**` is reviewed against these five rules. Violations are
+> blocking findings from the `reviewer` agent. The versioned contract lives at
+> `docs/api/openapi-subset.json`.
+
+> **1. Chat history is a DAG, not a list.** `chat.history.messages` is a UUID-keyed map;
+> each message carries `parentId` / `childrenIds`, and the active pointer is camelCase
+> `history.currentId`. A message's `timestamp` is **Unix SECONDS**; a chat's `timestamp`
+> is **MILLISECONDS**. Flatten `currentId → root` inside `dokk-owui` with full unit tests
+> (branching, mid-branch `currentId`, orphan nodes) BEFORE anything crosses UniFFI.
+>
+> **2. Auth is split.** `sk-...` API keys work for REST but **NOT** for `/ws/socket.io`.
+> Real-time streaming requires Open WebUI native-client PKCE sessions:
+> `POST /api/v1/auths/sessions/requests` → loopback `127.0.0.1` callback → access token
+> auto-refreshed every 15 minutes. Never point an API key at the socket.io transport.
+>
+> **3. The agentic loop is server-side.** `POST /api/chat/completions` MUST include
+> `chat_id`, `id`, `session_id`, and `stream: true` so Open WebUI runs its own
+> MCP / RAG / open-terminal / subagent loop and streams deltas over `/ws/socket.io`
+> (`events:chat` join). Dokk never orchestrates tools, RAG, or agents client-side.
+>
+> **4. `/openapi.json` is disabled in prod** (`ENV=prod`) on rocket-server.
+> `docs/api/openapi-subset.json` in this repo IS the versioned contract. NEVER invent
+> undocumented fields; anything not in the contract is treated as absent.
+>
+> **5. Subagents are Open WebUI Workspace Models on rocket-server.** Dokk selects them by
+> model id and renders their tool / citation events natively. There is no client-side
+> agent loop and no Dokk-side subagent registry.
+
+## Build and test commands
+
+```sh
+source "$HOME/.cargo/env"   # only if cargo is not on PATH
+
+make fmt          # cargo fmt --all
+make fmt-check    # fail if unformatted
+make lint         # clippy --workspace --all-targets -- -D warnings
+make test         # cargo test --workspace
+make tokens       # regenerate design token outputs
+make tokens-check # fail if generated token outputs are stale
+make check        # fmt-check + lint + test + tokens-check (what CI runs)
+make cli ARGS="models"             # cargo run -p dokk-cli -- <args>
+cargo run -p dokk-cli -- ask "..." # direct CLI invocation
+make ffi          # ./scripts/build-xcframework.sh → Swift XCFramework
+```
+
+## Environment facts
+
+- Dev machine: MacBook Pro M3 Pro, 18 GB, macOS 26.5, iTerm2.
+- Rust via rustup (`rust-toolchain.toml` pins stable with rustfmt + clippy).
+- Nix home-manager owns `~/.zshenv` and `~/.config/git/config`. These files are
+  **READ-ONLY** — never modify them. Repo-specific git settings go in
+  `/Users/pranav/Developer/dokk_app/.git/config` only.
+- `gh` is wrapped through 1Password (`op plugin run -- gh`) and requires an
+  interactive TTY. **NEVER run `gh` non-interactively** — it will hang or fail.
+  Instead, print the exact `gh` command for the user to run themselves in iTerm.
+- Server: `https://rocket-server.falcon-lydian.ts.net:8443/` — Open WebUI v0.14.3,
+  reachable only over the `falcon-lydian` Tailscale tailnet.
+- Local fallback: Ollama at `http://localhost:11434`.
+- Models on rocket-server: heavy = `qwen4-max`, `qwen3.8-max`, `deepseek-v4-pro`,
+  `glm-5.4`; fast/subagent = `qwen3.8-flash`, `deepseek-v4.1-flash`, `qwen3.6-flash`.
+- GitHub: private repo `pranavsuri4303/dokk`, branch `main`.
+
+## Mandatory git rules
+
+- **Never commit directly to `main`** after the initial bootstrap commits.
+- Always work on branches from an up-to-date `main`: `feat/<slug>`, `fix/<slug>`,
+  `chore/<slug>`, `docs/<slug>` (slug = kebab-case).
+- Conventional Commits only: `feat|fix|chore|docs|refactor|test(scope): imperative
+  summary`. Keep commits atomic — one logical change each.
+- Checkpoint commits only after `make check` is green. A failing gate means no commit.
+- Never `--force` push `main`.
+- Never commit secrets: `.env`, API keys (`sk-...`), PKCE tokens, Tailscale keys.
+  Zero secrets in logs, fixtures, or test data. `.gitignore` excludes them; reviewers
+  still treat any leaked secret as a blocking finding.
+
+## Rust lint policy
+
+- Workspace-wide `clippy::pedantic` and `unsafe_code = "deny"` (root `Cargo.toml`
+  `[workspace.lints]`), enforced via `[lints] workspace = true` in every crate.
+- `#![forbid(unsafe_code)]` at the crate root of `dokk-owui` and `dokk-cli`.
+  `dokk-core` may only relax via a justified inline annotation if UniFFI scaffolding
+  requires it.
+- All clippy warnings are errors (`-D warnings`) in CI and must pass locally before
+  any checkpoint commit.

@@ -1,0 +1,132 @@
+import SwiftUI
+
+/// Chat list with loading / error / loaded states. Designed to be embedded in
+/// a NavigationStack provided by the platform root view; pushes MessageListView
+/// for the selected DokkChat.
+public struct ChatListView: View {
+    @ObservedObject private var model: ChatListModel
+
+    public init(model: ChatListModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        List {
+            switch model.state {
+            case .idle, .loading:
+                ProgressView("Loading chats…")
+                    .controlSize(.regular)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, DokkTheme.Spacing.xl)
+                    .listRowBackground(Color.clear)
+
+            case .failed(let message):
+                VStack(alignment: .leading, spacing: DokkTheme.Spacing.sm) {
+                    Text("Could not load chats")
+                        .font(.dokkHeadline)
+                        .foregroundStyle(DokkTheme.Palette.text)
+                    Text(message)
+                        .font(.dokkBody)
+                        .foregroundStyle(DokkTheme.Palette.textSecondary)
+                    Button("Retry") {
+                        Task { await model.load() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(DokkTheme.Palette.accent)
+                }
+                .padding(.vertical, DokkTheme.Spacing.md)
+                .listRowBackground(Color.clear)
+
+            case .loaded:
+                ForEach(model.chats) { chat in
+                    NavigationLink(value: chat) {
+                        VStack(alignment: .leading, spacing: DokkTheme.Spacing.xs) {
+                            Text(chat.title)
+                                .font(.dokkBodyStrong)
+                                .foregroundStyle(DokkTheme.Palette.text)
+                            Text(chat.updatedAt, format: .dateTime.month().day().hour().minute())
+                                .font(.dokkCaption)
+                                .foregroundStyle(DokkTheme.Palette.textMuted)
+                        }
+                        .padding(.vertical, DokkTheme.Spacing.xs)
+                    }
+                    .listRowBackground(DokkTheme.Palette.surface)
+                    .listRowSeparatorTint(DokkTheme.Palette.border)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(DokkTheme.Palette.background)
+        .navigationTitle("Chats")
+        .task {
+            if model.state == .idle { await model.load() }
+        }
+        .navigationDestination(for: DokkChat.self) { chat in
+            MessageListView(chat: chat, model: model)
+        }
+    }
+}
+
+/// Conversation view: message bubbles plus a minimal composer.
+struct MessageListView: View {
+    let chat: DokkChat
+    @ObservedObject var model: ChatListModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: DokkTheme.Spacing.lg) {
+                    ForEach(model.messages) { message in
+                        MessageBubbleView(message: message)
+                    }
+                }
+                .padding(.vertical, DokkTheme.Spacing.lg)
+            }
+            .background(DokkTheme.Palette.background)
+
+            composer
+                .background(DokkTheme.Palette.surface)
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(DokkTheme.Palette.border)
+                        .frame(height: 1)
+                }
+        }
+        .navigationTitle(chat.title)
+        .task { await model.open(chat) }
+    }
+
+    private var composer: some View {
+        HStack(spacing: DokkTheme.Spacing.sm) {
+            TextField("Message Dokk…", text: $model.draft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.dokkBody)
+                .foregroundStyle(DokkTheme.Palette.text)
+                .lineLimit(1...4)
+                .padding(DokkTheme.Spacing.md)
+                .background(DokkTheme.Palette.codeBackground)
+                .clipShape(RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
+                        .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
+                )
+
+            Button {
+                Task { await model.send(chatId: chat.id, modelId: model.activeModelId) }
+            } label: {
+                if model.isStreaming {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.dokkTitle)
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(DokkTheme.Palette.accent)
+            .disabled(model.isStreaming || model.draft.trimmingCharacters(in: .whitespaces).isEmpty)
+            .accessibilityLabel("Send")
+        }
+        .padding(DokkTheme.Spacing.md)
+    }
+}

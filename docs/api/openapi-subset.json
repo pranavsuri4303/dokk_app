@@ -1,0 +1,468 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract subset",
+    "version": "0.14.3-subset.1",
+    "description": "HAND-CURATED contract, NOT generated from the server. rocket-server runs Open WebUI v0.14.3 with ENV=prod, so /openapi.json is disabled and cannot be discovered at runtime. This file is the single source of truth for every OWUI endpoint and field Dokk consumes. Rules: (1) never read, write, or assume any field not listed here; (2) fields annotated with x-dokk-note 'undocumented — do not rely' exist in observed payloads but are outside the contract and MUST NOT be depended on; (3) any behavior change requires updating this file in the same PR, citing observed evidence from the pinned v0.14.3 server.",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet."
+    }
+  ],
+  "paths": {
+    "/api/v1/auths/sessions/requests": {
+      "post": {
+        "operationId": "createSessionRequest",
+        "summary": "Open WebUI native-client PKCE session request (required for /ws/socket.io)",
+        "description": "Starts the PKCE session handshake. `sk-...` API keys work for REST but are REJECTED by /ws/socket.io, so realtime streaming requires a session obtained here. Documented flow: (1) POST this endpoint to obtain a session request handle and an authorization URL; (2) user approves in a browser; (3) Open WebUI redirects to a loopback 127.0.0.1 callback listener owned by Dokk delivering the session/access token; (4) Dokk auto-refreshes the access token every 15 minutes for the lifetime of the session. Exact field names of the request/response bodies beyond those listed here are x-dokk-note: 'undocumented — do not rely'; dokk-owui/auth.rs must treat unknown fields as opaque.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "PKCE session request.",
+                "properties": {
+                  "code_challenge": {
+                    "type": "string",
+                    "description": "Base64url S256 challenge derived from a per-session code_verifier held only by Dokk."
+                  },
+                  "code_challenge_method": {
+                    "type": "string",
+                    "enum": ["S256"]
+                  }
+                },
+                "x-dokk-note": "undocumented — do not rely: any additional request fields; send only what is listed."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session request created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "request_id": {
+                      "type": "string",
+                      "description": "Handle used to poll/complete the session request."
+                    },
+                    "authorization_url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "URL to open in the user's browser for approval."
+                    }
+                  },
+                  "x-dokk-note": "undocumented — do not rely: expiry, scope, or status fields on this response."
+                }
+              }
+            }
+          },
+          "401": { "description": "No valid user session (log in via Open WebUI first)." }
+        },
+        "x-dokk-callback-contract": {
+          "listener": "127.0.0.1 only, ephemeral port; never 0.0.0.0, never a remote redirect URI",
+          "delivers": "access token for the PKCE session (paired with the stored code_verifier)",
+          "refresh": "access token is auto-refreshed by Dokk every 15 minutes; a refresh failure must trigger re-auth, never an API-key fallback",
+          "storage": "keychain/secure store only; never in logs, fixtures, or argv"
+        }
+      }
+    },
+    "/api/v1/auths/": {
+      "get": {
+        "operationId": "getSessionUser",
+        "summary": "Current session validity / user probe",
+        "description": "Returns the user bound to the bearer token. Dokk uses it as the liveness probe for both API-key (REST) and session (realtime) credentials. 200 means the token is valid; 401 means re-auth.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Session valid; returns the current user.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/User" }
+              }
+            }
+          },
+          "401": { "description": "Token invalid/expired." }
+        }
+      }
+    },
+    "/api/v1/models/": {
+      "get": {
+        "operationId": "listModels",
+        "summary": "List models available to the session (includes Workspace Models used as subagents)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Array of models.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Model" }
+                }
+              }
+            }
+          }
+        },
+        "x-dokk-note": "Subagents (qwen3.8-flash, deepseek-v4.1-flash, qwen3.6-flash) and heavy models (qwen4-max, qwen3.8-max, deepseek-v4-pro, glm-5.4) appear here as ordinary models; Dokk selects them by id only."
+      }
+    },
+    "/api/v1/models/{id}": {
+      "get": {
+        "operationId": "getModel",
+        "summary": "Fetch one model by id",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Model metadata.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Model" }
+              }
+            }
+          },
+          "404": { "description": "Unknown model id." }
+        }
+      }
+    },
+    "/api/v1/chats/": {
+      "get": {
+        "operationId": "listChats",
+        "summary": "List the user's chats (paginated by before/after cursor)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "schema": { "type": "string", "format": "uuid" },
+            "description": "Cursor: return chats before this chat id."
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": { "type": "string", "format": "uuid" },
+            "description": "Cursor: return chats after this chat id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of chat summaries. Ordering and pagination semantics beyond the cursors are x-dokk-note: 'undocumented — do not rely'.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ChatListItem" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chats/{id}": {
+      "get": {
+        "operationId": "getChat",
+        "summary": "Fetch a chat including its full DAG history",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full chat. Note the nested shape: chat.chat.history — the DAG lives under the stringified chat payload.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Chat" }
+              }
+            }
+          },
+          "404": { "description": "Unknown chat id." }
+        }
+      },
+      "patch": {
+        "operationId": "updateChat",
+        "summary": "Update chat title and/or history",
+        "description": "Dokk sends only title updates in v1. When sending chat.history, it must be the complete history object as previously read (full-document PATCH semantics); partial history merges are x-dokk-note: 'undocumented — do not rely'.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": { "type": "string" },
+                  "chat": {
+                    "type": "object",
+                    "properties": {
+                      "history": { "$ref": "#/components/schemas/ChatHistory" }
+                    }
+                  }
+                },
+                "x-dokk-note": "undocumented — do not rely: any other mutable chat fields (pinned, folder_id, meta)."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated chat.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Chat" }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteChat",
+        "summary": "Delete a chat",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion acknowledged. Treat any 2xx as success; body shape (observed {\"response\": true}) is x-dokk-note: 'undocumented — do not rely'."
+          },
+          "404": { "description": "Unknown chat id." }
+        }
+      }
+    },
+    "/api/chat/completions": {
+      "post": {
+        "operationId": "chatCompletions",
+        "summary": "Server-side agentic completion (MCP, RAG, open-terminal, subagent loop runs on the server)",
+        "description": "OpenAI-compatible surface, but chat_id, id, session_id, and stream:true are REQUIRED from Dokk: they are what bind the request to a persisted chat DAG and make Open WebUI run its server-side tool/agent loop and publish deltas over /ws/socket.io. Dokk must never orchestrate tools, retrieval, or agents client-side (CLAUDE.md rule 3).",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model", "messages", "chat_id", "id", "session_id", "stream"],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "Model id from GET /api/v1/models/ (also used to select Workspace-Model subagents)."
+                  },
+                  "messages": {
+                    "type": "array",
+                    "description": "OpenAI-style message objects built from the flattened DAG branch.",
+                    "items": { "$ref": "#/components/schemas/CompletionMessage" }
+                  },
+                  "chat_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Persisted chat this completion belongs to. REQUIRED."
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Client-generated id for the new assistant message node. REQUIRED."
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "description": "PKCE session id authorizing this request; links REST completion to socket.io events. REQUIRED."
+                  },
+                  "stream": {
+                    "type": "boolean",
+                    "enum": [true],
+                    "description": "Must be true; Dokk does not use non-streaming completions. REQUIRED."
+                  }
+                },
+                "x-dokk-note": "undocumented — do not rely: temperature, top_p, features, tools, or any other OpenAI-style parameters unless added to this contract with observed v0.14.3 evidence."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Streaming response. FALLBACK ONLY on the REST surface: SSE/OpenAI-style chunk deltas. The AUTHORITATIVE stream arrives over /ws/socket.io on the PKCE session after joining the chat room (see x-dokk-realtime). Dokk reconciles both; socket.io wins on conflict.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "SSE frames carrying JSON completion chunks ({ id, object, created, model, choices: [{ delta: { role?, content? }, finish_reason? }] } shaped like OpenAI deltas). Field-level details beyond role/content deltas are x-dokk-note: 'undocumented — do not rely'."
+                }
+              }
+            }
+          },
+          "401": { "description": "Session invalid — re-run PKCE, never fall back to API key for realtime." }
+        },
+        "x-dokk-realtime": {
+          "transport": "/ws/socket.io (Socket.IO) on the SAME origin, authenticated exclusively with the PKCE session access token — sk-... API keys are rejected here",
+          "join": "client joins the per-chat room via the `events:chat` namespace/event family before the completion request so deltas and tool events are delivered for chat_id",
+          "payloads": "events include: assistant choices deltas; tool-call/tool-result events from MCP (GitHub, Slack via mcpo), open-terminal, and RAG/citation events; subagent (Workspace Model) activity events. Dokk renders these natively.",
+          "x-dokk-note": "undocumented — do not rely: exact event names, ack semantics, room naming, and payload keys beyond `events:chat` join and choices-delta + tool/citation event presence; pins to observed v0.14.3 traffic in dokk-owui/realtime.rs tests."
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "ChatHistory": {
+        "type": "object",
+        "required": ["currentId", "messages"],
+        "properties": {
+          "currentId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Pointer to the active leaf message. camelCase — not current_id. Flatten currentId -> root via parentId to build the visible thread."
+          },
+          "messages": {
+            "type": "object",
+            "description": "UUID-keyed map of history nodes (a DAG, not an array). Never assume insertion order or array indexing.",
+            "additionalProperties": false,
+            "propertyNames": { "type": "string", "format": "uuid" },
+            "patternProperties": {
+              "^[0-9a-fA-F-]{36}$": { "$ref": "#/components/schemas/ChatHistoryMessage" }
+            }
+          }
+        },
+        "x-dokk-note": "undocumented — do not rely: hidden messages or other server-internal history fields."
+      },
+      "ChatHistoryMessage": {
+        "type": "object",
+        "required": ["id", "role", "content"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "parentId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Parent node; null/absent for the root. camelCase."
+          },
+          "childrenIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "description": "Child nodes — non-empty length > 1 means the thread branches here."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["user", "assistant", "system"]
+          },
+          "content": { "type": "string" },
+          "timestamp": {
+            "type": "integer",
+            "description": "Unix SECONDS for messages (contrast: chat-level timestamp is MILLISECONDS). dokk-owui converts both explicitly."
+          },
+          "model": {
+            "type": "string",
+            "description": "Model id that produced an assistant node, when present."
+          }
+        },
+        "x-dokk-note": "Server may include additional fields; they are outside the contract — ignore them (undocumented — do not rely). Dokk must ignore unknown fields rather than fail parsing."
+      },
+      "Chat": {
+        "type": "object",
+        "required": ["id", "title", "timestamp"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "title": { "type": "string" },
+          "timestamp": {
+            "type": "integer",
+            "description": "Unix MILLISECONDS at chat level (messages use SECONDS)."
+          },
+          "chat": {
+            "type": "object",
+            "description": "Nested payload holding the history DAG.",
+            "properties": {
+              "history": { "$ref": "#/components/schemas/ChatHistory" }
+            }
+          },
+          "models": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Model ids associated with the chat."
+          }
+        },
+        "x-dokk-note": "undocumented — do not rely: user_id, share_id, pinned, folder_id, and any moderation fields."
+      },
+      "ChatListItem": {
+        "type": "object",
+        "required": ["id", "title", "timestamp"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "title": { "type": "string" },
+          "timestamp": { "type": "integer", "description": "Unix MILLISECONDS." },
+          "updatedAt": {
+            "type": "integer",
+            "description": "Unix MILLISECONDS; camelCase; present in observed lists but unit/name confirmed only for v0.14.3 — prefer Chat.timestamp semantics for sorting and flag absence."
+          }
+        },
+        "x-dokk-note": "undocumented — do not rely: archive/pin/folder fields on list entries."
+      },
+      "Model": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string", "description": "Stable selection key — Dokk identifies heavy and subagent Workspace Models strictly by this id." },
+          "name": { "type": "string" },
+          "base_model_id": { "type": "string" }
+        },
+        "x-dokk-note": "undocumented — do not rely: model_info.*, preset, external flags, and capability booleans; subagent-ness is a server Workspace property, not a client-side registry."
+      },
+      "User": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "email": { "type": "string", "format": "email" },
+          "name": { "type": "string" },
+          "role": { "type": "string" }
+        },
+        "x-dokk-note": "undocumented — do not rely: profile_image_url, perms, and feature-flag objects; use this endpoint as a liveness probe, not a permission oracle."
+      },
+      "CompletionMessage": {
+        "type": "object",
+        "required": ["role", "content"],
+        "properties": {
+          "role": { "type": "string", "enum": ["user", "assistant", "system"] },
+          "content": { "type": "string" }
+        },
+        "x-dokk-note": "undocumented — do not rely: multimodal content parts, tool_calls arrays, and name field on request messages."
+      }
+    }
+  }
+}

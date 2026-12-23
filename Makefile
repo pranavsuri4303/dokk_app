@@ -1,0 +1,40 @@
+# Dokk — top-level developer entry points.
+# CI runs: make check
+
+CARGO ?= cargo
+PYTHON ?= python3
+
+.PHONY: help fmt fmt-check lint test tokens tokens-check check cli ffi clean
+
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+
+fmt: ## Format all Rust code
+	$(CARGO) fmt --all
+
+fmt-check: ## Fail if Rust code is not formatted
+	$(CARGO) fmt --all -- --check
+
+lint: ## Clippy across the whole workspace, warnings are errors
+	$(CARGO) clippy --workspace --all-targets -- -D warnings
+
+test: ## Run all Rust tests
+	$(CARGO) test --workspace
+
+tokens: ## Regenerate design token outputs (DokkTheme.swift, tokens.css)
+	$(PYTHON) scripts/gen-tokens.py
+
+tokens-check: ## Fail if generated token outputs are stale
+	$(PYTHON) scripts/gen-tokens.py --check
+
+check: fmt-check lint test tokens-check ## Full pre-commit gate (what CI runs)
+
+cli: ## Run the Dokk CLI, e.g. make cli -- -- ARGS="models"
+	$(CARGO) run -p dokk-cli -- $(ARGS)
+
+ffi: ## Build the UniFFI XCFramework for macOS + iOS
+	./scripts/build-xcframework.sh
+
+clean: ## Remove build artifacts
+	$(CARGO) clean
+	rm -rf build/

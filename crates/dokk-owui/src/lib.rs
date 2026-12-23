@@ -1,0 +1,339 @@
+//! dokk-owui — pure-Rust client for the self-hosted `Open WebUI` `v0.14.3` server.
+//!
+//! Crate-level rules (see CLAUDE.md):
+//! - `#![forbid(unsafe_code)]`
+//! - No macOS-only crates: the transport is an async trait so a WASM
+//!   implementation can drop in later.
+//! - `Open WebUI` chat history is a UUID-keyed DAG (`parentId` / `childrenIds`,
+//!   camelCase `history.currentId`). Message timestamps are Unix seconds,
+//!   chat timestamps are milliseconds. Flatten `currentId -> root` here,
+//!   with unit tests, before anything crosses `UniFFI`.
+//!
+//! ## The five contract rules, as encoded in this crate
+//!
+//! 1. **DAG, not a list** — [`chats`] owns `History`, [`chats::flatten_thread`],
+//!    and the exhaustive branch/cycle/orphan tests.
+//! 2. **Auth is split** — [`auth`] owns [`AuthSource`]: `sk-...` keys for REST
+//!    only; PKCE [`SessionTokens`] for everything realtime. The [`realtime`]
+//!    trait accepts `SessionTokens` at the type level.
+//! 3. **Server-side agentic loop** — [`completions`] serializes `chat_id`,
+//!    `id`, `session_id`, `stream: true` exactly, and parses SSE deltas.
+//! 4. **The contract file is the truth** — types live in [`resources`] /
+//!    [`chats`] with `#[serde(default)]` + "undocumented — do not rely" for
+//!    anything beyond the pinned fields.
+//! 5. **Subagents are Workspace Models** — no client-side loop exists here;
+//!    tool/citation events are modeled in [`realtime`] and rendered upstream.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod auth;
+pub mod chats;
+pub mod completions;
+pub mod error;
+pub mod mock;
+pub mod realtime;
+pub mod resources;
+pub mod transport;
+
+pub use auth::{AuthSource, SessionTokens};
+pub use chats::{flatten_thread, ChatBody, ChatDoc, History, RawMessage};
+pub use completions::{ChatChunk, ChatMessage, CompletionRequest, Role};
+pub use error::OwuiError;
+pub use mock::MockTransport;
+pub use realtime::{Realtime, RealtimeEvent, UnimplementedRealtime};
+pub use resources::{ChatListEntry, KnowledgeEntry, OwuiModel};
+pub use transport::{HttpMethod, Transport, TransportRequest, TransportResponse};
+
+use std::sync::Arc;
+
+use url::Url;
+
+/// A resolved `Open WebUI` client: base URL + transport + default credential.
+///
+/// This is the object `dokk-core` and `dokk-cli` build on. It never holds
+/// more than one credential kind; pick `AuthSource::ApiKey` or
+/// `AuthSource::Session` per construction (rule 2).
+#[derive(Clone)]
+pub struct OwuiClient {
+    base: String,
+    transport: Arc<dyn Transport>,
+    auth: AuthSource,
+}
+
+impl std::fmt::Debug for OwuiClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OwuiClient")
+            .field("base", &self.base.as_str())
+            .field("auth", &self.auth.describe())
+            .finish_non_exhaustive()
+    }
+}
+
+impl OwuiClient {
+    /// Build a client from a server URL string, a transport, and a credential.
+    ///
+    /// # Errors
+    ///
+    /// [`OwuiError::NotConfigured`] when `server_url` is not a valid
+    /// `http`/`https` URL.
+    pub fn new(
+        server_url: &str,
+        transport: Arc<dyn Transport>,
+        auth: AuthSource,
+    ) -> Result<Self, OwuiError> {
+        let parsed = Url::parse(server_url)
+            .map_err(|e| OwuiError::NotConfigured(format!("invalid server URL: {e}")))?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return Err(OwuiError::NotConfigured(format!(
+                "unsupported URL scheme `{}`",
+                parsed.scheme()
+            )));
+        }
+        let mut base = parsed.as_str().to_string();
+        while base.ends_with('/') {
+            base.pop();
+        }
+        Ok(Self {
+            base,
+            transport,
+            auth,
+        })
+    }
+
+    /// The normalized server base URL (no trailing slash).
+    #[must_use]
+    pub fn server_url(&self) -> &str {
+        &self.base
+    }
+
+    /// The credential this client presents.
+    #[must_use]
+    pub fn auth(&self) -> &AuthSource {
+        &self.auth
+    }
+
+    /// Shared transport handle.
+    #[must_use]
+    pub fn transport(&self) -> &Arc<dyn Transport> {
+        &self.transport
+    }
+
+    /// `GET /api/v1/auths/` — identity probe used by `dokk status`.
+    ///
+    /// The identity payload beyond `id` is not pinned by the contract, so the
+    /// raw JSON is surfaced instead of inventing fields (rule 4).
+    ///
+    /// # Errors
+    ///
+    /// Transport/HTTP/decode errors.
+    pub async fn whoami(&self) -> Result<serde_json::Value, OwuiError> {
+        let resp = self
+            .transport
+            .request(TransportRequest::get("/api/v1/auths/", self.auth.clone()))
+            .await?;
+        resp.json()
+    }
+
+    /// `GET /health` — reachability probe that needs no credentials.
+    ///
+    /// # Errors
+    ///
+    /// Transport/HTTP errors.
+    pub async fn health(&self) -> Result<String, OwuiError> {
+        let resp = self
+            .transport
+            .request(TransportRequest::get("/health", AuthSource::Anonymous))
+            .await?;
+        Ok(resp.text())
+    }
+
+    /// Delegate to [`resources::ModelsResource::list`].
+    ///
+    /// # Errors
+    ///
+    /// As documented there.
+    pub async fn list_models(&self) -> Result<Vec<OwuiModel>, OwuiError> {
+        resources::ModelsResource::list(self.transport.as_ref(), &self.auth).await
+    }
+
+    /// Delegate to [`resources::ChatsResource::list`].
+    ///
+    /// # Errors
+    ///
+    /// As documented there.
+    pub async fn list_chats(&self) -> Result<Vec<ChatListEntry>, OwuiError> {
+        resources::ChatsResource::list(self.transport.as_ref(), &self.auth).await
+    }
+
+    /// Delegate to [`resources::ChatsResource::get`].
+    ///
+    /// # Errors
+    ///
+    /// As documented there.
+    pub async fn get_chat(&self, chat_id: &str) -> Result<ChatDoc, OwuiError> {
+        resources::ChatsResource::get(self.transport.as_ref(), &self.auth, chat_id).await
+    }
+
+    /// Fetch a chat and flatten its active branch (rule 1 — flattened before
+    /// anything crosses `UniFFI`).
+    ///
+    /// # Errors
+    ///
+    /// [`OwuiError::Http`] if the chat is missing, [`OwuiError::HistoryCycle`]
+    /// on a corrupt DAG.
+    pub async fn chat_thread(&self, chat_id: &str) -> Result<Vec<RawMessage>, OwuiError> {
+        let doc = self.get_chat(chat_id).await?;
+        match doc.history() {
+            Some(h) => flatten_thread(h),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Delegate to [`resources::KnowledgeResource::list`].
+    ///
+    /// # Errors
+    ///
+    /// As documented there.
+    pub async fn list_knowledge(&self) -> Result<Vec<KnowledgeEntry>, OwuiError> {
+        resources::KnowledgeResource::list(self.transport.as_ref(), &self.auth).await
+    }
+
+    /// Stream a completion (rule 3 body guarantees live in [`completions`]).
+    pub fn stream_completion(
+        &self,
+        req: CompletionRequest,
+    ) -> futures::stream::BoxStream<'static, Result<ChatChunk, OwuiError>> {
+        completions::stream_sse(self.transport.clone(), self.auth.clone(), req)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transport::HttpMethod;
+    use futures::StreamExt as _;
+    use serde_json::json;
+
+    fn client_with(mock: Arc<MockTransport>) -> OwuiClient {
+        OwuiClient::new(
+            "https://rocket.test:8443/",
+            mock,
+            AuthSource::ApiKey("sk-test".into()),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn client_normalizes_base_url() {
+        let c = client_with(Arc::new(MockTransport::new()));
+        assert_eq!(c.server_url(), "https://rocket.test:8443");
+        let c = OwuiClient::new(
+            "https://x.test/base/",
+            Arc::new(MockTransport::new()),
+            AuthSource::Anonymous,
+        )
+        .unwrap();
+        assert_eq!(c.server_url(), "https://x.test/base");
+    }
+
+    #[test]
+    fn client_rejects_bad_urls() {
+        assert!(OwuiClient::new(
+            "ws://x",
+            Arc::new(MockTransport::new()),
+            AuthSource::Anonymous
+        )
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn chat_thread_flattens_over_transport() {
+        let mock = Arc::new(MockTransport::new());
+        mock.canned(
+            HttpMethod::Get,
+            "/api/v1/chats/c1",
+            200,
+            json!({
+                "id": "c1",
+                "chat": {
+                    "history": {
+                        "currentId": "b",
+                        "messages": {
+                            "a": { "id": "a", "parentId": null, "childrenIds": ["b"],
+                                   "role": "user", "content": "q", "timestamp": 5 },
+                            "b": { "id": "b", "parentId": "a", "childrenIds": [],
+                                   "role": "assistant", "content": "r", "timestamp": 6 }
+                        }
+                    }
+                },
+                "timestamp": 5000
+            }),
+        );
+        let client = client_with(mock);
+        let thread = client.chat_thread("c1").await.unwrap();
+        assert_eq!(
+            thread.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            vec!["a", "b"]
+        );
+    }
+
+    #[tokio::test]
+    async fn stream_completion_end_to_end_offline() {
+        let mock = Arc::new(MockTransport::new());
+        mock.canned_raw(
+            HttpMethod::Post,
+            completions::COMPLETIONS_PATH,
+            200,
+            "data: {\"choices\":[{\"delta\":{\"content\":\"He\"}}]}\n\n\
+             data: {\"choices\":[{\"delta\":{\"content\":\"y\"}}]}\n\n\
+             data: [DONE]\n\n",
+        );
+        let client = client_with(mock.clone());
+        let req = CompletionRequest::agentic(
+            "qwen3.8-flash",
+            vec![ChatMessage::new(Role::User, "hi")],
+            "c1",
+            "r1",
+            "s1",
+        );
+        let text: String = client
+            .stream_completion(req)
+            .map(|r| r.expect("chunks decode").delta_text())
+            .collect::<Vec<_>>()
+            .await
+            .concat();
+        assert_eq!(text, "Hey");
+        // rule 3 quad went over the wire (mock recorded the body):
+        let (path, body) = mock.last_body().unwrap();
+        assert_eq!(path, completions::COMPLETIONS_PATH);
+        let body = body.unwrap();
+        assert_eq!(body["chat_id"], "c1");
+        assert_eq!(body["id"], "r1");
+        assert_eq!(body["session_id"], "s1");
+        assert_eq!(body["stream"], true);
+    }
+
+    #[tokio::test]
+    async fn whoami_returns_identity_json() {
+        let mock = Arc::new(MockTransport::new());
+        mock.canned(
+            HttpMethod::Get,
+            "/api/v1/auths/",
+            200,
+            json!({ "id": "u1", "name": "Pranav", "email": "p@example.test" }),
+        );
+        let me = client_with(mock).whoami().await.unwrap();
+        assert_eq!(me["id"], "u1");
+        assert_eq!(me["name"], "Pranav");
+    }
+
+    #[tokio::test]
+    async fn health_probe_uses_anonymous_auth() {
+        let mock = Arc::new(MockTransport::new());
+        mock.canned_raw(HttpMethod::Get, "/health", 200, "ok");
+        let text = client_with(mock.clone()).health().await.unwrap();
+        assert_eq!(text, "ok");
+        assert_eq!(mock.calls()[0].auth, mock::AuthKind::Anonymous);
+    }
+}

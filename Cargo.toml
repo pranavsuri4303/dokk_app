@@ -1,0 +1,46 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/dokk-owui",
+    "crates/dokk-core",
+    "crates/dokk-local",
+    "crates/dokk-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT"
+authors = ["Pranav Suri"]
+repository = "https://github.com/pranavsuri4303/dokk"
+
+# Shared, long-lived dependency majors only. Crate-specific dependencies
+# (reqwest, gix, clap, uniffi, portable-pty, ...) live in each crate's
+# manifest so platform-gated crates stay out of the shared graph.
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+futures = "0.3"
+url = "2"
+tracing = "0.1"
+
+[workspace.lints.rust]
+# Workspace-wide default. dokk-owui / dokk-cli additionally `#![forbid(unsafe_code)]`
+# at the crate root; dokk-core may relax via allow-annotations only if UniFFI
+# scaffolding requires it (justify inline if so).
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Clean-code extras on top of pedantic:
+dbg_macro = "warn"
+todo = "warn"
+explicit_iter_loop = "warn"
+semicolon_if_nothing_returned = "warn"
+redundant_closure_for_method_calls = "warn"
+map_unwrap_or = "warn"
+default_trait_access = "warn"

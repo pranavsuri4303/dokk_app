@@ -1,0 +1,27 @@
+[package]
+name = "dokk-owui"
+description = "Pure-Rust Open WebUI v0.14.3 client core (no macOS-only deps; WASM-ready transport)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "rt"] }
+futures.workspace = true
+url.workspace = true
+rand = "0.9.5"
+sha2 = "0.10.9"
+base64 = "0.23.1"
+
+[lints]
+workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+reqwest = { version = "0.13.3", default-features = false, features = ["json", "stream", "rustls"] }

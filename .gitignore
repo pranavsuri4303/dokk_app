@@ -1,0 +1,30 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Secrets & local config — never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Xcode / Swift
+.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+apple/**/*.xcframework/
+build/
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
