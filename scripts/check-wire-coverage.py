@@ -258,7 +258,10 @@ def main() -> None:
     for f in sorted(OWUI_SRC.rglob("*.rs")):
         if f.name == "mod.rs" or "/bin/" in f.as_posix():
             continue
-        impl, tests = scan_file(f)
+        rel = f.relative_to(REPO_ROOT).as_posix()
+        is_test_mod = (f.name == "tests.rs" or f.name.endswith("_tests.rs")
+                       or f.name.startswith("test_") or "/tests/" in rel)
+        impl, tests = scan_file(f, all_test=is_test_mod)
         d = domain_of(f.stem)
         test_pairs.extend(tests)
         tests_by_domain.setdefault(d, []).extend(tests)
