@@ -1,0 +1,83 @@
+# Dokk worker invariants (binding — embedded by reference in every lane prompt)
+
+Single source for P1–P7 and R1–R9. Full rationale: `docs/plans/full-client-port.md`
+§0/§2. Wire ground truth: `docs/plans/audit-2026-12-23.md` (AR §n). Vendor source
+(`vendor/open-webui`, SHA `dd63cdd5`, v0.14.3) outranks any hand-written contract
+text. Never modify `vendor/`.
+
+## Product principles
+
+- **P1** OWUI is the floor, not the ceiling. Parity is baseline; Dokk-native
+  features are first-class; improve weak OWUI UX instead of copying it.
+- **P2** Wire types never cross UniFFI and never reach SwiftUI. FFI records are
+  the product API; core normalizes server quirks (units, casing, OR-shapes).
+- **P3** New capability = additive module behind an existing seam (Transport,
+  Realtime, session store, resource pattern, FFI registry). New seam = integrator
+  decision, never lane improvisation. Homes: pure OWUI client → `dokk-owui`;
+  cross-platform product logic → `dokk-core`; Mac-only → `dokk-local`; UI →
+  `apple/Shared/Features/<F>/`.
+- **P4** Every UI lane: distinct loading/empty/error states, cancellation,
+  keyboard navigation, tokens-only styling, a11y labels, no stale-state races.
+- **P5** Upgradeable by construction: vendor pin + per-domain contracts +
+  layered types; version bumps follow plan §7.1.
+- **P6** Fix at the root — including contracts/plans/registers/process docs.
+  Nonsensical OWUI behavior gets normalized in the owning layer with vendor
+  evidence and recorded in `docs/upstream-candidates.md`. Findings propagate
+  the same day into their owning artifact.
+- **P7** Deterministic gates before LLM checks; minimal machinery — no
+  speculative seams, no accumulating tech debt.
+
+## Lane invariants
+
+- **R1 Domain-file ownership.** A lane edits only:
+  `crates/dokk-owui/src/resources/<d>.rs` (+tests), `crates/dokk-core/src/ffi/<d>.rs`,
+  `crates/dokk-cli/src/cmd/<d>.rs`, `apple/Shared/Features/<D>/**`,
+  `docs/api/domains/<d>.json`, `docs/agents/<d>.md`,
+  `crates/dokk-owui/tests/fixtures/<d>/`.
+- **R2 Shared-file freeze.** Integrator-only: all `lib.rs`/`mod.rs`,
+  `Cargo.toml`s, `Cargo.lock`, `Package.swift`, `main.rs`, `DokkBridge.swift`,
+  `design/tokens.json`, `docs/api/openapi-subset.json` (generated), `Makefile`,
+  `ci.yml`, `scripts/**`. Need an edit there → STOP, message integrator.
+- **R3 Contract-first.** `docs/api/domains/<d>.json` (lane-owned, append-only)
+  before client code. Every field cites `x-source: vendor/open-webui/...:line`
+  or a recorded live observation. Aggregate is generated (`make contract`),
+  never hand-edited. Lanes run `make contract-check`.
+- **R4 Wire-shape tests mandatory.** Every endpoint: MockTransport test
+  asserting method, exact path, query encoding, body spellings, timestamp
+  units, auth routing. Exemplars: `resources/chats.rs`, `resources/completions.rs`.
+- **R5 Flat FFI types.** Unit-explicit names; no HashMaps/generics across the
+  boundary; record names pre-declared in `docs/agents/_records.md`.
+- **R6 Stubs** return `Err(OwuiError::NotImplemented(...))` /
+  `DokkError::Unimplemented{hint}` — never `todo!()`/`unimplemented!()`.
+- **R7 WASM-readiness.** Native-only impls in `dokk-owui` are
+  `#[cfg(not(target_arch = "wasm32"))]`; traits ungated. Gate:
+  `cargo check -p dokk-owui --target wasm32-unknown-unknown`.
+- **R8 No client-side orchestration.** No execute-tool/agent endpoints;
+  subagents = Workspace Model ids (rule 5); completions carry the rule-3 quad
+  (`chat_id`, `id`, `stream:true`, real-or-omitted `session_id` — never fabricated).
+- **R9 Zero secrets** in argv, logs, fixtures, errors. Scrub checklist: tokens,
+  emails, names, chat content, titles, paths, avatars, server URLs. Sessions:
+  Keychain (app) / 0600 atomic file (CLI). Gate: `scripts/secret-scan.sh`.
+
+## The five OWUI contract rules (CLAUDE.md is law; summary)
+
+1. Chat history is a UUID-keyed DAG map; `parentId`/`childrenIds`/`currentId`
+   camelCase; message timestamp SECONDS, chat timestamp MILLISECONDS; flatten
+   in `dokk-owui` with unit tests before UniFFI.
+2. `sk-` keys are REST-only; realtime needs PKCE sessions (15-min refresh).
+3. Agentic loop is server-side; `POST /api/chat/completions` with the quad;
+   deltas over `/ws/socket.io` (`events:chat`); `session_id` = socket sid.
+4. `/openapi.json` disabled in prod; contract = per-domain slices with vendor
+   citations; nothing undocumented exists.
+5. Subagents are Workspace Models selected by id; no client-side registry.
+
+## Git + gates
+
+- Branch `feat|fix|chore|docs/<slug>` from fresh main; worktree-isolated;
+  `git submodule update --init --depth 1` in fresh worktrees before vendor reads.
+- ALL git/file ops inside your own worktree path — never the repo root checkout.
+- Atomic Conventional Commits; checkpoint only after `make check` green
+  (`source "$HOME/.cargo/env"` first). Never commit to main; never force-push;
+  merges happen only via the integrator's ff-only merge train.
+- Builds go through `scripts/gate.sh <cmd>` (machine-wide lock) when other
+  lanes are running. clippy pedantic `-D warnings`; `unsafe_code` denied.
