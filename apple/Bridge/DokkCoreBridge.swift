@@ -16,11 +16,11 @@ import Foundation
         }
 
         /// Session-aware controller: Swift owns the Keychain blob (rule 2).
+        /// No login state is required at construction time — the UI drives
+        /// login/logout through the `login()` / `logout()` / `loginState()`
+        /// methods on this bridge, which delegate to the controller.
         public init(serverUrl: String) {
             let store = Self.sessionStore()
-            #if DEBUG
-                Self.seedFromCLISession(store: store)
-            #endif
             controller = try? DokkController.withSession(
                 serverUrl: serverUrl, store: store)
         }
@@ -33,49 +33,41 @@ import Foundation
             #endif
         }
 
-        /// TD-3 demo convenience (DEBUG only): seed an empty Keychain from the
-        /// CLI's live PKCE session so first launch streams without a login UI.
-        /// Release builds never read the CLI store; in-app login replaces this.
-        private static func seedFromCLISession(store: any DokkSessionStore) {
-            if let stored = store.load(),
-                let sobj = try? JSONSerialization.jsonObject(with: Data(stored.utf8))
-                    as? [String: Any],
-                let st = sobj["tokens"] as? [String: Any],
-                let sexp = st["expires_at_unix_ms"] as? Int64
-            {
-                // Adopt the CLI session only when it is newer than the stored
-                // one (re-login after expiry); never clobber a fresher blob.
-                guard let cexp = cliSession()?["expires_at_unix_ms"] as? Int64,
-                    cexp > sexp
-                else { return }
-            }
-            guard let session = cliSession(),
-                let blob = try? JSONSerialization.data(
-                    withJSONObject: [
-                        "version": 1, "tokens": session,
-                    ] as [String: Any])
-            else { return }
-            store.save(blob: String(data: blob, encoding: .utf8) ?? "")
+        // MARK: - Auth surface (drive PKCE login/logout through the controller)
+
+        /// Kick off the PKCE login flow (rule 2). Call `loginPrompt()` next to
+        /// get the approval URL to open in the system browser.
+        public func login() {
+            try? controller?.login()
         }
 
-        private static func cliSession() -> [String: Any]? {
-            // Sim processes home into the device data dir; the runtime exports
-            // the host home for exactly this kind of demo convenience.
-            #if targetEnvironment(simulator)
-                let home =
-                    ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"]
-                    ?? NSHomeDirectory()
-            #else
-                let home = NSHomeDirectory()
-            #endif
-            let url = URL(fileURLWithPath: home)
-                .appendingPathComponent(".dokk/credentials.json")
-            guard let data = try? Data(contentsOf: url),
-                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                let session = obj["session"] as? [String: Any],
-                session["access_token"] != nil
-            else { return nil }
-            return session
+        /// The approval URL the user must open in their browser. Blocks until
+        /// the loopback flow produces a URL or fails.
+        public func loginPrompt() async throws -> DokkLoginPrompt {
+            guard let c = controller else {
+                throw DokkError.NotConfigured
+            }
+            return try await c.loginPrompt()
+        }
+
+        /// Current login flow state (sync, lock-free read).
+        public func loginState() -> DokkLoginState {
+            controller?.loginState() ?? .notStarted
+        }
+
+        /// Block until login completes (approved) or fails. Used by the
+        /// session state machine to await the loopback handshake.
+        public func awaitLogin() async throws -> DokkSession {
+            guard let c = controller else {
+                throw DokkError.NotConfigured
+            }
+            return try await c.awaitLogin()
+        }
+
+        /// Clear stored credentials and reset the controller session.
+        public func logout() async throws {
+            guard let c = controller else { return }
+            try await c.logout()
         }
 
         /// Expose the controller for direct access by streaming consumers that
@@ -208,44 +200,17 @@ import Foundation
     extension DokkCoreBridge {
         /// Extract a display name from tool_calls / function item JSON.
         fileprivate static func parseToolName(from json: String) -> String? {
-            guard let data = json.data(using: .utf8),
-                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            else { return nil }
-            // output_item shape: { type, ... } with possible name fields
-            if let name = obj["name"] as? String { return name }
-            if let type = obj["type"] as? String {
-                if type == "function_call",
-                    let fc = obj["function"] as? [String: Any],
-                    let fcName = fc["name"] as? String
-                {
-                    return fcName
-                }
-                if type == "web_search_call" { return "web search" }
-                return type
-            }
-            return nil
+            let name = DokkEventParsers.parseToolName(json: json)
+            return name == "tool" ? nil : name
         }
 
-        /// Parse a citation from the vendor wire shape:
-        /// `{source: {name, url?}, document: [...], metadata: [{source, name}]}`.
-        /// Title always comes from `source.name`. URL is `source.url` with a
-        /// fallback to `metadata[0].source` for `view_file` / `fetch_url` variants
-        /// that carry the locator in metadata instead of inside `source`.
+        /// Parse a citation from the vendor wire shape.
         fileprivate static func parseCitation(
             from json: String
         ) -> (
             title: String, url: String
         )? {
-            guard let data = json.data(using: .utf8),
-                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                let source = obj["source"] as? [String: Any]
-            else { return nil }
-            let title = source["name"] as? String ?? "source"
-            let url =
-                source["url"] as? String
-                ?? (obj["metadata"] as? [[String: Any]])?.first?["source"] as? String
-                ?? ""
-            return (title: title, url: url)
+            DokkEventParsers.parseCitation(json: json)
         }
     }
 
@@ -285,14 +250,26 @@ import Foundation
     /// available. Produced by `make ffi` and wired in Lane 1.5b.
     public struct DokkCoreBridge: DokkBridgeProtocol {
         public init() {}
+        public init(serverUrl _: String) {}
         public var liveController: AnyObject? { nil }
         public func fetchModels() async -> [DokkModel] { [] }
         public func fetchChats() async -> [DokkChat] { [] }
-        public func fetchMessages(chatId: String) async -> [DokkMessage] { [] }
+        public func fetchMessages(chatId _: String) async -> [DokkMessage] { [] }
         public func send(
-            prompt: String, chatId: String, modelId: String
-        ) async -> AsyncStream<DokkStreamEvent> {
+            prompt _: String, chatId _: String, modelId _: String
+        ) async -> AsyncStream<DokkShared.DokkStreamEvent> {
             AsyncStream { $0.finish() }
         }
+
+        // Auth stub — no controller, all states are notStarted.
+        public func login() {}
+        public func loginPrompt() async throws -> DokkLoginPrompt {
+            throw DokkError.Generic(message: "No XCFramework")
+        }
+        public func loginState() -> DokkLoginState { .notStarted }
+        public func awaitLogin() async throws -> DokkSession {
+            throw DokkError.Generic(message: "No XCFramework")
+        }
+        public func logout() async throws {}
     }
 #endif

@@ -6,11 +6,12 @@ import SwiftUI
 /// scene. Stored in the `DokkiOS` executable target (iOS/).
 @main
 struct DokkiOSApp: App {
+    @AppStorage("serverUrl") private var serverUrl: String =
+        "https://rocket-server.falcon-lydian.ts.net:8443"
+
     var body: some Scene {
         WindowGroup {
-            DokkiOSRootView(
-                coreBridge: DokkCoreBridge(
-                    serverUrl: "https://rocket-server.falcon-lydian.ts.net:8443"))
+            DokkiOSRootView(serverUrl: serverUrl)
         }
     }
 }

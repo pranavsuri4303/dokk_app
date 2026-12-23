@@ -85,11 +85,11 @@ public struct ChatListView: View {
         .onDisappear { model.cancelLoad() }
         .navigationDestination(for: DokkChat.self) { chat in
             if let controller = streamingController {
-                let streamModel = ChatStreamModel(controller: controller)
-                ChatStreamView(model: streamModel)
-                    .task {
-                        await streamModel.open(chatId: chat.id, title: chat.title)
-                    }
+                StreamingChatView(
+                    controller: controller,
+                    activeModelId: model.activeModelId,
+                    models: model.models,
+                    chat: chat)
             } else {
                 MessageListView(chat: chat, model: model)
             }
@@ -235,5 +235,28 @@ private struct ComposerView: View {
             }
         }
         .padding(DokkTheme.Spacing.md)
+    }
+}
+
+/// Thin wrapper that creates and hosts a ChatStreamModel + ChatStreamView for
+/// a single chat. Extracted to avoid non-View statements in ViewBuilder closures.
+private struct StreamingChatView: View {
+    @State private var streamModel: ChatStreamModel
+    let models: [DokkModel]
+    let chat: DokkChat
+
+    init(controller: DokkController, activeModelId: String, models: [DokkModel], chat: DokkChat) {
+        let model = ChatStreamModel(controller: controller)
+        model.activeModelId = activeModelId
+        _streamModel = State(wrappedValue: model)
+        self.models = models
+        self.chat = chat
+    }
+
+    var body: some View {
+        ChatStreamView(model: streamModel, availableModels: models)
+            .task {
+                await streamModel.open(chatId: chat.id, title: chat.title)
+            }
     }
 }

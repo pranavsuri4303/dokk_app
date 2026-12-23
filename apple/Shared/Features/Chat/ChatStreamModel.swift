@@ -66,6 +66,10 @@ public final class ChatStreamModel {
     public private(set) var title: String = ""
     public private(set) var activeChatId: String?
 
+    /// The model id to pass into completions. Defaults to a well-known model
+    /// when no override is set; the toolbar Picker writes here.
+    public var activeModelId: String = "qwen3.8-max"
+
     // Internal
 
     private let controller: DokkController?
@@ -486,50 +490,16 @@ private final class InternalStreamListener: DokkCore.DokkEventListener, @uncheck
     }
 }
 
-// MARK: - JSON parsing helpers
+// MARK: - JSON parsing helpers (shared via DokkEventParsers)
 
 private func parseToolName(json: String) -> String {
-    guard let data = json.data(using: .utf8),
-        let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    else { return "tool" }
-    if let name = obj["name"] as? String { return name }
-    if let type = obj["type"] as? String {
-        if type == "function_call",
-            let fc = obj["function"] as? [String: Any],
-            let fcName = fc["name"] as? String
-        {
-            return fcName
-        }
-        if type == "web_search_call" { return "web search" }
-        return type
-    }
-    return "tool"
+    DokkEventParsers.parseToolName(json: json)
 }
 
-/// Parse a citation from the vendor wire shape:
-/// `{source: {name, url?}, document: [...], metadata: [{source, name}]}`.
-/// Title always comes from `source.name`. URL is `source.url` with a
-/// fallback to `metadata[0].source` for `view_file` / `fetch_url` variants
-/// that carry the locator in metadata instead of inside `source`.
 private func parseCitation(json: String) -> (title: String, url: String)? {
-    guard let data = json.data(using: .utf8),
-        let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-        let source = obj["source"] as? [String: Any]
-    else { return nil }
-    let title = source["name"] as? String ?? "source"
-    let url =
-        source["url"] as? String
-        ?? (obj["metadata"] as? [[String: Any]])?.first?["source"] as? String
-        ?? ""
-    return (title: title, url: url)
+    DokkEventParsers.parseCitation(json: json)
 }
 
 private func parseStatusText(json: String) -> String {
-    guard let data = json.data(using: .utf8),
-        let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    else { return json }
-    if let description = obj["description"] as? String { return description }
-    if let action = obj["action"] as? String { return action }
-    if let status = obj["status"] as? String { return status }
-    return json
+    DokkEventParsers.parseStatusText(json: json)
 }

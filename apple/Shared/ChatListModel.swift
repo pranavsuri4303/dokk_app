@@ -2,9 +2,9 @@ import DokkCore
 import Foundation
 import Observation
 
-/// View model driving the chat list and message stream. It talks only to
-/// `DokkBridgeProtocol`, so it is unaffected when MockDokkBridge is swapped
-/// for the real UniFFI-backed bridge (DokkCoreBridge, Lane 1.5b).
+/// View model driving the chat list, message stream, and session lifecycle.
+/// It talks only to `DokkBridgeProtocol` for data access and to `DokkController`
+/// directly for login/logout (the frozen protocol does not carry auth methods).
 @MainActor
 @Observable
 public final class ChatListModel {
@@ -15,6 +15,14 @@ public final class ChatListModel {
         case failed(message: String)
     }
 
+    public enum AuthState: Equatable {
+        case signedOut
+        case signingIn(approveUrl: String)
+        case signedIn
+        case expired
+        case loginError(String)
+    }
+
     public private(set) var state: LoadState = .idle
     public private(set) var chats: [DokkChat] = []
     public private(set) var models: [DokkModel] = []
@@ -23,7 +31,12 @@ public final class ChatListModel {
     public private(set) var isStreaming = false
     public var draft: String = ""
 
+    /// Session lifecycle state, driven by `DokkController.loginState()`.
+    /// Setter is internal so SignInView can reset to `.signedOut` on retry.
+    public internal(set) var authState: AuthState = .signedOut
+
     private let bridge: any DokkBridgeProtocol
+    private let controller: DokkController?
 
     /// The chat whose messages are currently on screen. Used to discard stale
     /// `open` results when the user switches chats mid-load.
@@ -36,8 +49,13 @@ public final class ChatListModel {
     private var sendTask: Task<Void, Never>?
     private var sendToken: UUID?
 
-    public init(bridge: any DokkBridgeProtocol) {
+    private var loginPollTask: Task<Void, Never>?
+
+    public init(bridge: any DokkBridgeProtocol, controller: DokkController? = nil) {
         self.bridge = bridge
+        self.controller = controller
+        // Bind initial auth state from the stored session (if any).
+        authState = Self.mapLoginState(controller?.loginState() ?? .notStarted)
     }
 
     public func load() async {
@@ -118,6 +136,79 @@ public final class ChatListModel {
         sendTask = nil
         sendToken = nil
         isStreaming = false
+    }
+
+    // MARK: - Session lifecycle
+
+    /// Kick off the PKCE login flow. Opens the approval URL in the system
+    /// browser and polls `loginState()` until resolved.
+    public func startLogin() async {
+        guard let c = controller else {
+            authState = .loginError("No controller available")
+            return
+        }
+        do {
+            try c.login()
+            let prompt = try await c.loginPrompt()
+            authState = .signingIn(approveUrl: prompt.approveUrl)
+        } catch {
+            authState = .loginError(error.localizedDescription)
+            return
+        }
+        // Poll until the loopback callback completes the flow.
+        loginPollTask?.cancel()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled {
+                guard let ctrl = self.controller else { break }
+                let raw = ctrl.loginState()
+                switch raw {
+                case .approved:
+                    self.authState = .signedIn
+                    await self.load()
+                    return
+                case .failed:
+                    self.authState = .expired
+                    return
+                case .pending:
+                    break  // keep polling
+                case .notStarted:
+                    break
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+        loginPollTask = task
+    }
+
+    /// Re-check the current login state from the controller.
+    public func refreshAuthState() {
+        authState = Self.mapLoginState(controller?.loginState() ?? .notStarted)
+    }
+
+    /// Sign out, clear credentials, and reset to the signed-out view.
+    public func signOut() async {
+        loginPollTask?.cancel()
+        loginPollTask = nil
+        do {
+            try await controller?.logout()
+        } catch {
+            // Proceed even if logout fails — clear local state anyway.
+        }
+        authState = .signedOut
+        chats = []
+        models = []
+        messages = []
+        state = .idle
+    }
+
+    /// Translate the generated `DokkLoginState` into the view-model's auth state.
+    private static func mapLoginState(_ raw: DokkLoginState) -> AuthState {
+        switch raw {
+        case .notStarted, .pending: return .signedOut
+        case .approved: return .signedIn
+        case .failed: return .expired
+        }
     }
 
     /// Streams the assistant reply for `draft` into the message list. The task

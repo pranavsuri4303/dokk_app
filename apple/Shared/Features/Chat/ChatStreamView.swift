@@ -8,8 +8,12 @@ import SwiftUI
 public struct ChatStreamView: View {
     @Bindable private var model: ChatStreamModel
 
-    public init(model: ChatStreamModel) {
+    /// Models available for selection in the toolbar Picker.
+    private let availableModels: [DokkModel]
+
+    public init(model: ChatStreamModel, availableModels: [DokkModel] = []) {
         self.model = model
+        self.availableModels = availableModels
     }
 
     public var body: some View {
@@ -37,7 +41,25 @@ public struct ChatStreamView: View {
                 }
         }
         .navigationTitle(model.title.isEmpty ? "Chat" : model.title)
+        .toolbar { toolbarContent }
         .onDisappear { model.cancelStream() }
+    }
+
+    // MARK: - Toolbar
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        if !availableModels.isEmpty {
+            ToolbarItem(placement: .automatic) {
+                Picker("Model", selection: $model.activeModelId) {
+                    ForEach(availableModels) { m in
+                        Text(m.name).tag(m.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityLabel("Select model")
+            }
+        }
     }
 
     // MARK: - Content
@@ -313,9 +335,9 @@ public struct ChatStreamView: View {
         let trimmed = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, model.state != .streaming else { return }
         if model.activeChatId != nil {
-            model.send(modelId: "qwen3.8-max")
+            model.send(modelId: model.activeModelId)
         } else {
-            model.startNewChat(modelId: "qwen3.8-max")
+            model.startNewChat(modelId: model.activeModelId)
         }
     }
 }
