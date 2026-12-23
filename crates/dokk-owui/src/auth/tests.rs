@@ -34,4 +34,3 @@ mod misc;
 mod pkce;
 mod refresh;
 mod tokens;
-mod wire_coverage_anchor;
