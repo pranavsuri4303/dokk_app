@@ -9,7 +9,6 @@
   "crates/dokk-core/src/ffi/auths.rs": 409,
   "crates/dokk-core/src/ffi/realtime.rs": 572,
   "crates/dokk-core/src/ffi/session.rs": 766,
-  "crates/dokk-local/src/git.rs": 584,
   "crates/dokk-owui/src/auth.rs": 1961,
   "crates/dokk-owui/src/chats.rs": 477,
   "crates/dokk-owui/src/completions.rs": 1047,
