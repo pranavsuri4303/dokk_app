@@ -107,7 +107,8 @@ parallel/swarm work is governed by it. Key points every agent must know:
   shipped "feature" (nanosecond pin timestamps, 401-for-unknown-chat,
   toggle-only pin routes) — address it, don't shy away: normalize it in the
   owning layer with vendor evidence, improve the UX natively (P1), and record
-  it for upstream / version-bump action (plan §7.1). "That's how OWUI does it"
+  it in `docs/upstream-candidates.md` for upstream / version-bump action
+  (plan §7.1). "That's how OWUI does it"
   never justifies copying nonsense into Dokk. Server-owned execution and
   vendor/ immutability still hold (rules 3/5, R8).
 - **Findings update the machinery.** Every audit/mining/review/retro finding

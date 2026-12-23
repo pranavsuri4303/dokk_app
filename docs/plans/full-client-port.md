@@ -51,9 +51,10 @@ its feature set is not our ceiling.
   contract, plan, register, or process doc (precedent: A5/§2.1). When OWUI
   behavior doesn't make sense, even a shipped feature, Dokk addresses it
   rather than copying it: normalize in the owning layer with vendor evidence,
-  improve natively (P1), and record for upstream / §7.1 bump action. Findings
-  propagate the same day into contracts, agent packs, invariants, skills, and
-  job cards (§7.0).
+  improve natively (P1), and record in `docs/upstream-candidates.md` for
+  upstream / §7.1 bump action. Server-owned execution and vendor/
+  immutability still hold (rules 3/5, R8). Findings propagate the same day
+  into contracts, agent packs, invariants, skills, and job cards (§7.0).
 
 ---
 
@@ -472,7 +473,8 @@ silent mirror.
 Integrator `chore/owui-bump-<version>` PR between waves: bump submodule SHA →
 J1 miners re-mine changed domains (diff old vs new vendor routers) → contract
 diff reviewed → affected domain lanes fix drift behind their own files →
-`make check` + live smoke. Layering (P2) guarantees a wire change is absorbed
+review `docs/upstream-candidates.md` (carry unresolved items forward, close
+entries the new version fixes) → `make check` + live smoke. Layering (P2) guarantees a wire change is absorbed
 in `dokk-owui` + mappers, never in SwiftUI.
 
 ---
