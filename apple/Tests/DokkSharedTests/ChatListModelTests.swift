@@ -356,10 +356,19 @@ final class ChatListModelTests: XCTestCase {
         let controller = try DokkController.withSession(
             serverUrl: "https://example.invalid", store: store)
         let model = ChatListModel(bridge: EmptyBridge(), controller: controller)
-        // Idle login flow before load: the stored session must still win.
-        XCTAssertEqual(model.authState, .signedOut)
         await model.load()
+        // The init probe is a separate MainActor task; give it time to land.
+        for _ in 0..<40 where model.authState != .signedIn {
+            try? await Task.sleep(nanoseconds: 25_000_000)
+        }
         XCTAssertEqual(model.authState, .signedIn)
+
+        let empty = ChatListModel(
+            bridge: EmptyBridge(),
+            controller: try DokkController.withSession(
+                serverUrl: "https://example.invalid", store: MemorySessionStore()))
+        await empty.load()
+        XCTAssertEqual(empty.authState, .signedOut)
     }
 }
 
