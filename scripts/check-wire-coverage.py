@@ -219,9 +219,12 @@ def routes_match(a: str, b: str) -> bool:
     return all(seg_match(x, y) for x, y in zip(sa, sb))
 
 
-def scan_file(path: Path, all_test: bool = False) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+def scan_file(path: Path, all_test: bool = False,
+              consts_pool: dict[str, str] | None = None) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     src = strip_comments_strings_keep(path.read_text(encoding="utf-8"))
     consts = dict(CONST_RE.findall(src))
+    if consts_pool:
+        consts = {**consts_pool, **consts}  # per-file definitions win
     cut = src.find("#[cfg(test)]")
     if all_test:
         impl_src, test_src = "", src
@@ -255,20 +258,27 @@ def main() -> None:
         return {"auth": "auths", "completions": "completions", "realtime_fixture": "realtime",
                 "lib": "probes"}.get(stem, stem)
 
+    global_consts: dict[str, str] = {}
+    for f in sorted(OWUI_SRC.rglob("*.rs")):
+        if f.name != "mod.rs" and "/bin/" not in f.as_posix():
+            global_consts.update(CONST_RE.findall(strip_comments_strings_keep(f.read_text(encoding="utf-8"))))
+    for f in sorted(OWUI_TESTS.glob("*.rs")):
+        global_consts.update(CONST_RE.findall(strip_comments_strings_keep(f.read_text(encoding="utf-8"))))
+
     for f in sorted(OWUI_SRC.rglob("*.rs")):
         if f.name == "mod.rs" or "/bin/" in f.as_posix():
             continue
         rel = f.relative_to(REPO_ROOT).as_posix()
         is_test_mod = (f.name == "tests.rs" or f.name.endswith("_tests.rs")
                        or f.name.startswith("test_") or "/tests/" in rel)
-        impl, tests = scan_file(f, all_test=is_test_mod)
+        impl, tests = scan_file(f, all_test=is_test_mod, consts_pool=global_consts)
         d = domain_of(f.stem)
         test_pairs.extend(tests)
         tests_by_domain.setdefault(d, []).extend(tests)
         if impl:
             impl_by_domain.setdefault(d, []).extend(impl)
     for f in sorted(OWUI_TESTS.glob("*.rs")):
-        _, tests = scan_file(f, all_test=True)
+        _, tests = scan_file(f, all_test=True, consts_pool=global_consts)
         test_pairs.extend(tests)
         tests_by_domain.setdefault(domain_of(f.stem), []).extend(tests)
 
