@@ -87,14 +87,26 @@ fn start_login(state: &Arc<SessionState>, runtime: &tokio::runtime::Handle) {
     let loop_runtime = runtime.clone();
     let handle = runtime.spawn(async move {
         let flow = PkceFlow::new(base, transport, LOGIN_TIMEOUT);
-        let pending = flow
-            .start_with(move |url| {
-                let _ = url_tx.send(url.to_string());
-            })
-            .await?;
-        inner.adopt(pending.tokens.clone()).await;
-        loop_state.start_refresh_loop(&loop_runtime, super::session::REFRESH_TICK);
-        Ok(pending)
+        let result = async {
+            let pending = flow
+                .start_with(move |url| {
+                    let _ = url_tx.send(url.to_string());
+                })
+                .await?;
+            inner.adopt(pending.tokens.clone()).await;
+            loop_state.start_refresh_loop(&loop_runtime, super::session::REFRESH_TICK);
+            Ok(pending)
+        }
+        .await;
+        // Flip the phase here, not only in await_login(): polling-only
+        // consumers (the SwiftUI sign-in flow) must observe completion.
+        match &result {
+            Ok(_) => loop_state
+                .login_phase
+                .store(LOGIN_APPROVED, Ordering::SeqCst),
+            Err(_) => loop_state.login_phase.store(LOGIN_FAILED, Ordering::SeqCst),
+        }
+        result
     });
     state.login_phase.store(LOGIN_PENDING, Ordering::SeqCst);
     *slot = Some(LoginSlot {
@@ -341,6 +353,15 @@ mod tests {
         let mut response = Vec::new();
         socket.read_to_end(&mut response).await.unwrap();
         assert!(String::from_utf8_lossy(&response).starts_with("HTTP/1.1 200"));
+
+        // Polling-only consumers observe completion without await_login().
+        for _ in 0..100 {
+            if c.login_state() == DokkLoginState::Approved {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(c.login_state(), DokkLoginState::Approved);
 
         let session = c.await_login().await.unwrap();
         assert_eq!(session.session_id, SESSION_UUID);
