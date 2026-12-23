@@ -8,7 +8,6 @@ import SwiftUI
 public struct ChatStreamView: View {
     @Bindable private var model: ChatStreamModel
 
-    /// Models available for selection in the toolbar Picker.
     private let availableModels: [DokkModel]
 
     public init(model: ChatStreamModel, availableModels: [DokkModel] = []) {
@@ -71,7 +70,7 @@ public struct ChatStreamView: View {
             emptyState
 
         case .loading:
-            ProgressView("Loading conversation…")
+            ProgressView("Loading conversation\u{2026}")
                 .controlSize(.regular)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, DokkTheme.Spacing.xl)
@@ -124,8 +123,8 @@ public struct ChatStreamView: View {
     @ViewBuilder
     private func streamItemView(_ item: StreamItem) -> some View {
         switch item {
-        case .message(let id, let role, let content, let isComplete):
-            messageBubble(id: id, role: role, content: content, isComplete: isComplete)
+        case .message(_, let role, let content, let isComplete):
+            ChatBubbleMolecule(role: role, content: content, isComplete: isComplete)
 
         case .tool(let id, _, let name, let detail, let completed):
             toolRow(id: id, name: name, detail: detail, completed: completed)
@@ -141,60 +140,17 @@ public struct ChatStreamView: View {
         }
     }
 
-    // MARK: - Bubble
+    // MARK: - Gutter
 
     private var gutterMinLength: CGFloat {
         DokkTheme.Spacing.xxl + DokkTheme.Spacing.lg
     }
 
-    private func messageBubble(
-        id _: String, role: StreamItemRole, content: String, isComplete: Bool
-    ) -> some View {
-        let isUser = role == .user
-        let bubbleColor =
-            isUser ? DokkTheme.Palette.userBubble : DokkTheme.Palette.assistantBubble
-        return HStack(alignment: .bottom, spacing: 0) {
-            if isUser { Spacer(minLength: gutterMinLength) }
-            VStack(alignment: isUser ? .trailing : .leading, spacing: DokkTheme.Spacing.xs) {
-                Text(isUser ? "You" : "Dokk")
-                    .font(.dokkCaption)
-                    .foregroundStyle(DokkTheme.Palette.textMuted)
-                    .padding(.horizontal, DokkTheme.Spacing.sm)
-
-                Text(content)
-                    .font(.dokkBody)
-                    .foregroundStyle(DokkTheme.Palette.text)
-                    .padding(DokkTheme.Spacing.md)
-                    .frame(maxWidth: 460, alignment: isUser ? .trailing : .leading)
-                    .background(bubbleColor)
-                    .clipShape(
-                        RoundedRectangle(cornerRadius: DokkTheme.Radius.lg, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: DokkTheme.Radius.lg, style: .continuous)
-                            .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
-                    }
-
-                if !isUser, !isComplete {
-                    HStack(spacing: DokkTheme.Spacing.xs) {
-                        ProgressView()
-                            .controlSize(.small)
-                            .scaleEffect(0.6)
-                        Text("streaming…")
-                            .font(.dokkCaption)
-                            .foregroundStyle(DokkTheme.Palette.textMuted)
-                    }
-                    .padding(.horizontal, DokkTheme.Spacing.sm)
-                }
-            }
-            if !isUser { Spacer(minLength: gutterMinLength) }
-        }
-        .padding(.horizontal, DokkTheme.Spacing.lg)
-    }
-
     // MARK: - Tool row
 
-    private func toolRow(id _: String, name: String, detail _: String, completed: Bool) -> some View {
+    private func toolRow(
+        id _: String, name: String, detail _: String, completed: Bool
+    ) -> some View {
         HStack(spacing: DokkTheme.Spacing.sm) {
             Image(systemName: completed ? "wrench.fill" : "wrench")
                 .font(.dokkCaption)
@@ -211,13 +167,16 @@ public struct ChatStreamView: View {
         }
         .padding(DokkTheme.Spacing.md)
         .background(DokkTheme.Palette.toolEventBackground)
-        .clipShape(RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous))
+        .clipShape(
+            RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
+        )
         .overlay {
             RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
                 .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
         }
         .padding(.horizontal, DokkTheme.Spacing.lg + gutterMinLength)
-        .accessibilityLabel("Tool \(name) \(completed ? "completed" : "running")")
+        .accessibilityLabel(
+            "Tool \(name) \(completed ? "completed" : "running")")
     }
 
     // MARK: - Citation row
@@ -242,7 +201,9 @@ public struct ChatStreamView: View {
         }
         .padding(DokkTheme.Spacing.md)
         .background(DokkTheme.Palette.citationBackground)
-        .clipShape(RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous))
+        .clipShape(
+            RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
+        )
         .overlay {
             RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
                 .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
@@ -278,7 +239,9 @@ public struct ChatStreamView: View {
         }
         .padding(DokkTheme.Spacing.md)
         .background(DokkTheme.Palette.toolEventBackground)
-        .clipShape(RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous))
+        .clipShape(
+            RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
+        )
         .padding(.horizontal, DokkTheme.Spacing.lg + gutterMinLength)
         .accessibilityLabel("Error: \(message)")
     }
@@ -286,53 +249,21 @@ public struct ChatStreamView: View {
     // MARK: - Composer
 
     private var composerBar: some View {
-        let canCompose = model.state != .loading
-        return HStack(spacing: DokkTheme.Spacing.sm) {
-            TextField("Message Dokk…", text: $model.draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.dokkBody)
-                .foregroundStyle(DokkTheme.Palette.text)
-                .lineLimit(1...4)
-                .padding(DokkTheme.Spacing.md)
-                .background(DokkTheme.Palette.codeBackground)
-                .clipShape(RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
-                        .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
-                }
-                .disabled(!canCompose)
-                .onSubmit { submitComposition() }
-
-            if model.state == .streaming {
-                Button {
-                    model.cancelStream()
-                } label: {
-                    Image(systemName: "stop.circle.fill")
-                        .font(.dokkTitle)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(DokkTheme.Palette.accent)
-                .accessibilityLabel("Stop streaming")
-                .keyboardShortcut(".", modifiers: [.command])
-            } else {
-                Button {
-                    submitComposition()
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.dokkTitle)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(DokkTheme.Palette.accent)
-                .disabled(!canCompose || model.draft.trimmingCharacters(in: .whitespaces).isEmpty)
-                .accessibilityLabel("Send message")
-                .keyboardShortcut(.return, modifiers: [.command])
-            }
-        }
-        .padding(DokkTheme.Spacing.md)
+        ChatComposerMolecule(
+            draft: $model.draft,
+            canCompose: model.state != .loading,
+            isStreaming: model.state == .streaming,
+            sendAction: { submitComposition() },
+            stopAction: { model.cancelStream() },
+            sendLabel: "Send message",
+            stopLabel: "Stop streaming"
+        )
+        .onSubmit { submitComposition() }
     }
 
     private func submitComposition() {
-        let trimmed = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = model.draft.trimmingCharacters(
+            in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, model.state != .streaming else { return }
         if model.activeChatId != nil {
             model.send(modelId: model.activeModelId)
