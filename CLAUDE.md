@@ -140,7 +140,8 @@ make lint         # clippy --workspace --all-targets -- -D warnings
 make test         # cargo test --workspace
 make tokens       # regenerate design token outputs
 make tokens-check # fail if generated token outputs are stale
-make check        # fmt-check + lint + test + tokens-check (what CI runs)
+make check        # fmt-check + lint + test + tokens-check + contract-check + secret-check (what CI runs)
+make release      # gate + parallel platform artifacts → build/release/v<version>/ (docs/release.md)
 make cli ARGS="models"             # cargo run -p dokk-cli -- <args>
 cargo run -p dokk-cli -- ask "..." # direct CLI invocation
 make ffi          # ./scripts/build-xcframework.sh → Swift XCFramework
@@ -166,8 +167,9 @@ make ffi          # ./scripts/build-xcframework.sh → Swift XCFramework
 ## Mandatory git rules
 
 - **Never commit directly to `main`** after the initial bootstrap commits.
-- Always work on branches from an up-to-date `main`: `feat/<slug>`, `fix/<slug>`,
-  `chore/<slug>`, `docs/<slug>` (slug = kebab-case).
+- Always work on branches from an up-to-date `main`:
+  `feat|fix|chore|docs|refactor|test|build/<slug>` (slug = kebab-case; prefixes
+  match the blessed Conventional Commit types).
 - Conventional Commits only: `feat|fix|chore|docs|refactor|test|build(scope):
   imperative summary`. Keep commits atomic — one logical change each.
 - Checkpoint commits only after `make check` is green. A failing gate means no commit.
