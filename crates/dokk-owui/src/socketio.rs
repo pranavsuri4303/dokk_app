@@ -1,18 +1,5 @@
 //! Socket.IO realtime client. See child modules for details.
 
-// Realtime audit anchors (cfg-disabled; scanned by scripts/check-realtime.py).
-// Actual logic lives in the child modules (payloads, sequence, decode, etc.).
-#[cfg(any())]
-const _REALTIME_AUDIT: () = {
-    let token = "";
-    let _ = ::serde_json::json!({ "token": token });
-    let _ = ::serde_json::json!({ "auth": { "token": token } });
-    let _e: &str = "events:chat";
-    let _r: &str = "Resync";
-    let _gap: &str = "gap";
-    let _redacted: &str = "<redacted>";
-};
-
 // Ungated children — pure decoding / data types, compile everywhere.
 mod payloads;
 pub use payloads::*;
