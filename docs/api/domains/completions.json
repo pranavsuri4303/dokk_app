@@ -27,8 +27,8 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["model", "messages", "chat_id", "id", "stream"],
-                "x-dokk-rule3": "chat_id, id, and stream:true are always REQUIRED FROM DOKK (CLAUDE.md rule 3). session_id is REQUIRED whenever a realtime socket.io connection exists and MUST be omitted when none does — per docs/plans/audit-2026-12-23.md §2.1 (2026-12-23 correction of A5): it is the socket.io connection id (sid), never the PKCE auth-session id, never derived from SessionTokens, never fabricated. Server-side evidence shows all four are read with None/'' defaults (main.py:1269 chat_id, :1255 id, :1305 session_id) plus utils/chat.py:181/234 truthy stream — the REQUIRED-ness is Dokk policy binding the request to a persisted DAG node + socket, not server validation.",
+                "required": ["model", "messages", "id", "stream"],
+                "x-dokk-rule3": "id and stream:true are always REQUIRED FROM DOKK; chat_id is REQUIRED for existing chats and OMITTED on the new-chat path (parent_id:null — see x-dokk-new-chat; CLAUDE.md rule 3 as amended 2026-12-23). session_id is REQUIRED whenever a realtime socket.io connection exists and MUST be omitted when none does — per docs/plans/audit-2026-12-23.md §2.1 (2026-12-23 correction of A5): it is the socket.io connection id (sid), never the PKCE auth-session id, never derived from SessionTokens, never fabricated. Server-side evidence shows all four are read with None/'' defaults (main.py:1269 chat_id, :1255 id, :1305 session_id) plus utils/chat.py:181/234 truthy stream — the REQUIRED-ness is Dokk policy binding the request to a persisted DAG node + socket, not server validation.",
                 "properties": {
                   "model": {
                     "type": "string",
@@ -45,7 +45,7 @@
                     "type": "string",
                     "format": "uuid",
                     "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:1269 (chat_id = form_data.pop('chat_id', None) or ''); is_new_chat derivation at :1238; server-generated for new chats at :1329-1330 (metadata['chat_id'] = str(uuid4())); frontend sends chat_id: _chatId || undefined (src/lib/components/chat/Chat.svelte:5837)",
-                    "description": "DOKK-REQUIRED (rule 3): an EXISTING persisted chat. Server tolerates absence (new-chat path) — Dokk never uses it: every Dokk completion targets a chat already created via the chats domain. Channel-scoped ids ('channel:<id>', main.py:1287, :1365-1366) are not contracted."
+                    "description": "DOKK-REQUIRED for existing chats (rule 3): a persisted chat id. New conversations OMIT it and send parent_id:null instead (x-dokk-new-chat); a fabricated id against a non-existent chat 404s (main.py:1562-1564). Channel-scoped ids ('channel:<id>', main.py:1287, :1365-1366) are not contracted."
                   },
                   "id": {
                     "type": "string",
@@ -65,7 +65,7 @@
                     "description": "DOKK-REQUIRED true (rule 3; A25: Dokk's serializer must make stream:false unconstructible). Server tolerates false (non-streaming dict response, utils/middleware.py:7292-7293) — Dokk never does."
                   }
                 },
-                "x-dokk-note": "undocumented — do not rely / DO NOT SEND: temperature, top_p, features, tools, tool_ids, skill_ids, files, filter_ids, variables, chat_variables, params, queue, user_message, parent_id, assistant_message_id, regeneration_message_id, message_ids, machine_id, machine_cwd, folder_id, background_tasks, automation_id. All are read by main.py (chat_variables :1270; tool_approval_mode/approval_resume :1284-1289; metadata pops :1303-1313; chat_context :1315) but are server/frontend-internal to v0.14.3 and OUTSIDE Dokk's contract until a human-approved contract PR adds them with vendor evidence. parent_id in particular carries DAG-branch intent (main.py:1234-1239: null=new chat root, value=follow-up parent, absent=no chat management) — see x-needs-human."
+                "x-dokk-note": "undocumented — do not rely / DO NOT SEND: temperature, top_p, features, tools, tool_ids, skill_ids, files, filter_ids, variables, chat_variables, params, queue, user_message, assistant_message_id, regeneration_message_id, message_ids, machine_id, machine_cwd, folder_id, background_tasks, automation_id. All are read by main.py (chat_variables :1270; tool_approval_mode/approval_resume :1284-1289; metadata pops :1303-1313; chat_context :1315) but are server/frontend-internal to v0.14.3 and OUTSIDE Dokk's contract until a human-approved contract PR adds them with vendor evidence. parent_id is contracted ONLY as null on the new-chat path (x-dokk-new-chat); non-null parent_id (DAG-branch intent, main.py:1234-1239) and user_message remain uncontracted — see x-needs-human."
               }
             }
           }
@@ -127,7 +127,7 @@
   "x-needs-human": [
     "Carried verbatim from docs/plans/audit-2026-12-23.md §2.1 (lines 165-168): 'CLAUDE.md rule 3 says session_id is always REQUIRED. Vendor omits it when the socket is disconnected. Rule 3 should be amended to \"required whenever a realtime connection exists; never fabricated\" so the playbook stops mandating a value the client cannot always have.' The slice encodes the vendor truth; the playbook amendment awaits the integrator.",
     "REST SSE content when a socket is connected: verified that stream dispatch and [DONE] exist (utils/chat.py:234-240, middleware.py:7279) and that ERROR bodies are suppressed over REST when session_id+chat_id are present (main.py:1774-1775, :1808), but NOT verified whether success-path REST chunks still duplicate the full delta stream once the socket also has it (streaming_chat_response_handler internals). Lane 1.1 must confirm live (rocket-server) that Dokk can treat REST as a pure fallback without double-appending deltas, or amend the reconciliation rule.",
-    "parent_id / user_message exclusion: the vendor frontend drives DAG branching and new-chat creation through parent_id (main.py:1238-1240) and a full user_message node object (:1261). Dokk v1 is contracted to send neither (branch/append goes through the chats domain + flattened messages). Confirm this is intentional product policy (it also means Dokk cannot create a chat root via completions) rather than a gap — a human contract decision per rule 4.",
+    "parent_id / user_message scope (partially resolved 2026-12-23): new-chat creation via parent_id:null is now contracted and live-verified (x-dokk-new-chat, fix/ask-new-chat). Still uncontracted: non-null parent_id (DAG branching, main.py:1238-1240) and the full user_message node object (:1261) — branch/append goes through the chats domain + flattened messages. Confirm that exclusion is intentional product policy rather than a gap — a human contract decision per rule 4.",
     "model-not-found status code: Exception('Model not found') (main.py:1170/:1229; utils/chat.py:139) is a bare Exception, not HTTPException — the resulting status (500 vs 400 depending on FastAPI version handling) is asserted nowhere in vendor code paths I can cite. Record the observed live status in Phase 1.6 before Dokk maps it to a Network/Api error variant."
   ]
 }

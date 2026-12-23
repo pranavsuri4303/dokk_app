@@ -377,9 +377,10 @@ pub fn parse_sse_lines(buf: &str) -> Vec<SseItem> {
 
 /// Stream parsed [`ChatChunk`]s for a completion request.
 ///
-/// Rule 3: the request must carry `chat_id`, `id`, `stream: true` (plus
-/// `session_id` whenever the caller has a socket.io `sid`), and a PKCE
-/// [`AuthSource::Session`]. Non-session credentials yield a single
+/// Rule 3: existing-chat requests carry `chat_id`, `id`, `stream: true`;
+/// new-chat requests (`agentic_new_chat`) carry `parent_id: null` and omit
+/// `chat_id`. Both add `session_id` when the caller has a socket.io `sid`,
+/// and require a PKCE [`AuthSource::Session`]. Non-session credentials yield a single
 /// [`OwuiError::NotConfigured`] error item without touching the transport.
 /// Use [`stream_sse_with`] when you need to observe malformed lines; this
 /// variant drops them.
