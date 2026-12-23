@@ -1,0 +1,40 @@
+//! `search` domain — R6 stub. No endpoints or wire fields are modeled
+//! until the owning lane lands its contract slice (R3/R4).
+
+use std::sync::Arc;
+
+use crate::auth::AuthSource;
+use crate::error::OwuiError;
+use crate::transport::Transport;
+
+/// `search` domain client (stub). Owning lane: Wave 2a-1 (workspace).
+#[derive(Clone)]
+pub struct SearchResource {
+    transport: Arc<dyn Transport>,
+    auth: AuthSource,
+}
+
+impl SearchResource {
+    /// Bind the domain to a transport and credential.
+    #[must_use]
+    pub fn new(transport: Arc<dyn Transport>, auth: AuthSource) -> Self {
+        Self { transport, auth }
+    }
+
+    /// Placeholder surface until Wave 2a-1 (workspace) implements this domain.
+    ///
+    /// # Errors
+    ///
+    /// Always [`OwuiError::NotImplemented`].
+    // The async signature is the resource seam; the owning lane adds
+    // real awaits when it implements this domain.
+    #[allow(clippy::unused_async, clippy::unused_async_trait_impl)]
+    pub async fn list(&self) -> Result<serde_json::Value, OwuiError> {
+        // Held for the owning lane; no request is issued and no endpoint
+        // is invented (R3/R6).
+        let _ = (&self.transport, &self.auth);
+        Err(OwuiError::NotImplemented(
+            "search: implemented by Wave 2a-1 (workspace)".into(),
+        ))
+    }
+}
