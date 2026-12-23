@@ -17,25 +17,43 @@
       "post": {
         "operationId": "createSessionRequest",
         "summary": "Open WebUI native-client PKCE session request (required for /ws/socket.io)",
-        "description": "Starts the PKCE session handshake. `sk-...` API keys work for REST but are REJECTED by /ws/socket.io, so realtime streaming requires a session obtained here. Documented flow: (1) POST this endpoint to obtain a session request handle and an authorization URL; (2) user approves in a browser; (3) Open WebUI redirects to a loopback 127.0.0.1 callback listener owned by Dokk delivering the session/access token; (4) Dokk auto-refreshes the access token every 15 minutes for the lifetime of the session. Exact field names of the request/response bodies beyond those listed here are x-dokk-note: 'undocumented — do not rely'; dokk-owui/auth.rs must treat unknown fields as opaque.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/sessions.py:119-133 (authorization_request); AuthorizationForm constraints at :43-70 (AuthorizationRequest, SessionForm extra='forbid' at :44)",
+        "description": "Starts the PKCE handshake. `sk-...` API keys work for REST but are REJECTED by /ws/socket.io, so realtime requires a session obtained here. Vendor flow: (1) POST /requests with {name, redirect_uri, state, code_challenge} → {session_id}; (2) open {base}/auth/sessions/{session_id} in the browser for the user to approve; (3) Open WebUI redirects to the Dokk-owned 127.0.0.1 loopback listener with `code` and `state`; (4) POST /sessions/exchange with {session_id, code, code_verifier, redirect_uri} → credentials; (5) POST /sessions/refresh to rotate. The server does NOT return an authorization_url — Dokk constructs the approve URL itself. Native-client endpoints reject browser-marker requests (require_native_client → 403 'Use the browser session endpoints'), so Dokk MUST NOT send browser markers on exchange/refresh.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "PKCE session request.",
+                "description": "Vendor AuthorizationRequest (extends SessionForm). model_config extra='forbid' — ANY extra key is a 422. There is NO code_challenge_method field; S256 is implicit.",
+                "required": ["name", "redirect_uri", "state", "code_challenge"],
                 "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Human-readable device/client name. Whitespace is stripped server-side."
+                  },
+                  "redirect_uri": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "description": "MUST be http://127.0.0.1:<port>/... — server validates scheme=http, hostname=127.0.0.1, explicit port, and rejects userinfo, query, and fragment."
+                  },
+                  "state": {
+                    "type": "string",
+                    "minLength": 32,
+                    "maxLength": 256,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "CSRF nonce. Dokk MUST validate it on the loopback callback BEFORE rendering any success page."
+                  },
                   "code_challenge": {
                     "type": "string",
-                    "description": "Base64url S256 challenge derived from a per-session code_verifier held only by Dokk."
-                  },
-                  "code_challenge_method": {
-                    "type": "string",
-                    "enum": ["S256"]
+                    "minLength": 43,
+                    "maxLength": 43,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "Base64url S256 challenge (exactly 43 chars, unpadded) from a per-session code_verifier held only by Dokk."
                   }
-                },
-                "x-dokk-note": "undocumented — do not rely: any additional request fields; send only what is listed."
+                }
               }
             }
           }
@@ -47,29 +65,103 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": ["session_id"],
                   "properties": {
-                    "request_id": {
+                    "session_id": {
                       "type": "string",
-                      "description": "Handle used to poll/complete the session request."
-                    },
-                    "authorization_url": {
-                      "type": "string",
-                      "format": "uri",
-                      "description": "URL to open in the user's browser for approval."
+                      "format": "uuid",
+                      "description": "AuthSessions row id. This is the PKCE AUTH-SESSION id — it is NOT the completions `session_id` (that is the socket.io sid). Used to build the approve URL and as ExchangeForm.session_id. The request row expires 600s after creation."
                     }
                   },
-                  "x-dokk-note": "undocumented — do not rely: expiry, scope, or status fields on this response."
+                  "x-dokk-note": "undocumented — do not rely: any other response key. Vendor returns exactly {'session_id': row.id}."
                 }
               }
             }
           },
-          "401": { "description": "No valid user session (log in via Open WebUI first)." }
+          "403": { "description": "Bearer sessions disabled server-side (require_bearer_sessions). This route has no auth dependency, so 401 is not produced here." },
+          "422": { "description": "Form validation failed — including any extra key (extra='forbid')." },
+          "429": { "description": "Rate limited (30 requests / 60s)." }
         },
         "x-dokk-callback-contract": {
           "listener": "127.0.0.1 only, ephemeral port; never 0.0.0.0, never a remote redirect URI",
-          "delivers": "access token for the PKCE session (paired with the stored code_verifier)",
-          "refresh": "access token is auto-refreshed by Dokk every 15 minutes; a refresh failure must trigger re-auth, never an API-key fallback",
+          "delivers": "query params `code` and `state` on GET /callback — NOT the access token. The code is exchanged at /sessions/exchange.",
+          "state": "validate `state` BEFORE writing any success response; loop until a valid callback arrives rather than accepting the first connection",
+          "refresh": "access token lifetime is ACCESS_TOKEN_MAX_AGE_SECONDS (server-configured, 15 min on rocket-server); refresh via /sessions/refresh. A refresh failure triggers re-auth, never an API-key fallback.",
           "storage": "keychain/secure store only; never in logs, fixtures, or argv"
+        }
+      }
+    },
+    "/api/v1/auths/sessions/exchange": {
+      "post": {
+        "operationId": "exchangeSessionCode",
+        "summary": "Exchange the loopback authorization code for session credentials",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/sessions.py:136-174 (exchange); ExchangeForm at :73-77; response from utils/sessions.py:54-85 (credentials)",
+        "description": "Native-client endpoint (require_native_client): browser-marker requests get 403. The code is single-use — a replayed code returns 401 'Login code has already been consumed.'",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["session_id", "code", "code_verifier", "redirect_uri"],
+                "properties": {
+                  "session_id": { "type": "string", "format": "uuid", "description": "From POST /requests. Server parses as UUID — a non-UUID is a 422." },
+                  "code": { "type": "string", "maxLength": 8192 },
+                  "code_verifier": { "type": "string", "minLength": 43, "maxLength": 128, "pattern": "^[A-Za-z0-9._~-]+$" },
+                  "redirect_uri": { "type": "string", "maxLength": 2048, "description": "Must match the value sent to /requests." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session credentials.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionCredentials" }
+              }
+            }
+          },
+          "401": { "description": "Code invalid, expired, or already consumed." },
+          "403": { "description": "Browser markers present on a native-client endpoint." },
+          "429": { "description": "Rate limited (30 requests / 60s)." }
+        }
+      }
+    },
+    "/api/v1/auths/sessions/refresh": {
+      "post": {
+        "operationId": "refreshSession",
+        "summary": "Rotate the refresh token and mint a new access token",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/sessions.py:176-179 (refresh → rotate_session); RefreshForm at :79-81; response utils/sessions.py:54-85",
+        "description": "Native-client endpoint (require_native_client): browser-marker requests get 403. `request_id` makes the rotation idempotent — a retry MUST reuse the same request_id so a lost response does not burn the refresh token. Dokk must preserve the prior refresh_token when a response omits it, and serialize concurrent refreshes (single-flight).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["refresh_token"],
+                "properties": {
+                  "refresh_token": { "type": "string", "maxLength": 8192 },
+                  "request_id": { "type": "string", "format": "uuid", "nullable": true, "description": "Idempotency key for the rotation. Reuse on retry." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rotated session credentials.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionCredentials" }
+              }
+            }
+          },
+          "401": { "description": "Refresh token invalid or revoked — re-run PKCE." },
+          "403": { "description": "Browser markers present on a native-client endpoint." },
+          "429": { "description": "Rate limited (30 requests / 60s)." }
         }
       }
     },
@@ -96,15 +188,22 @@
       "get": {
         "operationId": "listModels",
         "summary": "List models available to the session (includes Workspace Models used as subagents)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:941-949 — returns JSONResponse({'data': models}), NOT a bare array",
         "security": [{ "bearerAuth": [] }],
         "responses": {
           "200": {
-            "description": "Array of models.",
+            "description": "Object envelope carrying the model array under `data`. The bare-array shape previously documented here was an invention, deleted 2026-12-23.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": { "$ref": "#/components/schemas/Model" }
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Model" }
+                    }
+                  }
                 }
               }
             }
@@ -113,54 +212,54 @@
         "x-dokk-note": "Subagents (qwen3.8-flash, deepseek-v4.1-flash, qwen3.6-flash) and heavy models (qwen4-max, qwen3.8-max, deepseek-v4-pro, glm-5.4) appear here as ordinary models; Dokk selects them by id only."
       }
     },
-    "/api/v1/models/{id}": {
-      "get": {
-        "operationId": "getModel",
-        "summary": "Fetch one model by id",
-        "security": [{ "bearerAuth": [] }],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": { "type": "string" }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Model metadata.",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/Model" }
-              }
-            }
-          },
-          "404": { "description": "Unknown model id." }
-        }
-      }
-    },
     "/api/v1/chats/": {
       "get": {
         "operationId": "listChats",
-        "summary": "List the user's chats (paginated by before/after cursor)",
+        "summary": "List the user's chats (page/limit pagination, 1-indexed)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:392-403 (get_session_user_chat_list); response_model=list[ChatTitleIdResponse], models/chats.py:372-381",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           {
-            "name": "before",
+            "name": "page",
             "in": "query",
-            "schema": { "type": "string", "format": "uuid" },
-            "description": "Cursor: return chats before this chat id."
+            "schema": { "type": "integer", "minimum": 1 },
+            "description": "1-indexed page. Omit for the server's default (unpaginated) list. When present, skip = (page - 1) * limit."
           },
           {
-            "name": "after",
+            "name": "limit",
             "in": "query",
-            "schema": { "type": "string", "format": "uuid" },
-            "description": "Cursor: return chats after this chat id."
+            "schema": { "type": "integer", "minimum": 1, "maximum": 60 },
+            "description": "Page size. Server clamps to min(limit or 60, 60) — a caller may ask for fewer, never more. Only applied when page is present."
+          },
+          {
+            "name": "include_pinned",
+            "in": "query",
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
+            "name": "include_folders",
+            "in": "query",
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "schema": { "type": "string", "default": "updated_at" }
+          },
+          {
+            "name": "sort_dir",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["active", "archived", "all"], "default": "active" }
           }
         ],
         "responses": {
           "200": {
-            "description": "Array of chat summaries. Ordering and pagination semantics beyond the cursors are x-dokk-note: 'undocumented — do not rely'.",
+            "description": "Array of chat summaries (ChatTitleIdResponse). Timestamps updated_at/created_at are Unix SECONDS.",
             "content": {
               "application/json": {
                 "schema": {
@@ -198,10 +297,11 @@
           "404": { "description": "Unknown chat id." }
         }
       },
-      "patch": {
+      "post": {
         "operationId": "updateChat",
-        "summary": "Update chat title and/or history",
-        "description": "Dokk sends only title updates in v1. When sending chat.history, it must be the complete history object as previously read (full-document PATCH semantics); partial history merges are x-dokk-note: 'undocumented — do not rely'.",
+        "summary": "Update a chat (POST, not PATCH)",
+        "description": "Vendor exposes POST /api/v1/chats/{id} (update_chat_by_id). There is NO PATCH /api/v1/chats/{id} in v0.14.3 — PATCH exists only on the sub-paths /{id}/params and /{id}/tags. The body is ChatForm: a single required `chat` dict. Title is nested as chat.title, NOT a top-level field. Sending chat.history or chat.messages sets touch=True (bumps updated_at). Dokk sends only chat.title updates in v1.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:1651-1700 (update_chat_by_id, @router.post('/{id}')); ChatForm at models/chats.py:316-320; nested title at routers/chats.py:1673-1679; touch flag at :1693. PATCH sub-paths only: :1728 (/{id}/params), :2699 (/{id}/tags).",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           {
@@ -217,29 +317,36 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": ["chat"],
                 "properties": {
-                  "title": { "type": "string" },
                   "chat": {
                     "type": "object",
+                    "description": "The chat payload dict. Dokk v1 sends only { title }. Sending history/messages bumps updated_at.",
                     "properties": {
+                      "title": { "type": "string" },
                       "history": { "$ref": "#/components/schemas/ChatHistory" }
                     }
-                  }
+                  },
+                  "variables": { "type": "object", "nullable": true },
+                  "folder_id": { "type": "string", "nullable": true },
+                  "task_id": { "type": "string", "nullable": true }
                 },
-                "x-dokk-note": "undocumented — do not rely: any other mutable chat fields (pinned, folder_id, meta)."
+                "x-dokk-note": "undocumented — do not rely: mutable chat keys beyond title/history/messages/models/machine_id/working_directory. Cross-owner writes are restricted (routers/chats.py:1661-1679)."
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Updated chat.",
+            "description": "Updated chat (ChatAccessResponse = ChatResponse + write_access, run_ids?, stream_sequences?). Null when the chat is gone.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Chat" }
               }
             }
-          }
+          },
+          "401": { "description": "Cross-owner write without chat write access." },
+          "409": { "description": "working_directory conflicts with the owning folder's directory." }
         }
       },
       "delete": {
@@ -266,7 +373,7 @@
       "post": {
         "operationId": "chatCompletions",
         "summary": "Server-side agentic completion (MCP, RAG, open-terminal, subagent loop runs on the server)",
-        "description": "OpenAI-compatible surface, but chat_id, id, session_id, and stream:true are REQUIRED from Dokk: they are what bind the request to a persisted chat DAG and make Open WebUI run its server-side tool/agent loop and publish deltas over /ws/socket.io. Dokk must never orchestrate tools, retrieval, or agents client-side (CLAUDE.md rule 3).",
+        "description": "OpenAI-compatible surface, but chat_id, id, and stream:true are always REQUIRED from Dokk, plus session_id (the socket.io sid) whenever a realtime connection exists: they bind the request to a persisted chat DAG and make Open WebUI run its server-side tool/agent loop and publish deltas over /ws/socket.io. Dokk must never orchestrate tools, retrieval, or agents client-side (CLAUDE.md rule 3).",
         "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
@@ -274,7 +381,8 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["model", "messages", "chat_id", "id", "session_id", "stream"],
+                "required": ["model", "messages", "chat_id", "id", "stream"],
+                "x-dokk-rule3": "chat_id, id, and stream:true are always required. session_id MUST be sent whenever a realtime connection exists (it is the socket.io sid); it is omitted only when no socket is connected, matching vendor Chat.svelte:1817 where sessionId is undefined before connect. It is never fabricated. CLAUDE.md rule 3's unconditional 'REQUIRED' wording is pending amendment — see docs/plans/audit-2026-12-23.md §2.1.",
                 "properties": {
                   "model": {
                     "type": "string",
@@ -297,7 +405,8 @@
                   },
                   "session_id": {
                     "type": "string",
-                    "description": "PKCE session id authorizing this request; links REST completion to socket.io events. REQUIRED."
+                    "description": "The socket.io CONNECTION id (sid) — `$socket.id` on the vendor frontend. NOT the PKCE auth-session id and NOT a client-generated UUID. The server passes it to get_user_id_from_session_pool(sid) → SESSION_POOL[sid] to route event_caller callbacks (direct tools, code interpreter) back to this client's websocket. Sending any other value silently breaks interactive tool callbacks. Caller-supplied from the realtime connection; omitted when no socket is connected, exactly as the vendor frontend does. Never fabricated.",
+                    "x-source": "vendor/open-webui@dd63cdd5 src/lib/components/chat/Chat.svelte:1817 (let sessionId = $socket?.id), :4344 (session_id: sessionId); backend/open_webui/main.py:1305,1348; socket/main.py:504-508 (SESSION_POOL.get(sid)); utils/middleware.py:3576-3578"
                   },
                   "stream": {
                     "type": "boolean",
@@ -396,42 +505,72 @@
       },
       "Chat": {
         "type": "object",
-        "required": ["id", "title", "timestamp"],
+        "description": "Vendor ChatResponse (ChatAccessResponse adds write_access/run_ids/stream_sequences). UNIT RULE: top-level updated_at/created_at are Unix SECONDS; the NESTED chat.timestamp is Unix MILLISECONDS (frontend Date.now()); history message timestamp is SECONDS. There is NO top-level `timestamp` field — that was a contract invention, deleted 2026-12-23.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:340-353 (ChatResponse), :366-369 (ChatAccessResponse); seconds per :345-346 comment + int(time.time())",
+        "required": ["id", "chat", "updated_at", "created_at"],
         "properties": {
           "id": { "type": "string", "format": "uuid" },
+          "user_id": { "type": "string" },
           "title": { "type": "string" },
-          "timestamp": {
-            "type": "integer",
-            "description": "Unix MILLISECONDS at chat level (messages use SECONDS)."
-          },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
           "chat": {
             "type": "object",
-            "description": "Nested payload holding the history DAG.",
+            "description": "Nested frontend payload holding the history DAG.",
             "properties": {
-              "history": { "$ref": "#/components/schemas/ChatHistory" }
+              "history": { "$ref": "#/components/schemas/ChatHistory" },
+              "timestamp": {
+                "type": "integer",
+                "description": "Unix MILLISECONDS — frontend Date.now(). This is the ONLY millisecond chat timestamp, and it is nested here, not top-level."
+              },
+              "models": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Model ids associated with the chat."
+              }
             }
           },
-          "models": {
-            "type": "array",
-            "items": { "type": "string" },
-            "description": "Model ids associated with the chat."
-          }
+          "archived": { "type": "boolean" },
+          "pinned": { "type": "boolean", "nullable": true },
+          "share_id": { "type": "string", "nullable": true },
+          "folder_id": { "type": "string", "nullable": true },
+          "meta": { "type": "object" },
+          "variables": { "type": "object" },
+          "task_id": { "type": "string", "nullable": true }
         },
-        "x-dokk-note": "undocumented — do not rely: user_id, share_id, pinned, folder_id, and any moderation fields."
+        "x-dokk-note": "undocumented — do not rely: moderation fields and any chat payload keys beyond history/timestamp/models."
       },
       "ChatListItem": {
         "type": "object",
-        "required": ["id", "title", "timestamp"],
+        "description": "Vendor ChatTitleIdResponse. All timestamps are Unix SECONDS. There is NO `timestamp` field and NO camelCase `updatedAt` on list rows — both were contract inventions, deleted 2026-12-23. (The nested frontend chat.timestamp inside a full Chat payload IS milliseconds; that is a different field on a different shape.)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:372-381 (ChatTitleIdResponse); seconds per models/chats.py:345-346 and int(time.time())",
+        "required": ["id", "title", "updated_at", "created_at"],
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "title": { "type": "string" },
-          "timestamp": { "type": "integer", "description": "Unix MILLISECONDS." },
-          "updatedAt": {
-            "type": "integer",
-            "description": "Unix MILLISECONDS; camelCase; present in observed lists but unit/name confirmed only for v0.14.3 — prefer Chat.timestamp semantics for sorting and flag absence."
-          }
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "last_read_at": { "type": "integer", "nullable": true, "description": "Unix SECONDS." },
+          "snippet": { "type": "string", "nullable": true },
+          "active": { "type": "boolean", "default": false },
+          "pending_approval": { "type": "boolean", "default": false },
+          "archived": { "type": "boolean", "default": false }
         },
-        "x-dokk-note": "undocumented — do not rely: archive/pin/folder fields on list entries."
+        "x-dokk-note": "undocumented — do not rely: pin/folder fields on list rows (ChatTitleIdResponse does not carry them)."
+      },
+      "SessionCredentials": {
+        "type": "object",
+        "description": "Vendor credentials() payload, returned by /sessions/exchange and /sessions/refresh. ALL expiry fields are Unix SECONDS — never milliseconds, never a relative duration. `session_id` here is the PKCE AUTH-SESSION id and must NOT be used as the completions `session_id` (socket.io sid). `token` may be null when the session is browser-bound. Never log any of these values.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/sessions.py:54-85 (credentials); access_expiry = min(now + ACCESS_TOKEN_MAX_AGE_SECONDS, session_deadline(row))",
+        "required": ["session_id", "token_type", "expires_at", "refresh_token", "refresh_expires_at"],
+        "properties": {
+          "session_id": { "type": "string", "format": "uuid", "description": "PKCE auth-session id (AuthSessions row id)." },
+          "token": { "type": "string", "nullable": true, "description": "Bearer access token. SECRET." },
+          "token_type": { "type": "string", "enum": ["Bearer"] },
+          "expires_at": { "type": "integer", "description": "Access-token expiry, Unix SECONDS." },
+          "refresh_token": { "type": "string", "description": "SECRET. Preserve the prior value if a response omits it." },
+          "refresh_expires_at": { "type": "integer", "description": "Session (refresh) expiry, Unix SECONDS." }
+        }
       },
       "Model": {
         "type": "object",
