@@ -2,11 +2,21 @@
 #
 # build-xcframework.sh — Build DokkCore.xcframework from crates/dokk-core for
 # macOS (arm64), iOS device (arm64) and iOS simulator (arm64), and generate the
-# UniFFI Swift bindings into apple/Shared/Bindings/.
+# UniFFI Swift bindings into apple/Bindings/.
 #
 # Invoked by `make ffi`. Requires: rustup, cargo, xcodebuild.
 # Static-library model: dokk-core builds as crate-type ["staticlib"] per target
-# (libdokk_core.a); the xcframework carries the .a slices plus the UniFFI C header.
+# (libdokk_core.a); each xcframework slice carries the .a plus the UniFFI C
+# header and module.modulemap in its Headers/ directory.
+#
+# Packaging details are binding per docs/spikes/apple-packaging.md:
+#   - bindgen uses the dedicated Swift CLI (uniffi::uniffi_bindgen_swift via
+#     the dokk-core `uniffi-bindgen` bin); the generic `generate` subcommand
+#     has no --module-name and emits no modulemap in uniffi 0.33.
+#   - --xcframework is OMITTED: `xcodebuild -create-xcframework -library …
+#     -headers …` slices need the plain `module …` modulemap form.
+#   - outputs live inside the SwiftPM package root (apple/) so Lane 1.5's
+#     .binaryTarget(path:) can reference them; both outputs are gitignored.
 #
 set -euo pipefail
 
@@ -16,17 +26,21 @@ cd "$REPO_ROOT"
 # --- Configuration -----------------------------------------------------------
 CRATE="dokk-core"                  # workspace member producing the FFI boundary
 LIB_NAME="dokk_core"               # Rust static lib -> libdokk_core.a
-MODULE_NAME="DokkCore"             # Swift module name for generated bindings
-BUILD_DIR="$REPO_ROOT/build"
-XCFW="$BUILD_DIR/DokkCore.xcframework"
-INTERMEDIATES="$BUILD_DIR/xcframework"
-BINDINGS_DIR="$REPO_ROOT/apple/Shared/Bindings"
+FFI_MODULE_NAME="DokkCoreFFI"      # = uniffi.toml ffi_module_name = modulemap module = binaryTarget name
+BINDINGS_DIR="$REPO_ROOT/apple/Bindings"                    # generated Swift (target DokkCore, Lane 1.5)
+XCFW_DIR="$REPO_ROOT/apple/Binaries/DokkCore.xcframework"   # local binaryTarget path
+INTERMEDIATES="$REPO_ROOT/build/xcframework"
 
 TARGETS=(
     aarch64-apple-darwin       # macOS (Apple Silicon)
     aarch64-apple-ios          # iOS device (Apple Silicon)
     aarch64-apple-ios-sim      # iOS simulator (Apple Silicon)
 )
+
+# Match apple/Package.swift platforms (.macOS(.v14) / .iOS(.v17)) so the
+# static libs' min-OS load commands agree with the Swift package (spike §7.12).
+export MACOSX_DEPLOYMENT_TARGET=14.0
+export IPHONEOS_DEPLOYMENT_TARGET=17.0
 
 log() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -45,69 +59,52 @@ for target in "${TARGETS[@]}"; do
 done
 
 # --- Stage 2: build a static library per target -------------------------------
+# --lib keeps the host-only uniffi-bindgen bin out of the cross builds.
 for target in "${TARGETS[@]}"; do
-    log "cargo build -p ${CRATE} --release --target ${target}"
-    cargo build -p "${CRATE}" --release --target "${target}"
+    log "cargo build -p ${CRATE} --lib --release --target ${target}"
+    cargo build -p "${CRATE}" --lib --release --target "${target}"
     [[ -f "target/${target}/release/lib${LIB_NAME}.a" ]] \
         || die "expected static lib target/${target}/release/lib${LIB_NAME}.a was not produced"
 done
 
-# --- Stage 3: UniFFI Swift bindings + C header --------------------------------
-# TODO(m2): this stage assumes dokk-core wires up the standard UniFFI
-# bindgen binary. crates/dokk-core already has uniffi = "0.33" with the "cli"
-# feature, so only the bin target remains:
-#
-#   # Cargo.toml (crates/dokk-core)
-#   [[bin]]
-#   name = "uniffi-bindgen"
-#   path = "src/bin/uniffi-bindgen.rs"   # fn main() { uniffi::cli::run() }
-#
-# If that bin target does not exist yet, fail with a pointer instead of
-# silently skipping bindings generation (a silent no-op ships a broken app).
-log "checking for uniffi-bindgen bin target in ${CRATE}"
-if ! cargo run -p "${CRATE}" --bin uniffi-bindgen -- --version >/dev/null 2>&1; then
-    die "uniffi-bindgen is not wired into ${CRATE} yet.
-       Add a bin target named 'uniffi-bindgen' (plus the UniFFI scaffolding /
-       UDL) as described in the TODO above and the UniFFI Swift tutorial:
-       https://mozilla.github.io/uniffi-rs/latest/tutorial/swift_project.html,
-       then re-run 'make ffi'."
-fi
-
+# --- Stage 3: UniFFI Swift bindings + C header + modulemap --------------------
+# Bindings are generated from one slice's static lib; the Swift sources, the
+# C header and the modulemap are identical across targets (arm64 only here).
 rm -rf "$INTERMEDIATES"
-mkdir -p "$INTERMEDIATES"
-HEADERS_DIR="$INTERMEDIATES/Headers"
+mkdir -p "$INTERMEDIATES/bindings" "$INTERMEDIATES/headers"
 
-# Bindings are generated from one slice's static lib; the Swift sources and the
-# C header are identical across targets (arm64 only here).
 log "generating UniFFI Swift bindings from ${TARGETS[2]} build"
-cargo run -p "${CRATE}" --bin uniffi-bindgen -- generate \
-    --library "target/${TARGETS[2]}/release/lib${LIB_NAME}.a" \
-    --language swift \
-    --module-name "${MODULE_NAME}" \
-    --out-dir "$INTERMEDIATES/bindings"
+cargo run -p "${CRATE}" --bin uniffi-bindgen -- \
+    "target/${TARGETS[2]}/release/lib${LIB_NAME}.a" \
+    "$INTERMEDIATES/bindings" \
+    --swift-sources --headers --modulemap \
+    --module-name "${FFI_MODULE_NAME}" \
+    --modulemap-filename module.modulemap
 
-mkdir -p "$HEADERS_DIR"
-# uniffi-bindgen emits <Module>.swift plus one or more .h files (FFI header).
-find "$INTERMEDIATES/bindings" -name '*.h' -exec cp {} "$HEADERS_DIR/" \;
-[[ -n "$(ls -A "$HEADERS_DIR" 2>/dev/null)" ]] || die "no C headers were generated in $INTERMEDIATES/bindings"
-
-# Drop the Swift bindings where Package.swift's DokkShared target will pick them
-# up (apple/Shared/Bindings/, gitignored).
-mkdir -p "$BINDINGS_DIR/${MODULE_NAME}"
-find "$INTERMEDIATES/bindings" -name '*.swift' -exec cp {} "$BINDINGS_DIR/${MODULE_NAME}/" \;
-log "Swift bindings -> ${BINDINGS_DIR#${REPO_ROOT}/}/${MODULE_NAME}"
+# Swift sources -> apple/Bindings/ (the DokkCore target's sources, Lane 1.5).
+mkdir -p "$BINDINGS_DIR"
+cp "$INTERMEDIATES"/bindings/*.swift "$BINDINGS_DIR"/
+# Header + modulemap -> one staging dir copied flat into every slice's Headers/.
+cp "$INTERMEDIATES"/bindings/*.h "$INTERMEDIATES/headers"/
+cp "$INTERMEDIATES/bindings/module.modulemap" "$INTERMEDIATES/headers"/
+[[ -f "$INTERMEDIATES/headers/${FFI_MODULE_NAME}.h" ]] \
+    || die "no ${FFI_MODULE_NAME}.h was generated in $INTERMEDIATES/bindings"
+[[ -f "$INTERMEDIATES/headers/module.modulemap" ]] \
+    || die "no module.modulemap was generated in $INTERMEDIATES/bindings"
+log "Swift bindings -> ${BINDINGS_DIR#"${REPO_ROOT}/"}"
 
 # --- Stage 4: assemble the XCFramework ----------------------------------------
 # One -library/-headers pair per target slice; xcodebuild infers platform from
-# each archive's build version load command (os vs. simulator).
-log "creating ${XCFW#${REPO_ROOT}/}"
-rm -rf "$XCFW"
+# each archive's build version load command (os vs. simulator). -headers copies
+# the staging dir flat into each slice, so module.modulemap rides along.
+log "creating ${XCFW_DIR#"${REPO_ROOT}/"}"
+rm -rf "$XCFW_DIR"
+mkdir -p "$(dirname "$XCFW_DIR")"
 XCF_ARGS=()
 for target in "${TARGETS[@]}"; do
-    XCF_ARGS+=(-library "target/${target}/release/lib${LIB_NAME}.a" -headers "$HEADERS_DIR")
+    XCF_ARGS+=(-library "target/${target}/release/lib${LIB_NAME}.a" -headers "$INTERMEDIATES/headers")
 done
-xcodebuild -create-xcframework "${XCF_ARGS[@]}" -output "$XCFW"
+xcodebuild -create-xcframework "${XCF_ARGS[@]}" -output "$XCFW_DIR"
 
-log "done: ${XCFW#${REPO_ROOT}/}"
-log "next: link DokkCore.xcframework into the app targets and swap MockDokkBridge"
-log "      for a DokkCoreBridge in apple/Shared/DokkBridge.swift (Milestone 2)"
+log "done: ${XCFW_DIR#"${REPO_ROOT}/"}"
+log "next: Lane 1.5 wires binaryTarget ${FFI_MODULE_NAME} + the DokkCore bindings target in apple/Package.swift"

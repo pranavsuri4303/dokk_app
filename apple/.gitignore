@@ -1,2 +1,7 @@
-# Generated UniFFI Swift bindings — produced by `make ffi`, never committed.
+# Generated UniFFI artifacts — produced by `make ffi`, never committed.
+# Bindings: generated Swift sources (target DokkCore, Lane 1.5).
+/Bindings/
+# Binaries: DokkCore.xcframework (also covered by root apple/**/*.xcframework/).
+/Binaries/
+# Legacy location kept ignored until Lane 1.5 removes the old layout.
 /Shared/Bindings/
