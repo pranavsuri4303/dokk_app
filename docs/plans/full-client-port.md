@@ -266,6 +266,13 @@ Binding rules:
 - Never set `CLAUDE_CODE_SUBAGENT_MODEL` globally. Alias map on this machine:
   haiku→qwen3.8-flash, sonnet→glm-5.4, opus→qwen4-max
   (`ANTHROPIC_DEFAULT_*_MODEL`).
+- Version caveat: Claude Code 2.1.187 (nix) — the env var empirically beat
+  frontmatter/params here (current docs rank it third; it is also the
+  allowlist-fallback target). `/tasks` model display needs 2.1.242+, effort
+  param 2.1.292+; until updated, transcript grep is the verification method.
+  `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT=1` set so effort tiers apply to gateway
+  model IDs. Built-in Explore resolves to the opus alias on gateways — use
+  explicit cheap-tier agents for searches.
 
 ### 5.2 Job cards
 
