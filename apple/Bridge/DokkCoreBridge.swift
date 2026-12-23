@@ -17,8 +17,31 @@ import Foundation
 
         /// Session-aware controller: Swift owns the Keychain blob (rule 2).
         public init(serverUrl: String) {
+            #if DEBUG
+                Self.seedFromCLISession()
+            #endif
             controller = try? DokkController.withSession(
                 serverUrl: serverUrl, store: KeychainSessionStore())
+        }
+
+        /// TD-3 demo convenience (DEBUG only): seed an empty Keychain from the
+        /// CLI's live PKCE session so first launch streams without a login UI.
+        /// Release builds never read the CLI store; in-app login replaces this.
+        private static func seedFromCLISession() {
+            let store = KeychainSessionStore()
+            guard store.load() == nil else { return }
+            let url = URL(fileURLWithPath: NSHomeDirectory())
+                .appendingPathComponent(".dokk/credentials.json")
+            guard let data = try? Data(contentsOf: url),
+                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let session = obj["session"] as? [String: Any],
+                session["access_token"] != nil,
+                let blob = try? JSONSerialization.data(
+                    withJSONObject: [
+                        "version": 1, "tokens": session,
+                    ] as [String: Any])
+            else { return }
+            store.save(blob: String(data: blob, encoding: .utf8) ?? "")
         }
 
         /// Expose the controller for direct access by streaming consumers that

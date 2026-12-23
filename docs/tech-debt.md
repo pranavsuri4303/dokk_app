@@ -56,6 +56,9 @@ land here instead of inflating code comments or review prose (user directive
   instead of consuming ChatListModel.activeModelId — model-selection UI is
   a later lane; (2) parseToolName/parseCitation duplicated between
   DokkCoreBridge.swift and ChatStreamModel.swift with minor signature
-  differences — dedup into one shared parser.
-- **Trigger:** model-picker lane (Wave 2 UI) / next apple refactor pass.
+  differences — dedup into one shared parser; (3) app roots hardcode the
+  rocket-server URL and DokkCoreBridge carries a DEBUG-only Keychain seed
+  from the CLI session (TD-3 demo) — replace with in-app PKCE login UI
+  (FFI login()/DokkLoginPrompt already exist) + a server settings surface.
+- **Trigger:** model-picker/settings lane (Wave 2 UI) / next apple refactor.
 - **Owner:** swift-apple lane; integrator schedules.

@@ -1,3 +1,4 @@
+import DokkBridge
 import DokkShared
 import SwiftUI
 
@@ -5,7 +6,9 @@ import SwiftUI
 struct DokkMacApp: App {
     var body: some Scene {
         WindowGroup {
-            DokkRootView()
+            DokkRootView(
+                coreBridge: DokkCoreBridge(
+                    serverUrl: "https://rocket-server.falcon-lydian.ts.net:8443"))
         }
     }
 }

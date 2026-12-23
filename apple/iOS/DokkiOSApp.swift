@@ -1,3 +1,4 @@
+import DokkBridge
 import DokkShared
 import SwiftUI
 
@@ -7,7 +8,9 @@ import SwiftUI
 struct DokkiOSApp: App {
     var body: some Scene {
         WindowGroup {
-            DokkiOSRootView()
+            DokkiOSRootView(
+                coreBridge: DokkCoreBridge(
+                    serverUrl: "https://rocket-server.falcon-lydian.ts.net:8443"))
         }
     }
 }
