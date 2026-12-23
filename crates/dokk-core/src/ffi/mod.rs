@@ -57,13 +57,66 @@
 //! ```
 //!
 //! `models.rs` is the live reference implementation of this pattern.
+//!
+//! ## Stub convention (R6)
+//!
+//! Domains whose lanes have not landed yet are one-file stubs: a single
+//! exported placeholder method returning `DokkError::Unimplemented { hint }`
+//! with the owning lane named in the hint. Stubs are sync, read no state, and
+//! issue no request; the owning lane replaces the placeholder signature with
+//! the real async surface. `stub_tests.rs` asserts every stub names its owner.
 
+mod activity;
+mod analytics;
+mod apps;
+mod artifacts;
+mod audio;
+mod auths;
+mod automations;
+mod calendars;
+mod canvases;
+mod channels;
 mod chats;
+mod comments;
 mod completions;
+mod configs;
 mod controller;
 mod error;
+mod evaluations;
+mod files;
+mod folders;
+mod functions;
+mod groups;
+mod health;
+mod images;
+mod knowledge;
+mod machines;
+mod mcp;
+mod memories;
+mod mfa;
 mod models;
+mod notes;
+mod notifications;
+mod pins;
+mod pipelines;
+mod prompts;
+mod realtime;
 mod records;
+mod runtimes;
+mod saml;
+mod scim;
+mod search;
+mod sessions;
+mod skills;
+mod system_model;
+mod tasks;
+mod teams;
+mod templates;
+mod tether;
+mod tools;
+mod users;
+mod utils;
+mod videos;
 
 pub use controller::DokkController;
 pub use error::{
@@ -73,5 +126,7 @@ pub use error::{
 };
 pub use records::{DokkChat, DokkMessage, DokkModel};
 
+#[cfg(test)]
+mod stub_tests;
 #[cfg(test)]
 mod test_support;
