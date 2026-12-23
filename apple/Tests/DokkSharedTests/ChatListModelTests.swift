@@ -344,4 +344,28 @@ final class ChatListModelTests: XCTestCase {
             ["qwen3.8-max", "qwen3.8-flash", "deepseek-v4.1-flash"]
         )
     }
+
+    @MainActor
+    func testStoredSessionRestoresSignedInOnLoad() async throws {
+        let store = MemorySessionStore()
+        store.blob = """
+            {"version":1,"tokens":{"session_id":"s1","access_token":"t1",\
+            "expires_at_unix_ms":4102444800000,\
+            "refresh_expires_at_unix_ms":4102444800000}}
+            """
+        let controller = try DokkController.withSession(
+            serverUrl: "https://example.invalid", store: store)
+        let model = ChatListModel(bridge: EmptyBridge(), controller: controller)
+        // Idle login flow before load: the stored session must still win.
+        XCTAssertEqual(model.authState, .signedOut)
+        await model.load()
+        XCTAssertEqual(model.authState, .signedIn)
+    }
+}
+
+private final class MemorySessionStore: DokkSessionStore, @unchecked Sendable {
+    var blob: String?
+    func load() -> String? { blob }
+    func save(blob: String) { self.blob = blob }
+    func clear() { blob = nil }
 }

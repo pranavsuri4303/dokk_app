@@ -79,3 +79,7 @@ ownership gate with the lane allowlist, `DOKK_APP_CONFIG=debug make app` +
 - Removing the seed means first launch shows sign-in — that is the goal;
   do not re-add any CLI-credential reading.
 - Timestamps unit-explicit from FFI; no magnitude guesses.
+- `loginState()` is FLOW-only (NotStarted between launches): auth state must
+  restore from `currentSession()` on load, else every relaunch demands
+  re-login despite a valid stored session (post-APPROVE miss, fixed
+  2026-12-23 with testStoredSessionRestoresSignedInOnLoad).

@@ -54,11 +54,19 @@ public final class ChatListModel {
     public init(bridge: any DokkBridgeProtocol, controller: DokkController? = nil) {
         self.bridge = bridge
         self.controller = controller
-        // Bind initial auth state from the stored session (if any).
+        // Flow state only; load() restores a stored session before fetching.
         authState = Self.mapLoginState(controller?.loginState() ?? .notStarted)
     }
 
     public func load() async {
+        // A stored session outranks the idle login-flow state (loginState is
+        // NotStarted between launches); without this every relaunch demands
+        // re-login despite a valid persisted session.
+        if authState == .signedOut, let controller,
+            (try? await controller.currentSession()) != nil
+        {
+            authState = .signedIn
+        }
         let token = UUID()
         loadToken = token
         state = .loading
