@@ -33,6 +33,11 @@ Keychain decision). Tier T1. Merge order: after 1.6, before 1.5b.
   per file, all async via `self.dispatch` — see ffi/mod.rs pattern doc).
 - `apple/Bridge/KeychainSessionStore.swift` (NEW, lane-declared) +
   `apple/Bridge/DokkCoreBridge.swift` edits wiring the store/listener.
+- `apple/Tests/DokkSharedTests/ChatListModelTests.swift` (lane-declared
+  2026-12-23, mechanical only): exporting the pre-declared `DokkStreamEvent`
+  makes the unqualified name ambiguous wherever both `DokkCore` and
+  `DokkShared` are imported; the three protocol-conformance signatures are
+  qualified `DokkShared.DokkStreamEvent`. Integrator sign-off at merge.
 - Tests in the owned files; `crates/dokk-core` bindgen smoke via `make ffi`.
 
 ## Frozen → escalate, never edit (R2)
@@ -69,3 +74,28 @@ owui stays wasm-clean (don't touch it beyond reads).
 - Timestamps: session expiry ms (`_unix_ms`), message s, chat ms — explicit.
 - Never echo tokens in errors/logs/records (R9); blob crosses only via the
   store callback.
+
+## Lane findings (2026-12-23, implementation)
+
+- **uniffi 0.33 `callback_interface` is Box-only**: the legacy flag generates
+  no `FfiConverterArc` for `dyn Trait`, so `Arc<dyn …>` parameters fail to
+  compile. The store/listener traits use `#[uniffi::export(with_foreign)]`
+  (the Arc-capable successor); methods stay sync, so the Swift 6 async
+  foreign-trait codegen bug (#2929) the spike warns about does not apply.
+- **`realtime` feature gap (escalated)**: no crate enables
+  `dokk-owui/realtime`, so `SocketIoRealtime::connect` ships as the R6 stub
+  in the XCFramework. Integrator diff for `crates/dokk-core/Cargo.toml`:
+  `dokk-owui = { path = "../dokk-owui", features = ["realtime"] }`.
+  All lane machinery is tested against the `RealtimeTransport` seam and
+  lights up once the feature is on.
+- **Frozen-seam workarounds**: `controller.rs` exposes no sync runtime
+  handle, so `SessionState::ensure_runtime` captures it once via `dispatch`
+  (`Handle::current()` inside the spawned task); session state lives in a
+  side table keyed by controller address with `Weak` liveness + pruning.
+  `login()`/`realtime_connect()` stay sync (stub_tests.rs contract): they
+  kick off, errors surface via `login_prompt`/`await_login`/`subscribe`;
+  legacy API-key controllers keep reporting `Unimplemented` naming the lane.
+- **Name collision**: exporting `DokkStreamEvent` collides with the frozen
+  `DokkShared` mirror enum wherever both modules are imported; consumers
+  must qualify (`DokkCore.DokkStreamEvent` / `DokkShared.DokkStreamEvent`)
+  until 1.5b removes the mirror.
