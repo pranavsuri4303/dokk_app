@@ -3,29 +3,24 @@
 //! Talks to `dokk-owui` directly (no `UniFFI`, per SPEC.md). All commands are
 //! offline-tolerant where the contract allows (`dokk status`,
 //! `dokk repo-context`) and never echo secret material.
+//!
+//! This file is the integrator-owned clap surface (invariant R2): the `Cli` /
+//! `Command` definitions, their redacted `Debug`, and the dispatch match.
+//! Command bodies live in `cmd/` (one file per domain, R1); shared
+//! client/auth construction in `client.rs`. See `cmd/mod.rs` for the
+//! extension pattern new domain lanes follow.
 
 #![forbid(unsafe_code)]
 
 mod client;
+mod cmd;
 mod config;
 
 use std::fmt;
-use std::io::Write as _;
 use std::process::ExitCode;
-use std::sync::Arc;
-use std::time::Duration;
 
-use anyhow::{bail, Context as _};
 use clap::{Parser, Subcommand};
 use config::Credentials;
-use dokk_owui::auth::PkceFlow;
-use dokk_owui::transport::HttpTransport;
-use dokk_owui::{AuthSource, ChatMessage, CompletionRequest, OwuiClient, OwuiError, Role};
-use futures::TryStreamExt as _;
-use uuid::Uuid;
-
-/// PKCE callback wait budget.
-const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Parser)]
 #[command(
@@ -153,22 +148,23 @@ async fn realmain() -> anyhow::Result<()> {
     let server = config::resolve_server(cli.server.as_deref(), env_server.as_deref(), &creds);
 
     match cli.command {
-        Command::Login { api_key_stdin } => login(&dir, &server, api_key_stdin).await,
-        Command::Status => status(&server, &dir, &creds, env_api_key.as_deref()).await,
-        Command::Models => models(&server, &dir, &creds, env_api_key.as_deref()).await,
+        Command::Login { api_key_stdin } => cmd::login::run(&dir, &server, api_key_stdin).await,
+        Command::Status => cmd::status::run(&server, &dir, &creds, env_api_key.as_deref()).await,
+        Command::Models => cmd::models::run(&server, &dir, &creds, env_api_key.as_deref()).await,
         Command::Chats {
             page,
             limit,
             action,
         } => {
-            chats(
+            let show_id = action.map(|ChatsAction::Show { id }| id);
+            cmd::chats::run(
                 &server,
                 &dir,
                 &creds,
                 env_api_key.as_deref(),
                 page,
                 limit,
-                action,
+                show_id,
             )
             .await
         }
@@ -177,7 +173,7 @@ async fn realmain() -> anyhow::Result<()> {
             model,
             chat_id,
         } => {
-            ask(
+            cmd::ask::run(
                 &server,
                 &dir,
                 &creds,
@@ -195,299 +191,13 @@ async fn realmain() -> anyhow::Result<()> {
     }
 }
 
-async fn login(dir: &std::path::Path, server: &str, api_key_stdin: bool) -> anyhow::Result<()> {
-    let mut creds = Credentials::load(dir);
-    creds.server_url = server.to_string();
-    if api_key_stdin {
-        let key = client::read_api_key_from_stdin()?;
-        if !key.starts_with("sk-") {
-            eprintln!(
-                "dokk: warning: keys issued by Open WebUI start with `sk-`; \
-                 this credential will be sent as-is"
-            );
-        }
-        creds.session = None;
-        creds.api_key = Some(key);
-        let path = creds.save(dir)?;
-        println!(
-            "stored api-key credential ({})",
-            config::mask_key(creds.api_key.as_deref().unwrap_or_default())
-        );
-        println!("wrote {}", path.display());
-        return Ok(());
-    }
-
-    // Native-client PKCE flow (rule 2): loopback callback, browser approval.
-    let transport = Arc::new(
-        HttpTransport::new(server).with_context(|| format!("invalid server URL `{server}`"))?,
-    );
-    let flow = PkceFlow::new(server, transport, LOGIN_TIMEOUT);
-    println!("starting PKCE session login against {server} …");
-    let pending = flow
-        .start_with(|url| {
-            println!("\nOpen this URL in your browser to approve the login request:\n\n  {url}\n");
-            println!(
-                "waiting up to {}s for the loopback callback …",
-                LOGIN_TIMEOUT.as_secs()
-            );
-        })
-        .await
-        .context("PKCE login flow failed")?;
-    creds.api_key = None;
-    creds.session = Some(pending.tokens);
-    let path = creds.save(dir)?;
-    println!(
-        "session established (expires {}); wrote {}",
-        config::format_unix_ms(creds.session.as_ref().map_or(0, |t| t.expires_at_unix_ms)),
-        path.display()
-    );
-    Ok(())
-}
-
-async fn status(
-    server: &str,
-    dir: &std::path::Path,
-    creds: &Credentials,
-    env_api_key: Option<&str>,
-) -> anyhow::Result<()> {
-    let mut creds = creds.clone();
-    println!("server:  {server}");
-    let Ok(transport) = HttpTransport::new(server) else {
-        println!("auth:    none");
-        println!("health:  invalid server URL — cannot probe");
-        return Ok(());
-    };
-    let transport = Arc::new(transport);
-    let auth = config::resolve_auth(None, env_api_key, &creds);
-    // Refresh the PKCE session before probing identity (A21). A failed
-    // refresh warns but still probes with the stored credential, so an
-    // offline/expired session cannot hide server reachability.
-    let auth = match client::refreshed_auth(transport.as_ref(), &auth, &mut creds, dir).await {
-        Ok(auth) => auth,
-        Err(e) => {
-            eprintln!("dokk: warning: session refresh failed: {e}");
-            auth
-        }
-    };
-    let auth_display = if env_api_key.is_some() {
-        config::masked_auth(&auth)
-    } else {
-        creds.masked_mode()
-    };
-    println!("auth:    {auth_display}");
-    let client = OwuiClient::new(server, transport, auth).context("invalid server URL")?;
-    // Prefer the authenticated identity probe; fall back to /health so an
-    // unauthenticated `status` still answers the reachability question.
-    match client.whoami().await {
-        Ok(me) => {
-            let name = me
-                .get("name")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("?");
-            println!("health:  REACHABLE — authenticated as {name}");
-        }
-        Err(OwuiError::Http { status, .. }) if status == 401 || status == 403 => {
-            println!("health:  REACHABLE — but credential rejected (HTTP {status})");
-        }
-        Err(e) => match client.health().await {
-            Ok(_) => println!("health:  REACHABLE (unauthenticated) — identity probe failed: {e}"),
-            Err(e2) => println!("health:  UNREACHABLE — {e2}"),
-        },
-    }
-    Ok(())
-}
-
-async fn models(
-    server: &str,
-    dir: &std::path::Path,
-    creds: &Credentials,
-    env_api_key: Option<&str>,
-) -> anyhow::Result<()> {
-    let mut creds = creds.clone();
-    let client = client::client_for(server, dir, &mut creds, env_api_key).await?;
-    if !client.auth().is_authenticated() {
-        bail!("no credential stored — run `dokk login --api-key-stdin` or `dokk login` first");
-    }
-    let list = client.list_models().await.context("listing models")?;
-    let id_w = list
-        .iter()
-        .map(|m| m.id.chars().count())
-        .max()
-        .unwrap_or(2)
-        .max(2);
-    println!("{:<id_w$}  NAME", "ID");
-    for m in list {
-        println!("{:<id_w$}  {}", m.id, m.display());
-    }
-    Ok(())
-}
-
-async fn chats(
-    server: &str,
-    dir: &std::path::Path,
-    creds: &Credentials,
-    env_api_key: Option<&str>,
-    page: Option<u32>,
-    limit: Option<u32>,
-    action: Option<ChatsAction>,
-) -> anyhow::Result<()> {
-    let mut creds = creds.clone();
-    let client = client::client_for(server, dir, &mut creds, env_api_key).await?;
-    match action {
-        None => {
-            let list = if page.is_none() && limit.is_none() {
-                client.list_chats().await.context("listing chats")?
-            } else {
-                client
-                    .list_chats_page(page, limit)
-                    .await
-                    .context("listing chats")?
-            };
-            let id_w = list
-                .iter()
-                .map(|c| c.id.chars().count())
-                .max()
-                .unwrap_or(2)
-                .max(2);
-            println!("{:<id_w$}  {:<32}  UPDATED", "ID", "TITLE");
-            for c in list {
-                let title: String = c.title.chars().take(32).collect();
-                println!(
-                    "{:<id_w$}  {:<32}  {}",
-                    c.id,
-                    title,
-                    // Vendor list updated_at is Unix seconds.
-                    config::format_unix_s(c.updated_at)
-                );
-            }
-        }
-        Some(ChatsAction::Show { id }) => {
-            let thread = client.chat_thread(&id).await.context("fetching chat")?;
-            if thread.is_empty() {
-                println!("(empty thread)");
-            }
-            for m in thread {
-                println!("{}: {}", m.role, m.content);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn role_from_wire(role: &str) -> Option<Role> {
-    match role {
-        "user" => Some(Role::User),
-        "assistant" => Some(Role::Assistant),
-        "system" => Some(Role::System),
-        _ => None,
-    }
-}
-
-async fn ask(
-    server: &str,
-    dir: &std::path::Path,
-    creds: &Credentials,
-    env_api_key: Option<&str>,
-    prompt: String,
-    model: Option<String>,
-    chat_id: Option<String>,
-) -> anyhow::Result<()> {
-    let mut creds = creds.clone();
-    let client = client::client_for(server, dir, &mut creds, env_api_key).await?;
-    // Rule 2 gate: completions require a PKCE session credential. The
-    // credential only authorizes the request — the wire `session_id` is the
-    // socket.io connection id (`sid`, vendor Chat.svelte:1817), which the CLI
-    // cannot have until the Lane 1.1 realtime client lands.
-    match client.auth() {
-        AuthSource::Session(tokens) if !tokens.session_id.is_empty() => {}
-        _ => bail!("PKCE session required — run dokk login"),
-    }
-    let model = match model {
-        Some(m) => m,
-        None => client
-            .list_models()
-            .await
-            .context("no --model given and model list failed")?
-            .first()
-            .context("server lists no models")?
-            .id
-            .clone(),
-    };
-    let (chat_id, messages) = if let Some(id) = chat_id {
-        // Align with core `send_message`: a missing chat (vendor 401/404) or
-        // non-canonical fresh id starts a single-message thread.
-        let thread = match client.chat_thread(&id).await {
-            Ok(thread) => thread,
-            Err(OwuiError::Http { status, .. }) if status == 401 || status == 404 => Vec::new(),
-            Err(OwuiError::InvalidInput(_)) => Vec::new(),
-            Err(err) => return Err(err).context("fetching chat context"),
-        };
-        let mut messages: Vec<ChatMessage> = thread
-            .into_iter()
-            .filter_map(|m| role_from_wire(&m.role).map(|role| ChatMessage::new(role, m.content)))
-            .collect();
-        messages.push(ChatMessage::new(Role::User, prompt));
-        (id, messages)
-    } else {
-        let fresh = Uuid::new_v4().to_string();
-        eprintln!("dokk: no --chat-id; starting new chat {fresh}");
-        (fresh, vec![ChatMessage::new(Role::User, prompt)])
-    };
-    // Rule 3: chat_id + per-request id + stream=true, plus `session_id`
-    // (socket.io `sid`) when available. No realtime client yet, so `None`:
-    // the field is omitted on the wire exactly as vendor does while the
-    // socket is disconnected — never the PKCE auth-session id, never a
-    // placeholder. Lane 1.1 threads the real `sid` in here.
-    let req = CompletionRequest::agentic(
-        model.clone(),
-        messages,
-        chat_id.clone(),
-        Uuid::new_v4().to_string(),
-        None,
-    );
-    let mut stream = client.stream_completion(req);
-    let stdout = std::io::stdout();
-    let mut out = stdout.lock();
-    let mut got_any = false;
-    let mut cancelled = false;
-    loop {
-        tokio::select! {
-            biased;
-            signal = tokio::signal::ctrl_c() => {
-                let _ = signal;
-                cancelled = true;
-                eprintln!("\ndokk: cancelled");
-                break;
-            }
-            item = stream.try_next() => {
-                match item.context("streaming completion")? {
-                    Some(chunk) => {
-                        let text = chunk.delta_text();
-                        if !text.is_empty() {
-                            got_any = true;
-                            write!(out, "{text}")?;
-                            out.flush()?;
-                        }
-                    }
-                    None => break,
-                }
-            }
-        }
-    }
-    if got_any {
-        writeln!(out)?;
-    } else if !cancelled {
-        writeln!(out, "(no text deltas — tool-only or empty response)")?;
-    }
-    eprintln!("dokk: chat_id={chat_id} model={model}");
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use clap::{error::ErrorKind, CommandFactory};
+    use dokk_owui::transport::HttpTransport;
     use dokk_owui::Transport;
+    use std::sync::Arc;
 
     #[test]
     fn parses_all_subcommands() {
