@@ -1,3 +1,4 @@
+import DokkCore
 import SwiftUI
 
 /// A single chat message rendered as a role-colored bubble. All visual values

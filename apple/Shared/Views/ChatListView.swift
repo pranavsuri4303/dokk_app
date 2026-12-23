@@ -1,10 +1,11 @@
+import DokkCore
 import SwiftUI
 
 /// Chat list with loading / error / loaded states. Designed to be embedded in
 /// a NavigationStack provided by the platform root view; pushes MessageListView
 /// for the selected DokkChat.
 public struct ChatListView: View {
-    @ObservedObject private var model: ChatListModel
+    private let model: ChatListModel
 
     public init(model: ChatListModel) {
         self.model = model
@@ -57,7 +58,7 @@ public struct ChatListView: View {
                                 Text(chat.title)
                                     .font(.dokkBodyStrong)
                                     .foregroundStyle(DokkTheme.Palette.text)
-                                Text(chat.updatedAt, format: .dateTime.month().day().hour().minute())
+                                Text(chatUpdatedAt(chat), format: .dateTime.month().day().hour().minute())
                                     .font(.dokkCaption)
                                     .foregroundStyle(DokkTheme.Palette.textMuted)
                             }
@@ -80,6 +81,11 @@ public struct ChatListView: View {
             MessageListView(chat: chat, model: model)
         }
     }
+
+    /// Convert the generated Int64 millisecond timestamp to Date for display.
+    private func chatUpdatedAt(_ chat: DokkChat) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(chat.updatedAtUnixMs) / 1000.0)
+    }
 }
 
 private struct MessageLoadKey: Hashable {
@@ -90,10 +96,16 @@ private struct MessageLoadKey: Hashable {
 /// Conversation view: message bubbles plus a minimal composer.
 struct MessageListView: View {
     let chat: DokkChat
-    @ObservedObject var model: ChatListModel
+    private let model: ChatListModel
     @State private var loadAttempt = 0
 
+    init(chat: DokkChat, model: ChatListModel) {
+        self.chat = chat
+        self.model = model
+    }
+
     var body: some View {
+        @Bindable var model = model
         VStack(spacing: 0) {
             ScrollView {
                 switch model.messageState {
@@ -144,7 +156,7 @@ struct MessageListView: View {
             }
             .background(DokkTheme.Palette.background)
 
-            composer
+            ComposerView(chat: chat, model: model)
                 .background(DokkTheme.Palette.surface)
                 .overlay(alignment: .top) {
                     Rectangle()
@@ -159,10 +171,16 @@ struct MessageListView: View {
         }
         .onDisappear { model.cancelSend() }
     }
+}
 
-    private var canCompose: Bool { model.messageState == .loaded }
+/// Composer bar extracted into its own View to satisfy `@Bindable` scope rules.
+/// `@Bindable` only works inside a View's `body`, not in computed properties.
+private struct ComposerView: View {
+    let chat: DokkChat
+    @Bindable var model: ChatListModel
 
-    private var composer: some View {
+    var body: some View {
+        let canCompose = model.messageState == .loaded
         HStack(spacing: DokkTheme.Spacing.sm) {
             TextField("Message Dokk…", text: $model.draft, axis: .vertical)
                 .textFieldStyle(.plain)

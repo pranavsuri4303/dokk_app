@@ -4,10 +4,10 @@ import SwiftUI
 /// Window-ready macOS root. A later `@main` App target wraps this in a
 /// WindowGroup; it needs no App scaffolding to compile or preview.
 public struct DokkRootView: View {
-    @StateObject private var model: ChatListModel
+    @State private var model: ChatListModel
 
     public init(bridge: any DokkBridgeProtocol = MockDokkBridge()) {
-        _model = StateObject(wrappedValue: ChatListModel(bridge: bridge))
+        _model = State(wrappedValue: ChatListModel(bridge: bridge))
     }
 
     public var body: some View {

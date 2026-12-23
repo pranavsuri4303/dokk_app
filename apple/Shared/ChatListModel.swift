@@ -1,11 +1,13 @@
-import Combine
+import DokkCore
 import Foundation
+import Observation
 
 /// View model driving the chat list and message stream. It talks only to
 /// `DokkBridgeProtocol`, so it is unaffected when MockDokkBridge is swapped
-/// for the real UniFFI-backed bridge.
+/// for the real UniFFI-backed bridge (DokkCoreBridge, Lane 1.5b).
 @MainActor
-public final class ChatListModel: ObservableObject {
+@Observable
+public final class ChatListModel {
     public enum LoadState: Equatable {
         case idle
         case loading
@@ -13,13 +15,13 @@ public final class ChatListModel: ObservableObject {
         case failed(message: String)
     }
 
-    @Published public private(set) var state: LoadState = .idle
-    @Published public private(set) var chats: [DokkChat] = []
-    @Published public private(set) var models: [DokkModel] = []
-    @Published public private(set) var messages: [DokkMessage] = []
-    @Published public private(set) var messageState: LoadState = .idle
-    @Published public private(set) var isStreaming = false
-    @Published public var draft: String = ""
+    public private(set) var state: LoadState = .idle
+    public private(set) var chats: [DokkChat] = []
+    public private(set) var models: [DokkModel] = []
+    public private(set) var messages: [DokkMessage] = []
+    public private(set) var messageState: LoadState = .idle
+    public private(set) var isStreaming = false
+    public var draft: String = ""
 
     private let bridge: any DokkBridgeProtocol
 
@@ -129,10 +131,10 @@ public final class ChatListModel: ObservableObject {
               activeChatId == nil || activeChatId == chatId else { return }
         draft = ""
 
-        let now = Date()
-        messages.append(DokkMessage(id: UUID().uuidString, role: "user", content: prompt, timestamp: now))
+        let now = Int64(Date().timeIntervalSince1970)
+        messages.append(DokkMessage(id: UUID().uuidString, role: "user", content: prompt, timestampUnixS: now, model: nil))
         let assistantID = UUID().uuidString
-        messages.append(DokkMessage(id: assistantID, role: "assistant", content: "", timestamp: now))
+        messages.append(DokkMessage(id: assistantID, role: "assistant", content: "", timestampUnixS: now, model: nil))
 
         let token = UUID()
         sendToken = token

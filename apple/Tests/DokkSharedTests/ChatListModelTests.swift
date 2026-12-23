@@ -1,3 +1,4 @@
+import DokkCore
 import Foundation
 import XCTest
 @testable import DokkShared
@@ -126,6 +127,16 @@ private final class GatedLoadBridge: DokkBridgeProtocol, @unchecked Sendable {
     }
 }
 
+// MARK: - Helpers
+
+private func makeChat(id: String, title: String, updatedAtUnixMs: Int64) -> DokkChat {
+    DokkChat(id: id, title: title, updatedAtUnixMs: updatedAtUnixMs)
+}
+
+private func makeMessage(id: String, role: String, content: String, timestampUnixS: Int64) -> DokkMessage {
+    DokkMessage(id: id, role: role, content: content, timestampUnixS: timestampUnixS, model: nil)
+}
+
 // MARK: - Tests
 
 final class ChatListModelTests: XCTestCase {
@@ -141,20 +152,10 @@ final class ChatListModelTests: XCTestCase {
 
     @MainActor
     func testSwitchingChatsIgnoresStaleOpenResult() async throws {
-        let chatA = DokkChat(id: "chat-a", title: "A", updatedAt: Date(timeIntervalSince1970: 1))
-        let chatB = DokkChat(id: "chat-b", title: "B", updatedAt: Date(timeIntervalSince1970: 2))
-        let messageA = DokkMessage(
-            id: "a1",
-            role: "assistant",
-            content: "from A",
-            timestamp: Date(timeIntervalSince1970: 1)
-        )
-        let messageB = DokkMessage(
-            id: "b1",
-            role: "assistant",
-            content: "from B",
-            timestamp: Date(timeIntervalSince1970: 2)
-        )
+        let chatA = makeChat(id: "chat-a", title: "A", updatedAtUnixMs: 1)
+        let chatB = makeChat(id: "chat-b", title: "B", updatedAtUnixMs: 2)
+        let messageA = makeMessage(id: "a1", role: "assistant", content: "from A", timestampUnixS: 1)
+        let messageB = makeMessage(id: "b1", role: "assistant", content: "from B", timestampUnixS: 2)
         let bridge = GatedMessagesBridge(
             gatedChatId: chatA.id,
             chatA: chatA,
@@ -183,15 +184,15 @@ final class ChatListModelTests: XCTestCase {
 
     @MainActor
     func testOpenClearsPreviousChatMessagesImmediately() async {
-        let chatA = DokkChat(id: "chat-a", title: "A", updatedAt: Date(timeIntervalSince1970: 1))
-        let chatB = DokkChat(id: "chat-b", title: "B", updatedAt: Date(timeIntervalSince1970: 2))
+        let chatA = makeChat(id: "chat-a", title: "A", updatedAtUnixMs: 1)
+        let chatB = makeChat(id: "chat-b", title: "B", updatedAtUnixMs: 2)
         let bridge = GatedMessagesBridge(
             gatedChatId: chatB.id,
             chatA: chatA,
             chatB: chatB,
             messagesByChat: [
-                chatA.id: [DokkMessage(id: "a1", role: "user", content: "A", timestamp: Date())],
-                chatB.id: [DokkMessage(id: "b1", role: "user", content: "B", timestamp: Date())],
+                chatA.id: [makeMessage(id: "a1", role: "user", content: "A", timestampUnixS: 1)],
+                chatB.id: [makeMessage(id: "b1", role: "user", content: "B", timestampUnixS: 1)],
             ]
         )
         let model = ChatListModel(bridge: bridge)
@@ -215,14 +216,9 @@ final class ChatListModelTests: XCTestCase {
 
     @MainActor
     func testSendDuringMessageLoadIsRejected() async {
-        let chatA = DokkChat(id: "chat-a", title: "A", updatedAt: Date(timeIntervalSince1970: 1))
-        let chatB = DokkChat(id: "chat-b", title: "B", updatedAt: Date(timeIntervalSince1970: 2))
-        let fetchedMessage = DokkMessage(
-            id: "a1",
-            role: "user",
-            content: "from server",
-            timestamp: Date(timeIntervalSince1970: 1)
-        )
+        let chatA = makeChat(id: "chat-a", title: "A", updatedAtUnixMs: 1)
+        let chatB = makeChat(id: "chat-b", title: "B", updatedAtUnixMs: 2)
+        let fetchedMessage = makeMessage(id: "a1", role: "user", content: "from server", timestampUnixS: 1)
         let bridge = GatedMessagesBridge(
             gatedChatId: chatA.id,
             chatA: chatA,
@@ -255,7 +251,7 @@ final class ChatListModelTests: XCTestCase {
 
     @MainActor
     func testCancelledLoadReentryReloadsAndStaleLoadDoesNotClobber() async {
-        let chat = DokkChat(id: "chat-1", title: "Chat", updatedAt: Date(timeIntervalSince1970: 1))
+        let chat = makeChat(id: "chat-1", title: "Chat", updatedAtUnixMs: 1)
         let bridge = GatedLoadBridge(chats: [chat])
         let model = ChatListModel(bridge: bridge)
 
@@ -286,14 +282,9 @@ final class ChatListModelTests: XCTestCase {
 
     @MainActor
     func testSendForDifferentChatThanActiveIsRejected() async {
-        let chatA = DokkChat(id: "chat-a", title: "A", updatedAt: Date(timeIntervalSince1970: 1))
-        let chatB = DokkChat(id: "chat-b", title: "B", updatedAt: Date(timeIntervalSince1970: 2))
-        let messageA = DokkMessage(
-            id: "a1",
-            role: "user",
-            content: "from A",
-            timestamp: Date(timeIntervalSince1970: 1)
-        )
+        let chatA = makeChat(id: "chat-a", title: "A", updatedAtUnixMs: 1)
+        let chatB = makeChat(id: "chat-b", title: "B", updatedAtUnixMs: 2)
+        let messageA = makeMessage(id: "a1", role: "user", content: "from A", timestampUnixS: 1)
         let bridge = GatedMessagesBridge(
             gatedChatId: "unrelated",
             chatA: chatA,
