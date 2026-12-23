@@ -43,9 +43,10 @@ to open-webui), combinations allowed.
   - GET `/share/{share_id}`: 401 + `ACCESS_PROHIBITED` when a user resolved
     but cannot read the share, `INVALID_TOKEN` when `user` is falsy
     (`routers/chats.py:1407-1410`). `get_optional_verified_user`
-    (`:142-150`) swallows auth `HTTPException`s to `user=None`, so an
-    expired/unverified PKCE session surfaces here as `INVALID_TOKEN` —
-    same string as an anonymous request.
+    (`:142-154`) yields `user=None` both when auth raises (swallowed
+    `HTTPException`, `:151`) and for non-`user`/`admin` roles (`:153-154`),
+    so an expired/unverified PKCE session surfaces here as `INVALID_TOKEN`
+    — same string as an anonymous request.
   - DELETE: 404 + `NOT_FOUND` when not found (`:1997-2001`); 401 +
     `ACCESS_PROHIBITED` when the user lacks `chat.delete` permission
     (`:1990-1994`).
@@ -78,8 +79,8 @@ to open-webui), combinations allowed.
     Applies to POST `/{id}`, the DELETE permission case, and the share
     route alike.
   - `INVALID_TOKEN` on GET `/share/{share_id}` → if Dokk holds a session,
-    run the session-validity check: dead → re-auth (rule 2); valid →
-    "chat unavailable". Anonymous (no session) → sign-in / "chat
+    run the session-validity check: dead/unverified → re-auth (rule 2);
+    valid → "chat unavailable". Anonymous (no session) → sign-in / "chat
     unavailable", never a silent retry.
   - Unmatched detail → generic surfaced error; never silently mapped to
     either bucket.
