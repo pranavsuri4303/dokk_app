@@ -3,7 +3,13 @@
 Dokk is a native macOS + iOS AI workspace: a shared Rust core exposed to SwiftUI via
 UniFFI (packaged as an XCFramework), acting as a thin client to a self-hosted
 Open WebUI v0.14.3 server ("rocket-server"), plus Mac-native power tools that exist
-only in the app. Android and web are out of scope for v1.
+only in the app. **v1 scope expanded 2026-12-23 to native-everywhere** — macOS,
+Windows, Linux, iOS, Android apps over the shared Rust core (1Password model:
+Rust core + thin native UI per platform + native tools), full OWUI management
+parity, multi-user server spaces. Binding record:
+`docs/plans/scope-2026-12-23-native-everywhere.md`. The full doc restructure
+follows the core seams (Phase 0.7); the five contract rules and Path A still
+govern the OWUI client core meanwhile.
 
 ## Architecture — Path A: thin client + Mac-native power
 

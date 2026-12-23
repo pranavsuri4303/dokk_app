@@ -126,10 +126,15 @@ Exit criteria:
 - Full CI: workspace job green on every PR to main; branch policy enforced.
 - Documentation complete: CLAUDE.md, SPEC.md, README.md, API contract current.
 
-## Non-goals (v1)
+## Non-goals and scope (v1)
 
 - No authentication implementation — Open WebUI owns auth end to end.
 - No client-side RAG pipeline, embeddings, or retrieval — the server owns it.
 - No client-side agent/MCP orchestration — the agentic loop stays server-side.
-- No web client; no Android.
-- No multi-tenant or team features; single-user self-hosted scope.
+- **Platform scope (amended 2026-12-23):** v1 ships native macOS, Windows,
+  Linux, iOS, and Android apps over the shared Rust core; web via the
+  WASM-ready core. See `docs/plans/scope-2026-12-23-native-everywhere.md`.
+- **Multi-user (amended 2026-12-23):** per-user spaces on the server are in
+  scope; backend (OWUI on the Linux server vs Supabase) decided at the
+  post-core restructure. Server-mediated GitHub repo→project→KB/memory
+  ingestion and remote prompting are in scope (server-side, not client loops).
