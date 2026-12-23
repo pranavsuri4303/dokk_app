@@ -81,7 +81,7 @@ enum Command {
         #[arg(long)]
         chat_id: Option<String>,
     },
-    /// macOS repo context via `dokk-local` (Milestone 3 stub)
+    /// macOS repo context via `dokk-local` (Phase 3 / M4 stub)
     RepoContext,
 }
 
@@ -184,10 +184,7 @@ async fn realmain() -> anyhow::Result<()> {
             )
             .await
         }
-        Command::RepoContext => {
-            println!("repo-context lands in Milestone 3 (dokk-local)");
-            Ok(())
-        }
+        Command::RepoContext => cmd::repo_context::run(),
     }
 }
 

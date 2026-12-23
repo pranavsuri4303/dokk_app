@@ -23,7 +23,7 @@
 //!    `crate::config::mask_key` / `masked_auth`. API keys arrive via
 //!    `--api-key-stdin`, never argv (A10).
 //! 4. **Stubs (R6).** Unbuilt commands return an error naming the owning
-//!    phase/lane; never `todo!()` / `unimplemented!()`.
+//!    phase/lane (see `repo_context.rs`); never `todo!()` / `unimplemented!()`.
 //! 5. **Tests alongside.** Unit-test command logic in the same file; clap
 //!    parse/help/redaction tests live with the `Command` enum in `main.rs`.
 
@@ -31,4 +31,5 @@ pub mod ask;
 pub mod chats;
 pub mod login;
 pub mod models;
+pub mod repo_context;
 pub mod status;
