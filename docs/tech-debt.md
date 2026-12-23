@@ -37,6 +37,15 @@ land here instead of inflating code comments or review prose (user directive
   `delta_text()` doesn't read, or the server routes deltas elsewhere on the
   new-chat path. Relates to completions.json x-needs-human item 2 (REST vs
   socket duplication, unverified).
-- **Trigger:** Lane 1.1 realtime merged — verify socket path first (primary),
-  then REST fallback with live capture; fix in the owning layer.
-- **Owner:** realtime/completions lane + Lane 1.6 live evidence.
+- **Live evidence (Lane 1.6 `dokk verify` + integrator re-run with the
+  realtime feature enabled):** REST SSE = **0 chunks in 30 s**, twice, while
+  the server persists the reply — REST carries no deltas on the new-chat
+  path. Socket = connected with the real sid, **events flowing** (1
+  tool/status event inside the 30 s probe window; no text delta observed
+  YET — the agentic loop runs tools before the answer phase, so the probe
+  window likely ends too early).
+- **Remaining:** sustained socket observation — the 1.5b streaming UI demo
+  is the decisive capture (continuous listen, not a 30 s window). If deltas
+  still don't arrive, inspect `chat:completion` envelope variants vs
+  `decode_envelope` and the vendor emission sites (realtime.json cites).
+- **Owner:** Lane 1.5b demo capture; fix in the owning layer (P6).
