@@ -9,8 +9,11 @@ Speaks the Open WebUI v0.14.3 socket contract subset that Dokk consumes
   * CONNECT auth dict {"token": ...} — only synthetic tokens accepted.
   * events:chat {chat_id, data:{type:"join"|"leave"}} -> boolean ack.
   * user-join {auth:{token}} -> object ack {id, name}.
-  * server->client stream on event name "events" with the vendor envelope
-    {chat_id, message_id, data:{type, data}}.
+  * server->client stream on event name "events". The envelope is NOT
+    universal: message events carry {chat_id, message_id, internal?, data},
+    typing carries {chat_id, user_id, user, shared, data} (no message_id),
+    and access:updated carries {data} only (vendor socket/main.py:1903-1913,
+    :1085-1096, :696).
 
 Test controls (all synthetic, zero secrets — R9):
   * joining chat "chat-script"  -> one-shot scripted delta/dup/gap/snapshot/done
@@ -19,6 +22,9 @@ Test controls (all synthetic, zero secrets — R9):
   * joining chat "chat-drop"    -> one-shot server-side disconnect (exercises
                                    reconnect + auth_with rotation + re-join).
   * joining chat "chat-2"       -> one marker delta (post-reconnect liveness).
+  * joining chat "chat-variants"-> one typing envelope (no message_id) + one
+                                   access:updated envelope (data only); both
+                                   must surface as Unrecognized, not drop.
   * GET /__observations         -> recorded connects/joins/leaves/rotations/
                                    HTTP requests for wire-shape assertions
                                    (websocket-only, no browser markers).
@@ -66,6 +72,7 @@ observations = {
 scripted = False
 dropped = False
 marker_sent = False
+variants_sent = False
 
 
 @web.middleware
@@ -114,7 +121,7 @@ async def connect(sid, environ, auth=None):
 
 @sio.on("events:chat")
 async def events_chat(sid, data):
-    global scripted, dropped, marker_sent
+    global scripted, dropped, marker_sent, variants_sent
     event_type = (data.get("data") or {}).get("type")
     chat_id = data.get("chat_id")
     if event_type == "join":
@@ -163,6 +170,9 @@ async def events_chat(sid, data):
                 ]
             )
         )
+    if event_type == "join" and chat_id == "chat-variants" and not variants_sent:
+        variants_sent = True
+        loop.create_task(emit_later(variant_envelopes()))
     return True  # boolean ack, exactly like vendor socket/main.py:1113
 
 
@@ -231,6 +241,27 @@ def script_envelopes():
             "chat:completion",
             {"done": True, "output": output, "title": "Fixture Title"},
         ),
+    ]
+
+
+def variant_envelopes():
+    """Non-message envelope variants on the same 'events' event name.
+
+    Regression for the wire-verifier finding: required chat_id/message_id
+    made these fail deserialization and ingest() dropped them silently.
+    Shapes copied from the vendor emit sites (all data synthetic — R9).
+    """
+    return [
+        # typing — socket/main.py:1085-1096 (no message_id, no internal).
+        {
+            "chat_id": "chat-variants",
+            "user_id": "user-1",
+            "user": {"id": "user-1", "name": "Synthetic"},
+            "shared": True,
+            "data": {"type": "typing", "data": {"typing": True}},
+        },
+        # access:updated — socket/main.py:696 (data only, no ids).
+        {"data": {"type": "access:updated"}},
     ]
 
 

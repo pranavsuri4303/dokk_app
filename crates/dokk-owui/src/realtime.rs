@@ -16,9 +16,14 @@
 //! - Chat room join/leave: emit `events:chat`
 //!   `{chat_id, data:{type:"join"|"leave"}}` → **boolean ack**
 //!   (`socket/main.py:1064-1113`).
-//! - All server→client stream events arrive on event name **`events`** with
-//!   envelope `{chat_id, message_id, data:{type, data}}`
-//!   (`socket/main.py:1902-1913`) — modeled by [`EventEnvelope`].
+//! - All server→client stream events arrive on event name **`events`**, but
+//!   the envelope is **not universal**: each emitting handler builds its own
+//!   shape and only `data:{type, data?}` is common to all of them
+//!   (message events `socket/main.py:1903-1913`; shared chat-room copies
+//!   `:1947-1958`; typing `:1085-1096`; data-only notices such as
+//!   `access:updated` `:696`). [`EventEnvelope`] models the union with every
+//!   key except `data` optional; see the contract slice
+//!   `docs/api/domains/realtime.json` (`x-dokk-events.envelope_variants`).
 //! - `sequence` is monotonic; gaps/dupes require a client resync
 //!   (frontend `Chat.svelte:1828-1876`).
 //!
@@ -75,35 +80,79 @@ pub const ITEM_ADDED: &str = "response.output_item.added";
 /// Output-item completion type (`middleware.py:6036-6042,6206-6212,6420-6428`).
 pub const ITEM_DONE: &str = "response.output_item.done";
 
-/// The vendor `events` envelope: `{chat_id, message_id, data:{type, data}}`
-/// (`socket/main.py:1902-1913`). Field names are **`snake_case`** on the wire.
+/// A vendor `events` envelope. The `events` event name carries **several
+/// envelope variants** depending on the emitting handler — only `data` is
+/// universal (contract slice `docs/api/domains/realtime.json`,
+/// `x-dokk-events.envelope_variants`):
+///
+/// - message events: `{chat_id, message_id, internal?, data}`
+///   (`socket/main.py:1903-1913`);
+/// - shared chat-room copies: `{chat_id, message_id, user_id, shared, data}`
+///   (`socket/main.py:1947-1958`);
+/// - typing: `{chat_id, user_id, user, shared, data}` — **no `message_id`**
+///   (`socket/main.py:1085-1096`);
+/// - chat presence/access/children: `{chat_id, shared?, data}` — no
+///   `message_id` (`socket/main.py:290-301`, `:847` emitted at `:915`,
+///   `utils/subagents.py:639`);
+/// - session/global notices: `{data}` only — no ids at all
+///   (`socket/main.py:696`, `models/notifications.py:89`,
+///   `tools/builtin.py:94`, `routers/users.py:487`).
+///
+/// Every key except `data` is therefore optional on the wire. Absent keys
+/// stay absent through serialization so [`RealtimeEvent::Unrecognized`]
+/// surfaces envelopes verbatim (rule 4). Field names are **`snake_case`**.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EventEnvelope {
-    /// Chat the event belongs to.
-    pub chat_id: String,
-    /// Assistant message the event belongs to.
-    pub message_id: String,
+    /// Chat the event belongs to. Absent on session/global notices
+    /// (`access:updated`, `notifications:changed`, `note:updated`,
+    /// canvas/artifact access updates — `socket/main.py:696`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_id: Option<String>,
+    /// Assistant message the event belongs to. Present on message events
+    /// and shared chat-room copies only; absent on typing
+    /// (`socket/main.py:1085-1096`), presence/access/children, and
+    /// session/global notices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
     /// `true` for internal/subagent events. Vendor adds `'internal': True`
     /// when the event is internal or came from a subagent run, and the web
-    /// UI shows no notifications for these (`socket/main.py:1906-1908`); the
-    /// key is omitted otherwise, hence the default. Lane 1.1 uses it to
-    /// suppress internal events natively (rule 5: subagents are server-side
-    /// Workspace Models, and their bookkeeping events are not user-facing).
-    #[serde(default)]
+    /// UI shows no notifications for these (`socket/main.py:1908-1909`); the
+    /// key is omitted otherwise, hence the default. Only the message-event
+    /// emitter ever sets it. The decoder suppresses internal events natively
+    /// (rule 5: subagents are server-side Workspace Models, and their
+    /// bookkeeping events are not user-facing).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub internal: bool,
-    /// Typed inner payload.
+    /// Sending user id on shared chat-room copies (`socket/main.py:1952`)
+    /// and typing events (`socket/main.py:1089`). Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    /// Sender identity `{id, name}` on typing events
+    /// (`socket/main.py:1090`); kept opaque and verbatim (rule 4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<Value>,
+    /// `true` on chat-room broadcast copies: the shared event filter
+    /// (`socket/main.py:1953`), typing (`:1091`), presence (`:294`), and
+    /// `chat:access` (`:847`). Absent on direct user-room events.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<bool>,
+    /// Typed inner payload. The inner `data` key is itself optional
+    /// (`access:updated` carries `{type}` only — `socket/main.py:696`).
     pub data: EventData,
 }
 
-/// Inner `{type, data}` pair of an [`EventEnvelope`].
+/// Inner `{type, data?}` pair of an [`EventEnvelope`]. The `data` key is
+/// itself optional on the wire (`access:updated` carries `{type}` only —
+/// `socket/main.py:696`); absent decodes as `Null` and stays absent on
+/// re-serialization so envelopes surface verbatim (rule 4).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EventData {
     /// Event kind (e.g. `response:completion`, `chat:completion`, `source`).
     #[serde(rename = "type")]
     pub kind: String,
-    /// Kind-specific payload; decoded by Lane 1.1, opaque here (rule 4 —
-    /// nothing beyond the audited shapes is relied upon).
-    #[serde(default)]
+    /// Kind-specific payload; decoded by the socket.io layer, opaque here
+    /// (rule 4 — nothing beyond the audited shapes is relied upon).
+    #[serde(default, skip_serializing_if = "Value::is_null")]
     pub data: Value,
 }
 
@@ -433,8 +482,8 @@ mod tests {
             }
         }))
         .unwrap();
-        assert_eq!(envelope.chat_id, "chat-1");
-        assert_eq!(envelope.message_id, "msg-1");
+        assert_eq!(envelope.chat_id.as_deref(), Some("chat-1"));
+        assert_eq!(envelope.message_id.as_deref(), Some("msg-1"));
         assert_eq!(envelope.data.kind, KIND_RESPONSE_COMPLETION);
         assert_eq!(envelope.data.data["type"], DELTA_OUTPUT_TEXT);
         assert_eq!(envelope.data.data["delta"], "He");
@@ -452,11 +501,102 @@ mod tests {
         .unwrap();
         assert!(internal.internal);
         assert_eq!(internal.data.kind, KIND_STATUS);
-        // camelCase impostors are not part of the envelope.
-        let bad = serde_json::from_value::<EventEnvelope>(json!({
+        // camelCase impostors are never read: with optional ids the payload
+        // parses, but the camelCase keys must NOT populate the snake_case
+        // fields (the decoder then surfaces it verbatim, never guessed).
+        let impostor: EventEnvelope = serde_json::from_value(json!({
             "chatId": "chat-1", "messageId": "msg-1", "data": {"type": "status"}
-        }));
-        assert!(bad.is_err());
+        }))
+        .unwrap();
+        assert_eq!(impostor.chat_id, None);
+        assert_eq!(impostor.message_id, None);
+    }
+
+    #[test]
+    fn variant_envelopes_deserialize_and_round_trip_verbatim() {
+        // The `events` event name carries per-handler envelope variants;
+        // only `data` is universal. Each wire shape below is copied from the
+        // cited vendor emit site and must parse AND re-serialize byte-faithfully
+        // (absent keys stay absent) so Unrecognized surfacing is verbatim.
+        let variants = [
+            // typing — no message_id (socket/main.py:1085-1096).
+            json!({
+                "chat_id": "chat-1",
+                "user_id": "user-1",
+                "user": { "id": "user-1", "name": "Synthetic" },
+                "shared": true,
+                "data": { "type": "typing", "data": { "typing": true } }
+            }),
+            // access:updated — data only, no ids (socket/main.py:696,
+            // routers/users.py:487). Inner `data` key absent too.
+            json!({ "data": { "type": "access:updated" } }),
+            // notifications:changed (models/notifications.py:89).
+            json!({ "data": { "type": "notifications:changed" } }),
+            // note:updated (tools/builtin.py:94); payload opaque.
+            json!({ "data": { "type": "note:updated", "data": { "id": "note-1" } } }),
+            // chat:children — chat_id, no message_id (utils/subagents.py:639).
+            json!({ "chat_id": "chat-1", "data": { "type": "chat:children" } }),
+            // chat:presence (socket/main.py:290-301).
+            json!({
+                "chat_id": "chat-1",
+                "shared": true,
+                "data": { "type": "chat:presence", "data": { "users": [] } }
+            }),
+            // chat:access (socket/main.py:847, emitted at :915).
+            json!({
+                "chat_id": "chat-1",
+                "shared": true,
+                "data": { "type": "chat:access", "data": {} }
+            }),
+            // canvas/artifact access updates (socket/main.py:861, :869).
+            json!({ "data": { "type": "canvas:access:updated", "data": { "id": "c-1" } } }),
+            // Shared chat-room copy of a message event: ids + user_id +
+            // shared, no internal key (socket/main.py:1947-1958).
+            json!({
+                "chat_id": "chat-1",
+                "message_id": "msg-1",
+                "user_id": "user-1",
+                "shared": true,
+                "data": { "type": "status", "data": { "state": "running" } }
+            }),
+            // Message event with internal:true (socket/main.py:1903-1913).
+            json!({
+                "chat_id": "chat-1",
+                "message_id": "msg-1",
+                "internal": true,
+                "data": { "type": "status", "data": {} }
+            }),
+        ];
+        for wire in variants {
+            let envelope: EventEnvelope = serde_json::from_value(wire.clone())
+                .unwrap_or_else(|e| panic!("variant must parse: {wire} — {e}"));
+            assert_eq!(
+                serde_json::to_value(&envelope).unwrap(),
+                wire,
+                "round trip must keep absent keys absent: {wire}"
+            );
+        }
+        // Spot-check the two refuted shapes' field semantics.
+        let typing: EventEnvelope = serde_json::from_value(json!({
+            "chat_id": "chat-1",
+            "user_id": "user-1",
+            "user": { "id": "user-1", "name": "Synthetic" },
+            "shared": true,
+            "data": { "type": "typing", "data": { "typing": false } }
+        }))
+        .unwrap();
+        assert_eq!(typing.chat_id.as_deref(), Some("chat-1"));
+        assert_eq!(typing.message_id, None);
+        assert_eq!(typing.user_id.as_deref(), Some("user-1"));
+        assert_eq!(typing.shared, Some(true));
+        assert!(!typing.internal);
+        assert_eq!(typing.data.data["typing"], false);
+        let access: EventEnvelope =
+            serde_json::from_value(json!({ "data": { "type": "access:updated" } })).unwrap();
+        assert_eq!(access.chat_id, None);
+        assert_eq!(access.message_id, None);
+        assert_eq!(access.shared, None);
+        assert!(access.data.data.is_null());
     }
 
     #[test]

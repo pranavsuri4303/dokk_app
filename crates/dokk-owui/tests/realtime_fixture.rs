@@ -19,6 +19,7 @@
 //! websocket-only upgrade with **no browser markers**, exact `events:chat`
 //! join/leave payloads + boolean acks, `user-join` rotation + object ack,
 //! envelope decoding with dup-skip / gap→Resync / internal suppression,
+//! variant envelopes (typing, access:updated) surfacing verbatim,
 //! heartbeat idle, server-side drop → reconnect with the **rotated** token
 //! via `auth_with`, room **re-join** after reconnect, and post-reconnect
 //! liveness. All tokens are synthetic (R9).
@@ -30,7 +31,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use dokk_owui::auth::SessionTokens;
-use dokk_owui::realtime::{RealtimeEvent, RealtimeEventReceiver};
+use dokk_owui::realtime::{EventEnvelope, RealtimeEvent, RealtimeEventReceiver};
 use dokk_owui::socketio::SocketIoRealtime;
 use dokk_owui::{OwuiError, RealtimeTransport as _};
 use serde_json::{json, Value};
@@ -277,6 +278,38 @@ async fn assert_scripted_sequence(rt: &SocketIoRealtime, events: &mut RealtimeEv
     );
 }
 
+/// Variant envelopes (typing without `message_id`, access:updated without
+/// ids) must surface verbatim as Unrecognized — regression for the
+/// wire-verifier finding that required ids made `ingest()` drop them.
+async fn assert_variant_envelopes(rt: &SocketIoRealtime, events: &mut RealtimeEventReceiver) {
+    rt.join_chat("chat-variants").await.unwrap();
+    let typing_wire = json!({
+        "chat_id": "chat-variants",
+        "user_id": "user-1",
+        "user": { "id": "user-1", "name": "Synthetic" },
+        "shared": true,
+        "data": { "type": "typing", "data": { "typing": true } }
+    });
+    let typing: EventEnvelope = serde_json::from_value(typing_wire).unwrap();
+    assert_eq!(
+        next_event(events).await,
+        RealtimeEvent::Unrecognized {
+            envelope: typing.clone()
+        }
+    );
+    assert_eq!(typing.message_id, None);
+    let access_wire = json!({ "data": { "type": "access:updated" } });
+    let access: EventEnvelope = serde_json::from_value(access_wire).unwrap();
+    assert_eq!(
+        next_event(events).await,
+        RealtimeEvent::Unrecognized {
+            envelope: access.clone()
+        }
+    );
+    assert_eq!(access.chat_id, None);
+    assert_eq!(access.message_id, None);
+}
+
 /// Rotation payload + object ack, then heartbeat idle keeps the sid.
 async fn assert_rotation_and_heartbeat(rt: &SocketIoRealtime, base: &str, sid1: &str) {
     rt.rotate_token(&session("synthetic-token-b"))
@@ -378,6 +411,7 @@ async fn realtime_contract_against_pinned_fixture() {
 
     let sid1 = assert_connect_and_join(&rt, &base).await;
     assert_scripted_sequence(&rt, &mut events).await;
+    assert_variant_envelopes(&rt, &mut events).await;
     assert_rotation_and_heartbeat(&rt, &base, &sid1).await;
     assert_reconnect_and_rejoin(&rt, &base, &sid1, &mut events).await;
     assert_leave_disconnect_and_rejection(&rt, &base).await;

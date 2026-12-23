@@ -16,12 +16,15 @@
 //! - `events:chat` `{chat_id, data:{type:"join"|"leave"}}` boolean ack
 //!   (`socket/main.py:1064-1113`) and **re-join after every reconnect**
 //!   (server rooms are per-sid).
-//! - [`decode_envelope`]: the `events` envelope
-//!   `{chat_id, message_id, internal?, data:{type,data}}`
-//!   (`socket/main.py:1902-1913`) → [`RealtimeEvent`], with
-//!   [`SequenceTracker`] dup-skip / gap→[`RealtimeEvent::Resync`]
-//!   (frontend ground truth `Chat.svelte:1828-1876`). Internal/subagent
-//!   bookkeeping (`internal:true`) is suppressed natively (rule 5).
+//! - [`decode_envelope`]: the `events` envelope variants (message events
+//!   `{chat_id, message_id, internal?, data}` `socket/main.py:1903-1913`;
+//!   shared copies, typing, and data-only notices carry fewer keys — see
+//!   [`EventEnvelope`]) → [`RealtimeEvent`], with [`SequenceTracker`]
+//!   dup-skip / gap→[`RealtimeEvent::Resync`] (frontend ground truth
+//!   `Chat.svelte:1828-1876`). Internal/subagent bookkeeping
+//!   (`internal:true`) is suppressed natively (rule 5); variants this
+//!   client does not decode surface verbatim as
+//!   [`RealtimeEvent::Unrecognized`] (rule 4).
 //! - No browser-marker headers: the client is a plain websocket upgrade
 //!   with no `Origin`/`Referer`/`Sec-Fetch-*`/cookies (asserted against
 //!   the pinned python fixture in `tests/realtime_fixture.rs`).
@@ -267,6 +270,11 @@ impl SequenceTracker {
 /// - `source` / `status` / `chat:message:error` / `chat:title` map to
 ///   their variants; anything else is surfaced verbatim as
 ///   [`RealtimeEvent::Unrecognized`] (rule 4 — never guessed).
+/// - Message-scoped kinds require both ids: only the main event emitter
+///   produces them and it always carries `chat_id` + `message_id`
+///   (`socket/main.py:1903-1913`). Variant envelopes (typing, presence,
+///   access/global notices — see [`EventEnvelope`]) and malformed message
+///   events surface verbatim; ids are never fabricated.
 /// - Duplicates are dropped; gaps emit [`RealtimeEvent::Resync`] before
 ///   the newer event (the consumer re-fetches the chat over REST).
 #[must_use]
@@ -277,22 +285,41 @@ pub fn decode_envelope(
     if envelope.internal {
         return Vec::new();
     }
-    match envelope.data.kind.as_str() {
-        KIND_RESPONSE_COMPLETION => decode_response_completion(envelope, tracker),
-        KIND_CHAT_COMPLETION => decode_chat_completion(envelope, tracker),
+    let kind = envelope.data.kind.as_str();
+    if !matches!(
+        kind,
+        KIND_RESPONSE_COMPLETION
+            | KIND_CHAT_COMPLETION
+            | KIND_SOURCE
+            | KIND_STATUS
+            | KIND_CHAT_MESSAGE_ERROR
+            | KIND_CHAT_TITLE
+    ) {
+        return vec![unrecognized(envelope)];
+    }
+    let (Some(chat_id), Some(message_id)) =
+        (envelope.chat_id.as_deref(), envelope.message_id.as_deref())
+    else {
+        return vec![unrecognized(envelope)];
+    };
+    match kind {
+        KIND_RESPONSE_COMPLETION => {
+            decode_response_completion(envelope, chat_id, message_id, tracker)
+        }
+        KIND_CHAT_COMPLETION => decode_chat_completion(envelope, chat_id, message_id, tracker),
         KIND_SOURCE => vec![RealtimeEvent::Source {
-            chat_id: envelope.chat_id.clone(),
-            message_id: envelope.message_id.clone(),
+            chat_id: chat_id.to_string(),
+            message_id: message_id.to_string(),
             source: envelope.data.data.clone(),
         }],
         KIND_STATUS => vec![RealtimeEvent::Status {
-            chat_id: envelope.chat_id.clone(),
-            message_id: envelope.message_id.clone(),
+            chat_id: chat_id.to_string(),
+            message_id: message_id.to_string(),
             status: envelope.data.data.clone(),
         }],
         KIND_CHAT_MESSAGE_ERROR => vec![RealtimeEvent::Error {
-            chat_id: envelope.chat_id.clone(),
-            message_id: envelope.message_id.clone(),
+            chat_id: chat_id.to_string(),
+            message_id: message_id.to_string(),
             message: error_message(
                 envelope
                     .data
@@ -304,7 +331,7 @@ pub fn decode_envelope(
         // chat:title data is a plain JSON string (middleware.py:4232).
         KIND_CHAT_TITLE => match envelope.data.data.as_str() {
             Some(title) => vec![RealtimeEvent::Title {
-                chat_id: envelope.chat_id.clone(),
+                chat_id: chat_id.to_string(),
                 title: title.to_string(),
             }],
             None => vec![unrecognized(envelope)],
@@ -331,16 +358,18 @@ fn error_message(error: &Value) -> String {
 
 fn decode_response_completion(
     envelope: &EventEnvelope,
+    chat_id: &str,
+    message_id: &str,
     tracker: &mut SequenceTracker,
 ) -> Vec<RealtimeEvent> {
     let data = &envelope.data.data;
     let sequence = data.get("sequence").and_then(Value::as_i64);
     let mut out = Vec::new();
-    match tracker.observe(&envelope.chat_id, &envelope.message_id, sequence) {
+    match tracker.observe(chat_id, message_id, sequence) {
         SequenceObservation::Duplicate => return out,
         SequenceObservation::Gap { last, got } => out.push(RealtimeEvent::Resync {
-            chat_id: envelope.chat_id.clone(),
-            message_id: envelope.message_id.clone(),
+            chat_id: chat_id.to_string(),
+            message_id: message_id.to_string(),
             last_sequence: last,
             got_sequence: got,
         }),
@@ -349,8 +378,8 @@ fn decode_response_completion(
     match data.get("type").and_then(Value::as_str).unwrap_or("") {
         DELTA_OUTPUT_TEXT => match data.get("delta").and_then(Value::as_str) {
             Some(delta) => out.push(RealtimeEvent::Delta {
-                chat_id: envelope.chat_id.clone(),
-                message_id: envelope.message_id.clone(),
+                chat_id: chat_id.to_string(),
+                message_id: message_id.to_string(),
                 delta: delta.to_string(),
                 sequence,
             }),
@@ -358,8 +387,8 @@ fn decode_response_completion(
         },
         DELTA_REASONING_TEXT => match data.get("delta").and_then(Value::as_str) {
             Some(delta) => out.push(RealtimeEvent::ReasoningDelta {
-                chat_id: envelope.chat_id.clone(),
-                message_id: envelope.message_id.clone(),
+                chat_id: chat_id.to_string(),
+                message_id: message_id.to_string(),
                 delta: delta.to_string(),
                 sequence,
             }),
@@ -367,8 +396,8 @@ fn decode_response_completion(
         },
         DELTA_FUNCTION_CALL_ARGUMENTS => match data.get("delta").and_then(Value::as_str) {
             Some(delta) => out.push(RealtimeEvent::ToolArgsDelta {
-                chat_id: envelope.chat_id.clone(),
-                message_id: envelope.message_id.clone(),
+                chat_id: chat_id.to_string(),
+                message_id: message_id.to_string(),
                 item_id: data
                     .get("item_id")
                     .and_then(Value::as_str)
@@ -381,8 +410,8 @@ fn decode_response_completion(
         },
         ITEM_ADDED | ITEM_DONE => match data.get("item") {
             Some(item) => out.push(RealtimeEvent::ToolItem {
-                chat_id: envelope.chat_id.clone(),
-                message_id: envelope.message_id.clone(),
+                chat_id: chat_id.to_string(),
+                message_id: message_id.to_string(),
                 item: item.clone(),
                 completed: data.get("type").and_then(Value::as_str) == Some(ITEM_DONE),
             }),
@@ -395,22 +424,24 @@ fn decode_response_completion(
 
 fn decode_chat_completion(
     envelope: &EventEnvelope,
+    chat_id: &str,
+    message_id: &str,
     tracker: &mut SequenceTracker,
 ) -> Vec<RealtimeEvent> {
     let data = &envelope.data.data;
     let mut out = Vec::new();
     if data.get("done").and_then(Value::as_bool) == Some(true) {
-        tracker.finish(&envelope.chat_id, &envelope.message_id);
+        tracker.finish(chat_id, message_id);
         if let Some(error) = data.get("error").filter(|value| !value.is_null()) {
             out.push(RealtimeEvent::Error {
-                chat_id: envelope.chat_id.clone(),
-                message_id: envelope.message_id.clone(),
+                chat_id: chat_id.to_string(),
+                message_id: message_id.to_string(),
                 message: error_message(error),
             });
         }
         out.push(RealtimeEvent::Done {
-            chat_id: envelope.chat_id.clone(),
-            message_id: envelope.message_id.clone(),
+            chat_id: chat_id.to_string(),
+            message_id: message_id.to_string(),
             // Vendor sends '' for unpersisted chats (middleware.py:7074);
             // normalize empty to None (P6).
             title: data
@@ -429,23 +460,23 @@ fn decode_chat_completion(
     }
     if let Some(output) = data.get("output").and_then(Value::as_array) {
         let sequence = data.get("sequence").and_then(Value::as_i64);
-        match tracker.observe(&envelope.chat_id, &envelope.message_id, sequence) {
+        match tracker.observe(chat_id, message_id, sequence) {
             SequenceObservation::Duplicate => return out,
             SequenceObservation::Gap { last, got } => out.push(RealtimeEvent::Resync {
-                chat_id: envelope.chat_id.clone(),
-                message_id: envelope.message_id.clone(),
+                chat_id: chat_id.to_string(),
+                message_id: message_id.to_string(),
                 last_sequence: last,
                 got_sequence: got,
             }),
             SequenceObservation::Unsequenced => {
                 // Approval pause: the live stream drops its baseline.
-                tracker.reset(&envelope.chat_id, &envelope.message_id);
+                tracker.reset(chat_id, message_id);
             }
             SequenceObservation::Apply => {}
         }
         out.push(RealtimeEvent::Snapshot {
-            chat_id: envelope.chat_id.clone(),
-            message_id: envelope.message_id.clone(),
+            chat_id: chat_id.to_string(),
+            message_id: message_id.to_string(),
             output: output.clone(),
             sequence,
         });
@@ -453,8 +484,8 @@ fn decode_chat_completion(
     }
     if let Some(error) = data.get("error").filter(|value| !value.is_null()) {
         out.push(RealtimeEvent::Error {
-            chat_id: envelope.chat_id.clone(),
-            message_id: envelope.message_id.clone(),
+            chat_id: chat_id.to_string(),
+            message_id: message_id.to_string(),
             message: error_message(error),
         });
         return out;
@@ -520,9 +551,12 @@ impl NativeState {
             .ok_or_else(|| OwuiError::Network("realtime not connected".into()))
     }
 
-    /// Decode one incoming `events` payload and broadcast it. Malformed
-    /// envelopes (not the audited shape) are dropped — there is nothing
-    /// contract-shaped to surface (rule 4).
+    /// Decode one incoming `events` payload and broadcast it. All audited
+    /// envelope variants parse (ids are optional — typing and data-only
+    /// notices carry fewer keys); undecoded kinds surface as
+    /// [`RealtimeEvent::Unrecognized`]. Payloads that are not even
+    /// envelope-shaped are dropped — there is nothing contract-shaped to
+    /// surface (rule 4).
     fn ingest(&self, event: &Event) {
         let Ok(envelope) = event.arg::<EventEnvelope>(0) else {
             return;
@@ -903,9 +937,12 @@ mod tests {
 
     fn envelope(kind: &str, data: Value) -> EventEnvelope {
         EventEnvelope {
-            chat_id: "chat-1".into(),
-            message_id: "msg-1".into(),
+            chat_id: Some("chat-1".into()),
+            message_id: Some("msg-1".into()),
             internal: false,
+            user_id: None,
+            user: None,
+            shared: None,
             data: EventData {
                 kind: kind.into(),
                 data,
@@ -1414,6 +1451,100 @@ mod tests {
             decode_envelope(&bad_title, &mut tracker)[0],
             RealtimeEvent::Unrecognized { .. }
         ));
+    }
+
+    #[test]
+    fn variant_envelopes_surface_verbatim_not_dropped() {
+        // Regression: typing and data-only notices arrive on the same
+        // `events` event name with fewer envelope keys. They must parse
+        // (no silent ingest drop) and surface verbatim (rule 4).
+        let mut tracker = SequenceTracker::default();
+        // typing — no message_id (socket/main.py:1085-1096).
+        let typing: EventEnvelope = serde_json::from_value(json!({
+            "chat_id": "chat-1",
+            "user_id": "user-1",
+            "user": { "id": "user-1", "name": "Synthetic" },
+            "shared": true,
+            "data": { "type": "typing", "data": { "typing": true } }
+        }))
+        .unwrap();
+        assert_eq!(
+            decode_envelope(&typing, &mut tracker),
+            vec![RealtimeEvent::Unrecognized {
+                envelope: typing.clone()
+            }]
+        );
+        // access:updated — data only, no ids (socket/main.py:696).
+        let access: EventEnvelope =
+            serde_json::from_value(json!({ "data": { "type": "access:updated" } })).unwrap();
+        assert_eq!(
+            decode_envelope(&access, &mut tracker),
+            vec![RealtimeEvent::Unrecognized {
+                envelope: access.clone()
+            }]
+        );
+        // chat:children — chat_id, no message_id (utils/subagents.py:639).
+        let children: EventEnvelope = serde_json::from_value(json!({
+            "chat_id": "chat-1", "data": { "type": "chat:children" }
+        }))
+        .unwrap();
+        assert_eq!(
+            decode_envelope(&children, &mut tracker),
+            vec![RealtimeEvent::Unrecognized {
+                envelope: children.clone()
+            }]
+        );
+    }
+
+    #[test]
+    fn message_kinds_missing_ids_surface_verbatim_and_never_fabricate() {
+        let mut tracker = SequenceTracker::default();
+        // A message-scoped kind without message_id is malformed: surface
+        // verbatim, do not invent an id, do not consume the sequence.
+        let mut no_message = delta(DELTA_OUTPUT_TEXT, 1);
+        no_message.message_id = None;
+        assert_eq!(
+            decode_envelope(&no_message, &mut tracker),
+            vec![RealtimeEvent::Unrecognized {
+                envelope: no_message.clone()
+            }]
+        );
+        let mut no_chat = envelope(KIND_CHAT_TITLE, json!("New Title"));
+        no_chat.chat_id = None;
+        assert_eq!(
+            decode_envelope(&no_chat, &mut tracker),
+            vec![RealtimeEvent::Unrecognized {
+                envelope: no_chat.clone()
+            }]
+        );
+        // The real stream is unaffected: sequence 1 still applies.
+        let events = decode_envelope(&delta(DELTA_OUTPUT_TEXT, 1), &mut tracker);
+        assert!(matches!(
+            events[0],
+            RealtimeEvent::Delta {
+                sequence: Some(1),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn shared_chat_room_copies_decode_normally() {
+        // Shared copies carry user_id + shared:true alongside both ids
+        // (socket/main.py:1947-1958); decoding is identical to direct events.
+        let mut tracker = SequenceTracker::default();
+        let mut shared = delta(DELTA_OUTPUT_TEXT, 1);
+        shared.user_id = Some("user-1".into());
+        shared.shared = Some(true);
+        assert_eq!(
+            decode_envelope(&shared, &mut tracker),
+            vec![RealtimeEvent::Delta {
+                chat_id: "chat-1".into(),
+                message_id: "msg-1".into(),
+                delta: "He".into(),
+                sequence: Some(1),
+            }]
+        );
     }
 
     // -- construction / stub behavior ---------------------------------------
