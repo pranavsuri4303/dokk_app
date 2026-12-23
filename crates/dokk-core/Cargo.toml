@@ -18,7 +18,7 @@ name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 
 [dependencies]
-dokk-owui = { path = "../dokk-owui" }
+dokk-owui = { path = "../dokk-owui", features = ["realtime"] }
 futures.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
