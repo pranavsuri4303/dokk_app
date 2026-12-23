@@ -46,6 +46,14 @@ its feature set is not our ceiling.
 - **P5 — Upgradeable by construction.** Vendor SHA pin + per-domain contracts
   + layered types mean an OWUI version bump is a re-mine-and-diff procedure
   (§7.1), not a rewrite. Dokk tracks the server; it doesn't fossilize it.
+- **P6 — Root cause over symptom; OWUI is not excused** (user directive
+  2026-12-23). Problems are fixed at their root — including when the root is a
+  contract, plan, register, or process doc (precedent: A5/§2.1). When OWUI
+  behavior doesn't make sense, even a shipped feature, Dokk addresses it
+  rather than copying it: normalize in the owning layer with vendor evidence,
+  improve natively (P1), and record for upstream / §7.1 bump action. Findings
+  propagate the same day into contracts, agent packs, invariants, skills, and
+  job cards (§7.0).
 
 ---
 
@@ -373,7 +381,7 @@ SwiftTerm, each via integrator dep PR + `/dep-audit`. Toolchain floor: Swift
   `docs/agents/<d>.md`.
 - `/merge-train` — integrator procedure (§7).
 - `/lane-review` — J7 checklist wired to `/owui-check`.
-- `docs/agents/_invariants.md` (**P1–P5 product principles** + R1–R9 + git
+- `docs/agents/_invariants.md` (**P1–P6 product principles** + R1–R9 + git
   rules), `_records.md` (registry),
   `<domain>.md` packs: endpoints, vendor pointers, unit/casing gotchas,
   exemplar paths, UI scope. Precision context, not repo rediscovery.
@@ -438,6 +446,13 @@ contract drift, secret re-scan of main. Output: `docs/process/retro-<wave>.md`
 with concrete amendments → integrator updates skills, `_invariants.md`, and
 gate scripts the same day. The process is a product too: each wave should
 merge cleaner than the last.
+
+**Findings propagate the same day (P6, user directive 2026-12-23):** every
+audit/mining/review finding updates its owning artifact — contract slice,
+`docs/agents/<d>.md` pack, `_invariants.md`, skills, and Workflow job cards —
+not just the task board or a retro note. Nonsensical OWUI behavior gets an
+explicit resolution (normalize / improve / upstream candidate), never a
+silent mirror.
 
 - Never commit to main; never force-push; no merge commits on main.
 - Conflicts in frozen files: lane stops, integrator resolves, reviewer re-reviews.

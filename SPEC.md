@@ -71,11 +71,13 @@ Phase 0 sequential scaffold/fix PRs → Phase 1 chat-first wedge (M1+M2) → Pha
 swarm sub-waves covering all remaining OWUI domains → Phase 3 macOS-native tools
 (M3) and polish/CLI parity (M4). Binding additions:
 
-- **Product principles P1–P5** (plan §0): Dokk extends Open WebUI — parity is the
+- **Product principles P1–P6** (plan §0): Dokk extends Open WebUI — parity is the
   floor, not the ceiling. Dokk-native features (plan §5.4: DAG branch navigation,
   command palette, offline cache/outbox, local search, notifications) are
   first-class. Wire types never reach SwiftUI; the FFI record surface is the
-  product API; every UI lane meets the P4 UX quality bar.
+  product API; every UI lane meets the P4 UX quality bar. Problems are fixed at
+  the root, and nonsensical OWUI behavior — even a shipped feature — is
+  addressed, never silently copied (P6).
 - **Ground truth:** contract fields are evidenced from the SHA-pinned
   `vendor/open-webui` submodule (v0.14.3) or recorded live observations — never
   from assumption. The 2026-12-23 audits (`docs/plans/audit-2026-12-23.md`)
