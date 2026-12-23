@@ -11,9 +11,13 @@
 //!   `DokkMessage.timestamp_unix_s` (message-level, seconds) and
 //!   `DokkChat.updated_at_unix_ms` (chat-level, milliseconds) — rule 1.
 //! - `DokkController::send_message` runs the rule-3 completion (mandatory
-//!   `chat_id` / `id` / `session_id` / `stream`) over the buffered HTTP
-//!   transport and returns the final assembled text; incremental
+//!   `chat_id` / `id` / `stream: true`, plus `session_id`) over the buffered
+//!   HTTP transport and returns the final assembled text; incremental
 //!   streaming-over-FFI is Milestone 2 and will ride `dokk-owui::realtime`.
+//!   The wire `session_id` is the caller's socket.io connection id (`sid`,
+//!   vendor `Chat.svelte:1817`), *not* the PKCE auth-session id. Until the
+//!   Lane 1.1 realtime client can supply a real `sid`, it is `None` and the
+//!   field is omitted on the wire (vendor-faithful) — never fabricated.
 //!   Placeholder not-implemented errors map to a dedicated
 //!   `DokkError::Unimplemented` variant so Swift can distinguish "not wired
 //!   yet" from a genuine network failure.
@@ -75,8 +79,9 @@ pub struct DokkMessage {
 /// `OwuiError` detail is logged via `tracing` before conversion.
 #[derive(uniffi::Error, Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DokkError {
-    /// The controller has no valid server URL and/or credential.
-    #[error("dokk is not configured (missing server URL or credential)")]
+    /// The controller has no valid server URL/credential, or a completion
+    /// was attempted without a PKCE session.
+    #[error("dokk is not configured (missing server URL/credential, or PKCE session required — run dokk login)")]
     NotConfigured,
     /// The credential was rejected (HTTP 401/403) or the auth flow failed.
     #[error("authentication failed")]
@@ -117,11 +122,9 @@ impl From<OwuiError> for DokkError {
                 tracing::warn!(%msg, "owui network error");
                 Self::Network
             }
-            OwuiError::Http {
-                status,
-                body_snippet,
-            } => {
-                tracing::warn!(status, %body_snippet, "owui http error");
+            OwuiError::Http { status, .. } => {
+                // Never log response body snippets from the FFI boundary.
+                tracing::warn!(status, "owui http error");
                 if status == 401 || status == 403 {
                     Self::Auth
                 } else {
@@ -155,7 +158,6 @@ pub struct DokkController {
 struct OwuiState {
     client: OwuiClient,
     runtime: tokio::runtime::Handle,
-    session_id: String,
 }
 
 /// One process-wide tokio runtime for all `UniFFI` traffic.
@@ -231,8 +233,22 @@ impl DokkController {
         Ok(msgs.iter().map(map_message).collect())
     }
 
-    /// Rule-3 completion (`chat_id`, fresh request `id`, controller-stable
-    /// `session_id`, `stream: true`), returning the final assembled text.
+    /// Rule-3 completion (`chat_id`, fresh request `id`, `stream: true`, and
+    /// `session_id` when a socket.io `sid` is available), returning the final
+    /// assembled text.
+    ///
+    /// The messages are built from the flattened active DAG branch
+    /// (`currentId → root`, root-first) plus the new user prompt. A fresh chat
+    /// (no stored document) sends the single user prompt. API-key-only
+    /// controllers return [`DokkError::NotConfigured`] ("PKCE session required
+    /// — run dokk login").
+    ///
+    /// `session_id` on the wire is the socket.io connection id (`sid`, vendor
+    /// `Chat.svelte:1817`), not the PKCE auth-session id. This Swift-facing
+    /// entry point cannot supply one yet, so it passes `None` and the field is
+    /// omitted exactly as vendor does while the socket is disconnected; the
+    /// Lane 1.1 realtime client will thread the real `sid` through
+    /// [`DokkController::send_message_with_socket_sid`].
     ///
     /// # Errors
     ///
@@ -243,16 +259,58 @@ impl DokkController {
         model_id: String,
         content: String,
     ) -> Result<String, DokkError> {
-        let session_id = self.session_id()?.to_string();
+        // Lane 1.1: replace `None` with the live socket.io `sid`. Never the
+        // PKCE auth-session id and never a placeholder string.
+        self.send_message_with_socket_sid(chat_id, model_id, content, None)
+            .await
+    }
+}
+
+impl DokkController {
+    /// Rule-3 completion with an explicit socket.io connection id (`sid`).
+    ///
+    /// Rust-side seam (not `UniFFI`-exported; the Swift surface is
+    /// [`DokkController::send_message`]) so callers that own a realtime
+    /// connection — Lane 1.1, the CLI, tests — can supply the `sid` the server
+    /// uses for `SESSION_POOL.get(sid)` callbacks. `None` omits `session_id`
+    /// on the wire (vendor-faithful while disconnected).
+    ///
+    /// # Errors
+    ///
+    /// See [`DokkError`].
+    pub async fn send_message_with_socket_sid(
+        &self,
+        chat_id: String,
+        model_id: String,
+        content: String,
+        socket_sid: Option<String>,
+    ) -> Result<String, DokkError> {
         let request_id = uuid::Uuid::new_v4().to_string();
-        let req = CompletionRequest::agentic(
-            model_id,
-            vec![OwuiChatMessage::new(Role::User, content)],
-            chat_id,
-            request_id,
-            session_id,
-        );
         self.dispatch(move |client| async move {
+            // Rule 2 gate *before* any transport call (including the DAG
+            // fetch): completions need a PKCE session credential. The
+            // credential authorizes the request; it does not supply the wire
+            // `session_id` (that is the socket.io `sid` passed in above).
+            client.auth().session_id()?;
+            let mut messages: Vec<OwuiChatMessage> = Vec::new();
+            match client.chat_thread(&chat_id).await {
+                Ok(thread) => {
+                    for message in thread {
+                        if let Some(role) = role_from_wire(&message.role) {
+                            messages.push(OwuiChatMessage::new(role, message.content));
+                        }
+                    }
+                }
+                // Fresh chat: vendor returns 401 "Chat not found" (or 404 on
+                // proxies) for a chat id that has not been persisted yet. A
+                // non-canonical id is similarly treated as a brand-new chat.
+                Err(OwuiError::Http { status, .. }) if status == 401 || status == 404 => {}
+                Err(OwuiError::InvalidInput(_)) => {}
+                Err(err) => return Err(err),
+            }
+            messages.push(OwuiChatMessage::new(Role::User, content));
+            let req =
+                CompletionRequest::agentic(model_id, messages, chat_id, request_id, socket_sid);
             let mut stream = client.stream_completion(req);
             let mut text = String::new();
             while let Some(chunk) = stream.try_next().await? {
@@ -282,20 +340,12 @@ impl DokkController {
         let client =
             OwuiClient::new(server_url, transport, auth).expect("test client config is valid");
         Self {
-            inner: Ok(OwuiState {
-                client,
-                runtime,
-                session_id: uuid::Uuid::new_v4().to_string(),
-            }),
+            inner: Ok(OwuiState { client, runtime }),
         }
     }
 
     fn state(&self) -> Result<&OwuiState, DokkError> {
         self.inner.as_ref().map_err(Clone::clone)
-    }
-
-    fn session_id(&self) -> Result<&str, DokkError> {
-        Ok(&self.state()?.session_id)
     }
 
     /// Run a client call on the controller-owned tokio runtime so reqwest
@@ -332,11 +382,7 @@ fn build_state(server_url: &str, api_key: Option<String>) -> Result<OwuiState, D
     let runtime = shared_runtime().handle().clone();
     let transport = Arc::new(dokk_owui::transport::HttpTransport::new(server_url)?);
     let client = OwuiClient::new(server_url, transport, AuthSource::ApiKey(key))?;
-    Ok(OwuiState {
-        client,
-        runtime,
-        session_id: uuid::Uuid::new_v4().to_string(),
-    })
+    Ok(OwuiState { client, runtime })
 }
 
 // ---------------------------------------------------------------------------
@@ -358,7 +404,18 @@ fn map_chat(c: &dokk_owui::ChatListEntry) -> DokkChat {
         } else {
             c.title.clone()
         },
-        updated_at_unix_ms: c.updated_at,
+        // Vendor list updated_at is Unix seconds (int(time.time()));
+        // convert explicitly to the FFI millisecond field.
+        updated_at_unix_ms: c.updated_at.saturating_mul(1000),
+    }
+}
+
+fn role_from_wire(role: &str) -> Option<Role> {
+    match role {
+        "user" => Some(Role::User),
+        "assistant" => Some(Role::Assistant),
+        "system" => Some(Role::System),
+        _ => None,
     }
 }
 
@@ -375,8 +432,26 @@ fn map_message(m: &dokk_owui::RawMessage) -> DokkMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dokk_owui::auth::SessionTokens;
     use dokk_owui::{HttpMethod, MockTransport};
     use serde_json::json;
+
+    const CHAT_UUID: &str = "11111111-2222-4333-8444-555555555555";
+    const SESSION_UUID: &str = "22222222-3333-4444-8555-666666666666";
+
+    fn session_controller(mock: Arc<MockTransport>, session_id: &str) -> DokkController {
+        DokkController::with_transport(
+            "https://rocket.test",
+            mock,
+            AuthSource::Session(SessionTokens {
+                session_id: session_id.into(),
+                access_token: "access-token".into(),
+                refresh_token: None,
+                expires_at_unix_ms: i64::MAX,
+                refresh_expires_at_unix_ms: i64::MAX,
+            }),
+        )
+    }
 
     #[test]
     fn unconfigured_controller_errors_without_network() {
@@ -423,10 +498,12 @@ mod tests {
             HttpMethod::Get,
             "/api/v1/models",
             200,
-            json!([
-                { "id": "qwen4-max", "name": "Qwen4 Max" },
-                { "id": "glm-5.4" }
-            ]),
+            json!({
+                "data": [
+                    { "id": "qwen4-max", "name": "Qwen4 Max", "object": "model", "owned_by": "openai" },
+                    { "id": "glm-5.4", "object": "model", "owned_by": "ollama" }
+                ]
+            }),
         );
         let c = DokkController::with_transport(
             "https://rocket.test",
@@ -450,14 +527,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn list_chats_converts_vendor_seconds_to_ms() {
+        let mock = Arc::new(MockTransport::new());
+        mock.canned(
+            HttpMethod::Get,
+            "/api/v1/chats/",
+            200,
+            json!([
+                {
+                    "id": CHAT_UUID,
+                    "title": "Demo",
+                    "updated_at": 1_717_000_000_i64,
+                    "created_at": 1_716_000_000_i64,
+                    "last_read_at": null,
+                    "snippet": null,
+                    "active": false,
+                    "pending_approval": false,
+                    "archived": false
+                }
+            ]),
+        );
+        let c = DokkController::with_transport(
+            "https://rocket.test",
+            mock,
+            AuthSource::ApiKey("sk-t".into()),
+        );
+        let chats = c.list_chats().await.unwrap();
+        assert_eq!(
+            chats,
+            vec![DokkChat {
+                id: CHAT_UUID.into(),
+                title: "Demo".into(),
+                updated_at_unix_ms: 1_717_000_000_000,
+            }]
+        );
+    }
+
+    #[tokio::test]
     async fn chat_messages_flattens_dag_before_ffi() {
         let mock = Arc::new(MockTransport::new());
         mock.canned(
             HttpMethod::Get,
-            "/api/v1/chats/c1",
+            &format!("/api/v1/chats/{CHAT_UUID}"),
             200,
             json!({
-                "id": "c1",
+                "id": CHAT_UUID,
+                "created_at": 1_717_000_000_i64,
+                "updated_at": 1_717_000_000_i64,
                 "chat": { "history": {
                     "currentId": "b",
                     "messages": {
@@ -467,8 +583,7 @@ mod tests {
                                "role": "assistant", "content": "r",
                                "timestamp": 1_700_000_001, "model": "deepseek-v4-pro" }
                     }
-                } },
-                "timestamp": 1_717_000_000_000_i64
+                } }
             }),
         );
         let c = DokkController::with_transport(
@@ -476,7 +591,7 @@ mod tests {
             mock,
             AuthSource::ApiKey("sk-t".into()),
         );
-        let msgs = c.chat_messages("c1".into()).await.unwrap();
+        let msgs = c.chat_messages(CHAT_UUID.into()).await.unwrap();
         assert_eq!(
             msgs,
             vec![
@@ -499,8 +614,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn send_message_buffers_rule3_completion() {
+    async fn send_message_builds_dag_context_and_omits_sid_until_lane_1_1() {
         let mock = Arc::new(MockTransport::new());
+        mock.canned(
+            HttpMethod::Get,
+            &format!("/api/v1/chats/{CHAT_UUID}"),
+            200,
+            json!({
+                "id": CHAT_UUID,
+                "chat": { "history": {
+                    "currentId": "r",
+                    "messages": {
+                        "q": { "id": "q", "parentId": null, "childrenIds": ["r"],
+                               "role": "user", "content": "question", "timestamp": 1 },
+                        "r": { "id": "r", "parentId": "q", "childrenIds": [],
+                               "role": "assistant", "content": "answer", "timestamp": 2 }
+                    }
+                } }
+            }),
+        );
         mock.canned_raw(
             HttpMethod::Post,
             "/api/chat/completions",
@@ -509,23 +641,102 @@ mod tests {
              data: {\"choices\":[{\"delta\":{\"content\":\"eamed!\"}}]}\n\n\
              data: [DONE]\n\n",
         );
+        let c = session_controller(mock.clone(), SESSION_UUID);
+        let text = c
+            .send_message(CHAT_UUID.into(), "qwen3.8-flash".into(), "follow up".into())
+            .await
+            .unwrap();
+        assert_eq!(text, "Streamed!");
+        // the request body carried the rule-3 fields + DAG messages + new prompt
+        let (_, body) = mock.last_body().unwrap();
+        let body = body.expect("POST body");
+        assert_eq!(body["chat_id"], CHAT_UUID);
+        assert_eq!(body["stream"], true);
+        // No socket.io sid exists before Lane 1.1: the field is omitted, and
+        // the PKCE auth-session id must NOT be sent in its place.
+        assert!(body.get("session_id").is_none(), "{body}");
+        assert!(!body.to_string().contains(SESSION_UUID));
+        assert!(body["id"].as_str().unwrap().len() >= 36, "uuid v4");
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[0]["role"], "user");
+        assert_eq!(messages[0]["content"], "question");
+        assert_eq!(messages[1]["role"], "assistant");
+        assert_eq!(messages[1]["content"], "answer");
+        assert_eq!(messages[2]["role"], "user");
+        assert_eq!(messages[2]["content"], "follow up");
+    }
+
+    #[tokio::test]
+    async fn send_message_fresh_chat_sends_single_message() {
+        let mock = Arc::new(MockTransport::new());
+        // No GET /api/v1/chats route: mock returns 404 → treated as a fresh chat.
+        mock.canned_raw(
+            HttpMethod::Post,
+            "/api/chat/completions",
+            200,
+            "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n\
+             data: [DONE]\n\n",
+        );
+        let c = session_controller(mock.clone(), SESSION_UUID);
+        let text = c
+            .send_message(CHAT_UUID.into(), "qwen3.8-flash".into(), "hello".into())
+            .await
+            .unwrap();
+        assert_eq!(text, "hi");
+        let (_, body) = mock.last_body().unwrap();
+        let body = body.unwrap();
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["role"], "user");
+        assert_eq!(messages[0]["content"], "hello");
+    }
+
+    #[tokio::test]
+    async fn send_message_with_socket_sid_passes_caller_sid_verbatim() {
+        // Synthetic socket.io sid — not a UUID, so any swap with the PKCE
+        // auth-session id would be caught.
+        const SOCKET_SID: &str = "sid-xK9pQ2mN7vR4tL8w";
+        let mock = Arc::new(MockTransport::new());
+        mock.canned_raw(
+            HttpMethod::Post,
+            "/api/chat/completions",
+            200,
+            "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n",
+        );
+        let c = session_controller(mock.clone(), SESSION_UUID);
+        let text = c
+            .send_message_with_socket_sid(
+                CHAT_UUID.into(),
+                "m".into(),
+                "hello".into(),
+                Some(SOCKET_SID.into()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(text, "ok");
+        let (_, body) = mock.last_body().unwrap();
+        let body = body.expect("POST body");
+        assert_eq!(body["session_id"], SOCKET_SID);
+        assert_ne!(body["session_id"], SESSION_UUID);
+        assert_eq!(body["chat_id"], CHAT_UUID);
+        assert_eq!(body["stream"], true);
+    }
+
+    #[tokio::test]
+    async fn api_key_only_send_message_is_not_configured_without_transport() {
+        let mock = Arc::new(MockTransport::new());
         let c = DokkController::with_transport(
             "https://rocket.test",
             mock.clone(),
             AuthSource::ApiKey("sk-t".into()),
         );
-        let text = c
-            .send_message("chat-9".into(), "qwen3.8-flash".into(), "hi".into())
+        let err = c
+            .send_message(CHAT_UUID.into(), "m".into(), "hi".into())
             .await
-            .unwrap();
-        assert_eq!(text, "Streamed!");
-        // the request body carried the rule-3 quad
-        let (_, body) = mock.last_body().unwrap();
-        let body = body.expect("POST body");
-        assert_eq!(body["chat_id"], "chat-9");
-        assert_eq!(body["stream"], true);
-        assert!(body["id"].as_str().unwrap().len() >= 36, "uuid v4");
-        assert!(body["session_id"].as_str().unwrap().len() >= 36, "uuid v4");
+            .unwrap_err();
+        assert_eq!(err, DokkError::NotConfigured);
+        assert_eq!(mock.call_count(), 0);
     }
 
     #[test]
@@ -552,5 +763,16 @@ mod tests {
             DokkError::from(OwuiError::HistoryCycle("m".into())),
             DokkError::Decode
         );
+        assert_eq!(
+            DokkError::from(OwuiError::InvalidInput("bad".into())),
+            DokkError::Decode
+        );
+        let not_configured = DokkError::from(OwuiError::NotConfigured(
+            "PKCE session required — run dokk login".into(),
+        ));
+        assert_eq!(not_configured, DokkError::NotConfigured);
+        assert!(not_configured
+            .to_string()
+            .contains("PKCE session required — run dokk login"));
     }
 }

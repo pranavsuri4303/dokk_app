@@ -3,11 +3,18 @@
 //! `Open WebUI` does **not** store a chat as a list. `GET /api/v1/chats/{id}`
 //! returns `chat.history.messages` as a UUID-keyed map where every message
 //! carries `parentId` / `childrenIds`, and the branch the UI shows is pinned
-//! by the camelCase pointer `history.currentId`. Timestamps use **two
-//! different units** and mixing them up is a blocking review finding:
+//! by the camelCase pointer `history.currentId`. Timestamp units differ and
+//! mixing them up is a blocking review finding:
 //!
-//! - `RawMessage.timestamp` — Unix **seconds**
-//! - `ChatDoc.timestamp` — Unix **milliseconds**
+//! - `RawMessage.timestamp` (and vendor chat `updated_at` / `created_at`) —
+//!   Unix **seconds**
+//! - nested frontend `chat.timestamp` — Unix **milliseconds**
+//!
+//! Message `timestamp` is Unix **seconds** (rule 1). Chat list/db timestamps
+//! (`updated_at` / `created_at` on vendor `ChatTitleIdResponse` and
+//! `ChatResponse`) are Unix **seconds** too (`int(time.time())`); the nested
+//! frontend `chat.timestamp` is milliseconds. Convert explicitly at the
+//! boundary — never by magnitude heuristics.
 //!
 //! Flattening (`currentId → root`) happens **inside this crate**, before any
 //! type crosses `UniFFI`: `dokk-core` only ever sees a `Vec` in root-first order.
@@ -59,7 +66,7 @@ pub struct History {
 /// The `chat` sub-object of a stored chat document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatBody {
-    /// Chat title override (undocumented optionality — do not rely).
+    /// Chat title override.
     #[serde(default)]
     pub title: Option<String>,
     /// Per-chat generation params (shape varies by model — opaque here).
@@ -67,29 +74,32 @@ pub struct ChatBody {
     pub params: Option<serde_json::Value>,
     /// The DAG.
     pub history: History,
-    /// Inner timestamp; unit is not pinned by the contract, so it is not
-    /// surfaced as a typed accessor (undocumented — do not rely).
+    /// Nested `chat.timestamp` — Unix **milliseconds** (frontend `Date.now()`).
     #[serde(default)]
-    pub timestamp: Option<serde_json::Value>,
+    pub timestamp: Option<i64>,
 }
 
-/// A full stored chat document from `GET /api/v1/chats/{id}`.
+/// A full stored chat document from `GET /api/v1/chats/{id}` — vendor
+/// `ChatResponse` / `ChatAccessResponse` fields.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatDoc {
     /// Chat UUID.
     pub id: String,
-    /// Owning user id (undocumented optionality — do not rely).
+    /// Owning user id.
     #[serde(default)]
     pub user_id: Option<String>,
-    /// Top-level title (undocumented optionality — do not rely).
+    /// Top-level title.
     #[serde(default)]
     pub title: Option<String>,
     /// The payload: history, params, etc.
     #[serde(default)]
     pub chat: Option<ChatBody>,
-    /// Unix **milliseconds** — chat-level, not message-level (rule 1).
+    /// Unix **seconds** (vendor `Chat.updated_at = int(time.time())`).
     #[serde(default)]
-    pub timestamp: i64,
+    pub updated_at: i64,
+    /// Unix **seconds** (vendor `Chat.created_at = int(time.time())`).
+    #[serde(default)]
+    pub created_at: i64,
 }
 
 impl ChatDoc {
@@ -409,11 +419,13 @@ mod tests {
     }
 
     #[test]
-    fn chat_doc_full_shape_and_millisecond_chat_timestamp() {
+    fn chat_doc_full_shape_uses_vendor_chat_response_fields() {
         let doc: ChatDoc = serde_json::from_value(json!({
             "id": "chat-1",
             "user_id": "u-1",
             "title": "Demo",
+            "created_at": 1_717_000_000_i64, // seconds
+            "updated_at": 1_717_000_001_i64, // seconds
             "chat": {
                 "title": "Demo",
                 "params": { "temperature": 0.7 },
@@ -421,14 +433,18 @@ mod tests {
                     "currentId": "r",
                     "messages": { "r": msg("r", None, &[], 5, "user") }
                 },
-                "timestamp": 1_717_000_000
-            },
-            "timestamp": 1_717_000_000_123_i64 // milliseconds
+                "timestamp": 1_717_000_000_123_i64 // nested chat ms
+            }
         }))
         .unwrap();
         assert_eq!(doc.id, "chat-1");
         assert_eq!(doc.user_id.as_deref(), Some("u-1"));
-        assert_eq!(doc.timestamp, 1_717_000_000_123);
+        assert_eq!(doc.created_at, 1_717_000_000);
+        assert_eq!(doc.updated_at, 1_717_000_001);
+        assert_eq!(
+            doc.chat.as_ref().unwrap().timestamp,
+            Some(1_717_000_000_123)
+        );
         let flat = flatten_thread(doc.history().unwrap()).unwrap();
         assert_eq!(flat.len(), 1);
         assert_eq!(

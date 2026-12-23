@@ -515,9 +515,11 @@ mod tests {
         // credential; the realtime layer only accepts `SessionTokens`.
         let api = AuthSource::ApiKey("sk-secret".into());
         let session = AuthSource::Session(SessionTokens {
+            session_id: "sess-1".into(),
             access_token: "at".into(),
             refresh_token: Some("rt".into()),
             expires_at_unix_ms: 1,
+            refresh_expires_at_unix_ms: 2,
         });
         assert_ne!(api, session);
     }

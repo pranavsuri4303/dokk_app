@@ -129,9 +129,11 @@ mod tests {
     async fn unimplemented_realtime_reports_not_implemented() {
         let rt = UnimplementedRealtime;
         let session = SessionTokens {
+            session_id: "sess-1".into(),
             access_token: "at".into(),
             refresh_token: None,
             expires_at_unix_ms: i64::MAX,
+            refresh_expires_at_unix_ms: i64::MAX,
         };
         let err = rt.connect(&session).await.unwrap_err();
         assert!(matches!(err, OwuiError::NotImplemented(m) if m == "socket.io client lands in M1"));

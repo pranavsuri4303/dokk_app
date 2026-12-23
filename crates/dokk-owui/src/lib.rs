@@ -5,9 +5,13 @@
 //! - No macOS-only crates: the transport is an async trait so a WASM
 //!   implementation can drop in later.
 //! - `Open WebUI` chat history is a UUID-keyed DAG (`parentId` / `childrenIds`,
-//!   camelCase `history.currentId`). Message timestamps are Unix seconds,
-//!   chat timestamps are milliseconds. Flatten `currentId -> root` here,
-//!   with unit tests, before anything crosses `UniFFI`.
+//!   camelCase `history.currentId`). Timestamp units are split and must be
+//!   converted explicitly, never guessed by magnitude: message `timestamp` and
+//!   the chat-level `updated_at` / `created_at` columns (`ChatDoc`,
+//!   `ChatListEntry`; vendor `models/chats.py` uses `int(time.time())`) are
+//!   Unix **seconds**; only the nested frontend `chat.timestamp` is Unix
+//!   **milliseconds**. Flatten `currentId -> root` here, with unit tests,
+//!   before anything crosses `UniFFI`.
 //!
 //! ## The five contract rules, as encoded in this crate
 //!
@@ -113,6 +117,23 @@ impl OwuiClient {
         &self.auth
     }
 
+    /// The PKCE **auth-session** row id (vendor `session_id` from
+    /// `/api/v1/auths/sessions/requests`), or [`OwuiError::NotConfigured`] for
+    /// API-key/anonymous clients.
+    ///
+    /// This is *not* the completion wire `session_id`: that field is the
+    /// socket.io connection id (`sid`), supplied by the caller on
+    /// [`CompletionRequest::session_id`] (see [`completions`]). This value is
+    /// only useful for auth bookkeeping (session approval URL, refresh slot
+    /// key) and as a rule-2 "is this a PKCE session credential" probe.
+    ///
+    /// # Errors
+    ///
+    /// [`OwuiError::NotConfigured`] when no PKCE session is present.
+    pub fn session_id(&self) -> Result<&str, OwuiError> {
+        self.auth.session_id()
+    }
+
     /// Shared transport handle.
     #[must_use]
     pub fn transport(&self) -> &Arc<dyn Transport> {
@@ -166,6 +187,19 @@ impl OwuiClient {
         resources::ChatsResource::list(self.transport.as_ref(), &self.auth).await
     }
 
+    /// Delegate to [`resources::ChatsResource::list_page`].
+    ///
+    /// # Errors
+    ///
+    /// As documented there.
+    pub async fn list_chats_page(
+        &self,
+        page: Option<u32>,
+        limit: Option<u32>,
+    ) -> Result<Vec<ChatListEntry>, OwuiError> {
+        resources::ChatsResource::list_page(self.transport.as_ref(), &self.auth, page, limit).await
+    }
+
     /// Delegate to [`resources::ChatsResource::get`].
     ///
     /// # Errors
@@ -200,6 +234,13 @@ impl OwuiClient {
     }
 
     /// Stream a completion (rule 3 body guarantees live in [`completions`]).
+    ///
+    /// Requires a PKCE [`AuthSource::Session`]; API-key-only clients get a
+    /// single [`OwuiError::NotConfigured`] item without any transport call.
+    /// The credential authorizes the request only; the wire `session_id` is
+    /// whatever socket.io `sid` the caller put on
+    /// [`CompletionRequest::session_id`] (`None` → omitted, as vendor does
+    /// while disconnected).
     pub fn stream_completion(
         &self,
         req: CompletionRequest,
@@ -211,15 +252,37 @@ impl OwuiClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::auth::SessionTokens;
     use crate::transport::HttpMethod;
     use futures::StreamExt as _;
     use serde_json::json;
+
+    const CHAT_UUID: &str = "11111111-2222-4333-8444-555555555555";
+    const SESSION_UUID: &str = "22222222-3333-4444-8555-666666666666";
+    /// Synthetic socket.io connection id — deliberately not a UUID, to make
+    /// any confusion with the PKCE auth-session id visible.
+    const SOCKET_SID: &str = "sid-xK9pQ2mN7vR4tL8w";
 
     fn client_with(mock: Arc<MockTransport>) -> OwuiClient {
         OwuiClient::new(
             "https://rocket.test:8443/",
             mock,
             AuthSource::ApiKey("sk-test".into()),
+        )
+        .unwrap()
+    }
+
+    fn session_client_with(mock: Arc<MockTransport>) -> OwuiClient {
+        OwuiClient::new(
+            "https://rocket.test:8443/",
+            mock,
+            AuthSource::Session(SessionTokens {
+                session_id: SESSION_UUID.into(),
+                access_token: "access-token".into(),
+                refresh_token: None,
+                expires_at_unix_ms: i64::MAX,
+                refresh_expires_at_unix_ms: i64::MAX,
+            }),
         )
         .unwrap()
     }
@@ -252,10 +315,10 @@ mod tests {
         let mock = Arc::new(MockTransport::new());
         mock.canned(
             HttpMethod::Get,
-            "/api/v1/chats/c1",
+            &format!("/api/v1/chats/{CHAT_UUID}"),
             200,
             json!({
-                "id": "c1",
+                "id": CHAT_UUID,
                 "chat": {
                     "history": {
                         "currentId": "b",
@@ -267,11 +330,12 @@ mod tests {
                         }
                     }
                 },
-                "timestamp": 5000
+                "updated_at": 5000,
+                "created_at": 4000
             }),
         );
         let client = client_with(mock);
-        let thread = client.chat_thread("c1").await.unwrap();
+        let thread = client.chat_thread(CHAT_UUID).await.unwrap();
         assert_eq!(
             thread.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
             vec!["a", "b"]
@@ -289,13 +353,16 @@ mod tests {
              data: {\"choices\":[{\"delta\":{\"content\":\"y\"}}]}\n\n\
              data: [DONE]\n\n",
         );
-        let client = client_with(mock.clone());
+        let client = session_client_with(mock.clone());
         let req = CompletionRequest::agentic(
             "qwen3.8-flash",
             vec![ChatMessage::new(Role::User, "hi")],
-            "c1",
+            CHAT_UUID,
             "r1",
-            "s1",
+            // Caller-supplied socket.io sid (Lane 1.1 will fill this from
+            // the realtime client); the PKCE auth-session id must never be
+            // substituted here.
+            Some(SOCKET_SID.into()),
         );
         let text: String = client
             .stream_completion(req)
@@ -308,10 +375,31 @@ mod tests {
         let (path, body) = mock.last_body().unwrap();
         assert_eq!(path, completions::COMPLETIONS_PATH);
         let body = body.unwrap();
-        assert_eq!(body["chat_id"], "c1");
+        assert_eq!(body["chat_id"], CHAT_UUID);
         assert_eq!(body["id"], "r1");
-        assert_eq!(body["session_id"], "s1");
+        assert_eq!(body["session_id"], SOCKET_SID);
+        assert_ne!(body["session_id"], SESSION_UUID);
         assert_eq!(body["stream"], true);
+    }
+
+    #[tokio::test]
+    async fn api_key_client_completion_errors_without_transport_call() {
+        let mock = Arc::new(MockTransport::new());
+        let client = client_with(mock.clone());
+        let req = CompletionRequest::agentic(
+            "qwen3.8-flash",
+            vec![ChatMessage::new(Role::User, "hi")],
+            CHAT_UUID,
+            "r1",
+            None,
+        );
+        let items: Vec<_> = client.stream_completion(req).collect().await;
+        assert_eq!(items.len(), 1);
+        assert!(matches!(
+            &items[0],
+            Err(OwuiError::NotConfigured(m)) if m.contains("PKCE session required — run dokk login")
+        ));
+        assert_eq!(mock.call_count(), 0);
     }
 
     #[tokio::test]
