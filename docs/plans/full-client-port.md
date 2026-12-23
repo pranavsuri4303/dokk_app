@@ -217,6 +217,27 @@ One **Workflow run per sub-wave** (§1 table, ≤6 domains each), `pipeline()` w
 no barriers; concurrency cap ≈ min(16, cores−2) ≈ 10 on this machine — stated
 explicitly in every workflow script.
 
+### 5.0 Orchestration scale — 20–30 concurrent agents (user directive 2026-12-23)
+
+The per-workflow cap is ~10 on this machine, so scale comes from **three
+concurrent top-level Workflow runs** per wave plus direct background agents:
+
+- **W1 Rust lanes**: owui + ffi + cli stages for the wave's domains (~10 agents).
+- **W2 Apple lanes**: UI stages + app packaging (~8 agents).
+- **W3 spikes + verification + review pool**: repo spikes (§5.5), wire-verifiers,
+  lane-reviewers (~6–10 agents).
+- Total 20–30 in flight. LLM agents are API-bound; the contended resource is
+  **builds**. All cargo/swift builds go through `scripts/gate.sh` which
+  `flock`s `.git/dokk-build.lock` — builds serialize, thinking/writing stays
+  parallel. Shared `CARGO_HOME` registry; per-worktree target dirs; integrator
+  checks disk budget before each wave.
+- **Teams**: each sub-wave has a T2 lead coordinating its domain lanes via
+  SendMessage; the reviewer pool is shared across W1/W2. Leads never edit
+  frozen files; they escalate to the integrator.
+- **Head start**: J1 contract-mining and J9 context packs for later waves are
+  read-only vendor research — they may run during Phase 0/1 in parallel with
+  everything else (outputs land in lane branches, merged by the train).
+
 ### 5.1 Worker tiering (model tier matches job difficulty)
 
 | Tier | Model/effort | Jobs | ~Share |
@@ -284,6 +305,25 @@ ordered by product value:
 Guardrail: none of these may reimplement server-owned execution (rules 3/5,
 R8). When in doubt, the integrator decides the home layer (P3).
 
+### 5.5 Spike program — other repos to integrate/port from (user directive)
+
+Timeboxed research agents (read-only in repo; scratch clones in /tmp) produce
+`docs/spikes/<name>.md`: verdict **adopt / port-subset / reject**, integration
+cost, maintenance health, license note, and the exact seam where it lands.
+Adoption = integrator dependency PR between waves (R2). First spike batch
+(launches immediately, parallel with Phase 0.2):
+
+| Spike | Candidates | Question |
+|---|---|---|
+| socket.io client | `socketio-next`, `sioc`, `tf-rust-socketio` | adopt one vs hand-roll EIO4/v5 (Lane 1.1)? websocket-only, auth dict, acks, reconnect, rustls |
+| Swift UI stack | SwiftTerm, MarkdownUI, Splash, KeyboardShortcuts, GRDB | terminal UI, message markdown/code rendering, global shortcuts, local cache/outbox/FTS search — buy vs build |
+| Apple packaging | mozilla application-services, Ferrostar | UniFFI+SPM binaryTarget layout, Keychain session patterns, callback→AsyncStream bridges, .app bundle from SwiftPM (`make app`) |
+| local search | tantivy vs GRDB FTS5 | client-side chat index (§5.4) — weight vs capability |
+| Ollama client | `ollama-rs` | replace hand-rolled client in dokk-local? |
+
+Spikes never block the critical path: Lane 1.1 proceeds hand-roll unless a
+spike verdict lands before its start and the integrator swaps the decision.
+
 ---
 
 ## 6. Skills + LLM context layer (built Phase 0.7)
@@ -309,13 +349,27 @@ fresh main → worktree (`isolation: worktree`; `git submodule update --init
 --depth 1` inside it) → contract → code → `make check` (+`swift build` for UI)
 → J6/J7 gates → hand to integrator.
 
-**Merge train (`/merge-train`):** one lane at a time, declared order.
-Integrator: rebase lane on main → re-run gates → **re-review the rebase diff
-if conflicts were resolved** (approval never survives a conflict resolution
-unreviewed) → print `gh pr create` / merge commands **for the user to run**
-(never non-interactive `gh`) → user merges via PR, **rebase-merge** (atomic
-commits survive) → integrator runs `make contract` + coverage update on main →
-cleanup: `git worktree remove`, `git branch -d`, `git worktree prune` → next lane.
+**Merge train (`/merge-train`) — AUTO-MERGE (user-authorized 2026-12-23):**
+one lane at a time, declared order. Integrator: rebase lane on main → re-run
+gates → **re-review the rebase diff if conflicts were resolved** (approval
+never survives a conflict resolution unreviewed) → on reviewer APPROVE + green
+gate: `git checkout main && git merge --ff-only <lane> && git push origin main`
+(fast-forward only — atomic commits survive; never force; never a direct
+commit on main). `gh` PRs are optional records, never run non-interactively.
+After merge: `make contract` + coverage update on main → cleanup:
+`git worktree remove`, `git branch -d`, `git worktree prune` → next lane.
+If push fails (auth/network), the merge stays local and the user is told the
+exact push command — work never blocks on it.
+
+### 7.0 Iterative hygiene loop (user directive)
+
+After **every wave** (and mid-wave if friction spikes), a hygiene agent audits
+the process itself: conflict count, rebase churn, gate failure causes, agent
+retry/escalation rates, worktree/disk leftovers, coverage-matrix truthfulness,
+contract drift, secret re-scan of main. Output: `docs/process/retro-<wave>.md`
+with concrete amendments → integrator updates skills, `_invariants.md`, and
+gate scripts the same day. The process is a product too: each wave should
+merge cleaner than the last.
 
 - Never commit to main; never force-push; no merge commits on main.
 - Conflicts in frozen files: lane stops, integrator resolves, reviewer re-reviews.
@@ -340,7 +394,25 @@ in `dokk-owui` + mappers, never in SwiftUI.
 
 ---
 
-## 8. Verification & execution order
+## 8. Runnable artifacts (user directive — "I want apps I can run")
+
+Every phase exit ships something the user can launch, not just green tests:
+
+| Exit | Artifact | How to run |
+|---|---|---|
+| Phase 0 | `dokk` CLI release binary with working PKCE login | `cargo build --release -p dokk-cli` → `./target/release/dokk login` |
+| Phase 1 | **`build/DokkMac.app`** — real chat list + live streaming | `make app` → `open build/DokkMac.app`; iOS: `make ios-sim` |
+| each 2a/2b/2c sub-wave | refreshed `.app` with the wave's new screens + `scripts/demo.md` checklist | `make app && open build/DokkMac.app` |
+| Phase 3 | `.app` with git browser, embedded terminal, Ollama fallback, diff review | same |
+
+- `make app` (Phase 0.7 scaffolds, Lane 1.5 completes): `swift build -c release`
+  + bundle assembly script (`scripts/bundle-mac-app.sh`: Info.plist, binary,
+  icon placeholder) → `build/DokkMac.app`. No Xcode project required.
+- `make demo` prints the current demo checklist for the latest artifact.
+- Artifact smoke is part of every wave exit gate: the app launches and the
+  wave's headline feature is clickable.
+
+## 9. Verification & execution order
 
 Per lane: `make check` + wire tests. Per wave: `swift build`, `make ffi` smoke,
 reviewer APPROVE, `/owui-check` on cumulative diff, coverage matrix updated.
