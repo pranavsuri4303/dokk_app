@@ -158,7 +158,7 @@ impl TransportBody {
                     bytes: bytes.clone(),
                 }))
             }
-            Self::Multipart { parts } => Ok(Some(encode_multipart(parts))),
+            Self::Multipart { parts } => Ok(Some(encode_multipart(parts)?)),
         }
     }
 }
@@ -173,9 +173,12 @@ fn escape_header_param(input: &str) -> String {
         .replace('\n', "%0A")
 }
 
-/// Deterministic multipart boundary derived from the parts (sha2, already a
-/// crate dependency — no RNG needed, tests can pin the exact bytes). Salted
-/// until it cannot collide with any part payload (RFC 2046).
+/// Deterministic multipart boundary derived from the part **shapes** (name,
+/// filename, payload length) via sha2 — already a crate dependency, so no
+/// RNG is needed and tests can pin the exact bytes. Payload bytes are
+/// deliberately not hashed: the salt loop below already guarantees the
+/// boundary cannot collide with any part content (RFC 2046), and hashing
+/// full payloads would re-read every upload byte for no additional safety.
 fn multipart_boundary(parts: &[MultipartPart]) -> String {
     use sha2::{Digest as _, Sha256};
     use std::fmt::Write as _;
@@ -186,7 +189,7 @@ fn multipart_boundary(parts: &[MultipartPart]) -> String {
         hasher.update([0]);
         hasher.update(part.filename.as_deref().unwrap_or_default().as_bytes());
         hasher.update([0]);
-        hasher.update(&part.bytes);
+        hasher.update(part.bytes.len().to_le_bytes());
         hasher.update([0xff]);
     }
     let digest = hasher.finalize();
@@ -208,10 +211,27 @@ fn multipart_boundary(parts: &[MultipartPart]) -> String {
 }
 
 /// Render `multipart/form-data` bytes (RFC 7578) without native-only deps.
-fn encode_multipart(parts: &[MultipartPart]) -> EncodedBody {
+///
+/// # Errors
+///
+/// [`OwuiError::InvalidInput`] when a per-part content type contains CR/LF
+/// (same rule as [`TransportBody::Bytes`]: a crafted value could terminate
+/// the part headers and forge additional parts).
+fn encode_multipart(parts: &[MultipartPart]) -> Result<EncodedBody, OwuiError> {
     use std::fmt::Write as _;
     use std::io::Write as _;
 
+    for part in parts {
+        if part
+            .content_type
+            .as_deref()
+            .is_some_and(|ct| ct.contains(['\r', '\n']))
+        {
+            return Err(OwuiError::InvalidInput(
+                "part content type must not contain CR/LF".into(),
+            ));
+        }
+    }
     let boundary = multipart_boundary(parts);
     let mut out = Vec::new();
     for part in parts {
@@ -236,10 +256,10 @@ fn encode_multipart(parts: &[MultipartPart]) -> EncodedBody {
         out.extend_from_slice(b"\r\n");
     }
     let _ = write!(out, "--{boundary}--\r\n");
-    EncodedBody {
+    Ok(EncodedBody {
         content_type: format!("multipart/form-data; boundary={boundary}"),
         bytes: out,
-    }
+    })
 }
 
 /// A single transport-level request.
@@ -912,6 +932,49 @@ mod tests {
                     .any(|w| w == boundary.as_bytes()));
             }
         }
+    }
+
+    #[test]
+    fn multipart_part_content_type_rejects_crlf_header_injection() {
+        let body = TransportBody::Multipart {
+            parts: vec![MultipartPart {
+                name: "file".into(),
+                filename: Some("a.txt".into()),
+                // A crafted value could terminate the part headers and
+                // forge an extra part; rejected like `Bytes` content types.
+                content_type: Some("text/plain\r\nX-Forged: 1".into()),
+                bytes: b"hi".to_vec(),
+            }],
+        };
+        let err = body.encode().unwrap_err();
+        assert!(matches!(err, OwuiError::InvalidInput(_)), "{err:?}");
+    }
+
+    #[test]
+    fn multipart_boundary_depends_on_part_shape_not_payload_bytes() {
+        let shape = |bytes: &[u8]| MultipartPart {
+            name: "file".into(),
+            filename: Some("a.bin".into()),
+            content_type: Some("application/octet-stream".into()),
+            bytes: bytes.to_vec(),
+        };
+        // Same shape, different content → same boundary (payload is not
+        // hashed; the salt loop guarantees non-collision instead).
+        assert_eq!(
+            multipart_boundary(&[shape(b"aaaa")]),
+            multipart_boundary(&[shape(b"zzzz")])
+        );
+        // A different payload length or name changes the boundary.
+        assert_ne!(
+            multipart_boundary(&[shape(b"aaaa")]),
+            multipart_boundary(&[shape(b"aaa")])
+        );
+        let mut renamed = shape(b"aaaa");
+        renamed.name = "other".into();
+        assert_ne!(
+            multipart_boundary(&[shape(b"aaaa")]),
+            multipart_boundary(&[renamed])
+        );
     }
 
     #[test]
