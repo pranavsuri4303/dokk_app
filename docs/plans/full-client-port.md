@@ -254,6 +254,19 @@ concurrent top-level Workflow runs** per wave plus direct background agents:
 | T3 fast workers | **haiku, effort low** | contract mining, CLI subcommands, read-only screens, fixture scrubbing, context packs | 60% |
 | T4 verifiers | sonnet-low, read-only | wire-shape refutation, five-rules review | per lane |
 
+**Tier enforcement (incident 2026-12-23):** `CLAUDE_CODE_SUBAGENT_MODEL` in
+settings env silently overrides BOTH agent frontmatter and explicit `model`
+params — it forced every agent onto one flash model until removed from
+`~/.claude/settings.json` (env is cached at session start; restart applies).
+Binding rules:
+- Every Agent/Workflow spawn passes an explicit tier (`model` + `effort`) per
+  job card; frontmatter is a fallback, never the guarantee.
+- Integrator verifies per lane before merge: extract `"model":"…"` from the
+  lane transcript; mismatch with the job card's tier = blocking finding.
+- Never set `CLAUDE_CODE_SUBAGENT_MODEL` globally. Alias map on this machine:
+  haiku→qwen3.8-flash, sonnet→glm-5.4, opus→qwen4-max
+  (`ANTHROPIC_DEFAULT_*_MODEL`).
+
 ### 5.2 Job cards
 
 | # | Worker | Tier | Input → Output | Gate | Escalation |
