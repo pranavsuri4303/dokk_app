@@ -30,6 +30,9 @@ FFI_MODULE_NAME="DokkCoreFFI"      # = uniffi.toml ffi_module_name = modulemap m
 BINDINGS_DIR="$REPO_ROOT/apple/Bindings"                    # generated Swift (target DokkCore, Lane 1.5)
 XCFW_DIR="$REPO_ROOT/apple/Binaries/DokkCore.xcframework"   # local binaryTarget path
 INTERMEDIATES="$REPO_ROOT/build/xcframework"
+# Honor CARGO_TARGET_DIR (gate.sh shares one target dir across worktrees).
+TARGET_DIR="$(cargo metadata --no-deps --format-version 1 \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
 
 TARGETS=(
     aarch64-apple-darwin       # macOS (Apple Silicon)
@@ -52,7 +55,7 @@ command -v xcodebuild >/dev/null 2>&1 || die "xcodebuild not found — install t
 # --- Stage 1: ensure Rust targets are installed -------------------------------
 # Adds only the Apple targets that are missing; harmless on a fresh checkout.
 for target in "${TARGETS[@]}"; do
-    if ! rustup target list --installed | grep -q "^${target}\$"; then
+    if ! grep -q "^${target}\$" < <(rustup target list --installed); then
         log "rustup target add ${target}"
         rustup target add "${target}"
     fi
@@ -63,8 +66,8 @@ done
 for target in "${TARGETS[@]}"; do
     log "cargo build -p ${CRATE} --lib --release --target ${target}"
     cargo build -p "${CRATE}" --lib --release --target "${target}"
-    [[ -f "target/${target}/release/lib${LIB_NAME}.a" ]] \
-        || die "expected static lib target/${target}/release/lib${LIB_NAME}.a was not produced"
+    [[ -f "${TARGET_DIR}/${target}/release/lib${LIB_NAME}.a" ]] \
+        || die "expected static lib ${TARGET_DIR}/${target}/release/lib${LIB_NAME}.a was not produced"
 done
 
 # --- Stage 3: UniFFI Swift bindings + C header + modulemap --------------------
@@ -75,7 +78,7 @@ mkdir -p "$INTERMEDIATES/bindings" "$INTERMEDIATES/headers"
 
 log "generating UniFFI Swift bindings from ${TARGETS[2]} build"
 cargo run -p "${CRATE}" --bin uniffi-bindgen -- \
-    "target/${TARGETS[2]}/release/lib${LIB_NAME}.a" \
+    "${TARGET_DIR}/${TARGETS[2]}/release/lib${LIB_NAME}.a" \
     "$INTERMEDIATES/bindings" \
     --swift-sources --headers --modulemap \
     --module-name "${FFI_MODULE_NAME}" \
@@ -102,7 +105,7 @@ rm -rf "$XCFW_DIR"
 mkdir -p "$(dirname "$XCFW_DIR")"
 XCF_ARGS=()
 for target in "${TARGETS[@]}"; do
-    XCF_ARGS+=(-library "target/${target}/release/lib${LIB_NAME}.a" -headers "$INTERMEDIATES/headers")
+    XCF_ARGS+=(-library "${TARGET_DIR}/${target}/release/lib${LIB_NAME}.a" -headers "$INTERMEDIATES/headers")
 done
 xcodebuild -create-xcframework "${XCF_ARGS[@]}" -output "$XCFW_DIR"
 

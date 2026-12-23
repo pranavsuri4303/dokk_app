@@ -4,8 +4,11 @@
 # Output: build/release/v<version>/ with artifacts, logs/, manifest.json,
 # SHA256SUMS. Version comes from [workspace.package] in Cargo.toml (single
 # source). Procedure + tagging: docs/release.md.
+# build_* functions are invoked indirectly via `job <name> <fn>` (SC2329).
+# shellcheck disable=SC2329
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+# shellcheck source=/dev/null
 source "$HOME/.cargo/env" 2>/dev/null || true
 
 skip_gate=0
@@ -123,7 +126,8 @@ sys.exit(1 if failed else 0)
 EOF
 
 if command -v shasum > /dev/null; then
-  ( cd "$out" && find . -maxdepth 1 -type f ! -name SHA256SUMS ! -name manifest.json -exec shasum -a 256 {} + > SHA256SUMS )
+  ( cd "$out" && find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' ! -name manifest.json \
+      -exec shasum -a 256 {} + > SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS )
 fi
 
 if [[ $rc -eq 0 ]]; then
