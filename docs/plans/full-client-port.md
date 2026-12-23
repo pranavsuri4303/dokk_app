@@ -1,5 +1,12 @@
 # Plan v2 (FINAL) — Dokk full client coverage of Open WebUI v0.14.3
 
+> **Scope superseded 2026-12-23** by
+> `docs/plans/scope-2026-12-23-full-stack.md`. This plan remains the
+> coverage-wave and invariant record. Path A / “server keeps owning
+> execution” is no longer product authority. Phase R runs first
+> (`docs/plans/phase-r-architecture.md`); coverage waves resume as owned
+> features after the owned server exists.
+
 Status: finalized 2026-12-23 after four audits (see `audit-2026-12-23.md` —
 the findings register and wire ground truth; referenced below as **AR §n**).
 Supersedes v1. Scope decisions locked with the user:

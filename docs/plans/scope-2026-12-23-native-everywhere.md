@@ -1,13 +1,16 @@
 # Scope decision — 2026-12-23: native-everywhere v1 (user directive)
 
-Status: binding scope authority from 2026-12-23. Supersedes the former
+Status: **superseded as current execution authority 2026-12-23** by
+`docs/plans/scope-2026-12-23-full-stack.md`. Native-everywhere remains a
+later platform goal. Original record follows.
+
+Status at writing: binding scope authority from 2026-12-23. Supersedes the former
 "Android and web are out of scope for v1" and "single-user self-hosted"
 non-goals. The **full restructure** of CLAUDE.md / SPEC.md / the port plan
 (v3) happens **after the Rust core seams land (Phase 0.7)**, per the user's
 sequencing ("once the rust core is done … restrategise and structure core
-claude documents better"). Until then this record governs scope; the five
-contract rules and Path A still govern the OWUI client core, which remains
-the v1 backend starting point.
+claude documents better"). This record no longer governs current
+execution; see `docs/plans/scope-2026-12-23-full-stack.md`.
 
 ## Decisions (user, 2026-12-23)
 
