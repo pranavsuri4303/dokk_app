@@ -58,8 +58,10 @@ capabilities and never reimplements them; Dokk adds only what a server cannot pr
 > (`events:chat` join). Dokk never orchestrates tools, RAG, or agents client-side.
 >
 > **4. `/openapi.json` is disabled in prod** (`ENV=prod`) on rocket-server.
-> The per-domain contract slices in `docs/api/domains/` ARE the versioned contract
-> (aggregate: `docs/api/openapi-subset.json`, generated). NEVER invent undocumented
+> The versioned contract moves to per-domain slices at `docs/api/domains/` in
+> Phase 0.6 of the port plan (aggregate `docs/api/openapi-subset.json` becomes
+> generated via `make contract`); until then the existing hand-curated
+> `openapi-subset.json` is the interim contract. NEVER invent undocumented
 > fields; anything not in the contract is treated as absent. **Ground truth:** every
 > contract field must cite the vendored server source
 > (`vendor/open-webui`, SHA-pinned to v0.14.3) via `x-source`, or a recorded live
