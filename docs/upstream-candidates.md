@@ -29,20 +29,31 @@ to open-webui), combinations allowed.
 
 ## UC-2 — Unknown/inaccessible chat GET/POST returns 401, not 404
 
-- Evidence: `vendor/open-webui/backend/open_webui/routers/chats.py:1645`
-  (GET), `:1718-1722` (POST) — 401 with `ERROR_MESSAGES.NOT_FOUND` detail
-  (`constants.py:79`); DELETE genuinely 404s (`:1997-2001`). The SAME 401
-  status also signals a dead session before the handler runs:
-  `utils/auth.py:435`, `:531-532`, `:569-570` (`INVALID_TOKEN`/`UNAUTHORIZED`)
-  and `:620-625` (`ACCESS_PROHIBITED`).
+- Evidence (all at the pinned SHA; details DIFFER per route):
+  - GET `/{id}`: 401 + `ERROR_MESSAGES.NOT_FOUND`
+    (`vendor/open-webui/backend/open_webui/routers/chats.py:1645`,
+    `backend/open_webui/constants.py:79`).
+  - POST `/{id}`: 401 + `ERROR_MESSAGES.ACCESS_PROHIBITED`
+    (`routers/chats.py:1718-1722`) — NOT `NOT_FOUND`.
+  - GET `/{id}/pinned` and POST `/{id}/pin`: 401 + `ERROR_MESSAGES.DEFAULT()`
+    (empty detail) (`routers/chats.py:2040`, `:2061`).
+  - DELETE genuinely 404s (`:1997-2001`).
+  - Auth layer emits the SAME 401 status before handlers run:
+    `INVALID_TOKEN`/`UNAUTHORIZED` (`utils/auth.py:435`, `:531-532`,
+    `:569-570`) and `ACCESS_PROHIBITED` for an unverified user
+    (`:620-625`) — identical detail to the POST handler case.
 - Why it's odd: status alone cannot distinguish "chat gone" from "session
-  expired"; clients keying on 401 either swallow re-auth signals or prompt
-  re-login for deleted chats.
-- Dokk resolution: discriminate on the `detail` body, never status alone —
-  `NOT_FOUND` detail → "chat unavailable" UI (no re-login);
-  `INVALID_TOKEN`/`UNAUTHORIZED`/`ACCESS_PROHIBITED` → session refresh /
-  re-auth flow (rule 2). Encoded in the Phase 0.4 `DokkError` mapping.
-  Status: `upstream-candidate`.
+  expired", and on POST the detail body cannot either — `ACCESS_PROHIBITED`
+  means both "chat inaccessible" (handler) and "user unverified" (auth).
+- Dokk resolution (Phase 0.4 `DokkError` mapping; wire-test every variant):
+  - `NOT_FOUND` → "chat unavailable" UI, no re-login.
+  - `INVALID_TOKEN`/`UNAUTHORIZED` → session refresh / re-auth (rule 2).
+  - empty detail (`DEFAULT`) on the pinned/pin routes → "chat unavailable"
+    (only the handler emits empty there).
+  - `ACCESS_PROHIBITED` → AMBIGUOUS: resolve with an authenticated
+    session-validity check first; session valid → "chat unavailable",
+    session dead/unverified → re-auth. Never map it blind either way.
+  Status: `upstream-candidate` (distinct status/detail per failure class).
 
 ## UC-3 — Chat pin is a toggle-only route
 
@@ -52,8 +63,9 @@ to open-webui), combinations allowed.
   flip state; no way to express desired end-state.
 - Dokk resolution: UI reads current state via `GET /{id}/pinned`
   (`routers/chats.py:2032-2033`) before toggling; optimistic updates
-  reconcile from server truth. Status: `upstream-candidate` (idempotent
-  pin/unpin).
+  reconcile from server truth. That read (and the toggle itself) can 401
+  with empty detail — handle per UC-2. Status: `upstream-candidate`
+  (idempotent pin/unpin).
 
 ## UC-4 — Chat list `sort_by` silently ignores unknown values
 
