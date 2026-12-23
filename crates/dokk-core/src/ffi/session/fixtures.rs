@@ -1,9 +1,19 @@
 //! Synthetic session fixtures shared by the Lane 1.4 domain tests (R9).
 
-use super::*;
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
+
+use dokk_owui::auth::{SessionRefresher, SessionTokens};
 use dokk_owui::realtime::{RealtimeEvent, RealtimeEventReceiver, REALTIME_CHANNEL_CAPACITY};
-use dokk_owui::MockTransport;
-use std::sync::atomic::Ordering;
+use dokk_owui::{AuthSource, MockTransport, OwuiClient, OwuiError, RealtimeTransport};
+
+use super::super::DokkController;
+use super::inner::{SessionInner, SessionRealtime, SessionTransport};
+use super::state::{register, SessionState};
+use super::store::{DokkSessionStore, LOGIN_NOT_STARTED};
 
 pub(crate) const SESSION_UUID: &str = "22222222-3333-4444-8555-666666666666";
 pub(crate) const SOCKET_SID: &str = "sid-xK9pQ2mN7vR4tL8w";
