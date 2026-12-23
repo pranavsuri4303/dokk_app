@@ -2,13 +2,19 @@ import DokkCore
 import SwiftUI
 
 /// Chat list with loading / error / loaded states. Designed to be embedded in
-/// a NavigationStack provided by the platform root view; pushes MessageListView
-/// for the selected DokkChat.
+/// a NavigationStack provided by the platform root view. When a streaming
+/// controller is available, pushes `ChatStreamView` for the selected chat;
+/// otherwise falls back to the protocol-based `MessageListView`.
 public struct ChatListView: View {
     private let model: ChatListModel
+    private let streamingController: DokkController?
 
-    public init(model: ChatListModel) {
+    /// `streamingController` is type-erased to `AnyObject?` so callers in
+    /// app targets (which cannot directly import `DokkCore`) can pass the
+    /// bridge's `liveController` without a module dependency.
+    public init(model: ChatListModel, streamingController: AnyObject? = nil) {
         self.model = model
+        self.streamingController = streamingController as? DokkController
     }
 
     public var body: some View {
@@ -78,7 +84,15 @@ public struct ChatListView: View {
         }
         .onDisappear { model.cancelLoad() }
         .navigationDestination(for: DokkChat.self) { chat in
-            MessageListView(chat: chat, model: model)
+            if let controller = streamingController {
+                let streamModel = ChatStreamModel(controller: controller)
+                ChatStreamView(model: streamModel)
+                    .task {
+                        await streamModel.open(chatId: chat.id, title: chat.title)
+                    }
+            } else {
+                MessageListView(chat: chat, model: model)
+            }
         }
     }
 
