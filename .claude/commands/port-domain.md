@@ -7,9 +7,11 @@ description: J2–J5 lane-runner — port one domain layer (owui|ffi|cli|ui) beh
 Run one domain lane (plan §5.2 pipeline: J9→J1→J2→J6→J3→[J4‖J5]→J7).
 
 **Setup:** worktree-isolated branch `feat/<domain>-<layer>` from fresh main;
-`git submodule update --init --depth 1`; ALL git/file ops inside your worktree.
-Read `docs/agents/_invariants.md` + your crate's `AGENTS.md` + the domain pack
-`docs/agents/<domain>.md` if present. Context is pulled, not pushed — no repo tours.
+`git submodule update --init --depth 1`; ALL git/file ops inside your worktree
+(absolute paths; cd back every Bash call). Read `docs/agents/_invariants.md` +
+your crate's `AGENTS.md` + the pre-cut pack `docs/agents/<domain>.md` + contract
+slice `docs/api/domains/<domain>.json`. Context is pulled, not pushed — no repo
+tours. **Read a file before Write/Edit** (harness precondition).
 
 **Layer jobs:**
 - `owui` (J2): contract slice first (R3), then `resources/<domain>.rs` +
@@ -22,10 +24,24 @@ Read `docs/agents/_invariants.md` + your crate's `AGENTS.md` + the domain pack
   seam only. Gate: `cargo test -p dokk-cli`.
 - `ui` (J5): `apple/Shared/Features/<D>/`; DokkTheme tokens only; P4 checklist
   (loading/empty/error states, cancel, keyboard, a11y). Gate: `swift build` +
-  `swift test` + token grep.
+  `swift test` + `make swift-lint` + token grep.
 
-**Stop conditions:** frozen-file need (R2) → message integrator, never edit.
+**Gates (TD-2 landed — `make check` runs them):** citation validator, wire-test
+coverage (every implemented endpoint needs a wire test), comment-density
+ratchet (**new files ≤0.30 comment ratio**; existing files may not exceed their
+baseline — lean comments, why over what), realtime checks, swift-format,
+shellcheck. `make contract-check` validates domain slices only; the aggregate
+is integrator-generated on main (R3) — never regenerate it in a lane.
+Test output: nextest prints per-test lines — read the final Summary, don't
+dump the full log into your context.
+
+**Stop conditions:** frozen-file need (R2) → message integrator, never edit
+(`scripts/check-frozen-files.py --base main --domain <d>` proves ownership).
 Two gate failures on the same cause → stop and report, never blind retry.
 Builds via `scripts/gate.sh <cmd>` when other lanes are active.
 Checkpoint: atomic Conventional Commits after `make check` green. No merge, no
 push — hand to integrator with a summary: files, gates, findings.
+
+**Under a wave workflow:** record your result durably before returning —
+`python3 scripts/wave-journal.py put <wave> '<lane>:impl' --file <json>`
+(restart idempotency; the next run skips recorded stages).

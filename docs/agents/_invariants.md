@@ -87,3 +87,15 @@ text. Never modify `vendor/`.
   merges happen only via the integrator's ff-only merge train.
 - Builds go through `scripts/gate.sh <cmd>` (machine-wide lock) when other
   lanes are running. clippy pedantic `-D warnings`; `unsafe_code` denied.
+- **Deterministic gates (TD-2, in `make check`):** citation validator,
+  wire-test coverage (R4: implemented ⇒ tested), comment-density ratchet
+  (new files ≤0.30; existing files hold baseline — TD-1), realtime rule-2/3
+  checks, swift-format lint, shellcheck. Lane-scoped:
+  `check-frozen-files.py --base main --domain <d>` (R1/R2). LLM review judges
+  only what these cannot encode; never re-derive a gate decision by eye.
+- `make contract-check` validates domain slices only; the aggregate is
+  integrator-generated on main (R3). Never Read files >256KB whole — jq the
+  contract slices. Never `git checkout` a lane branch in the root checkout
+  (a worktree holds it) — diff/show against the ref.
+- Wave workflows record verdicts via `scripts/wave-journal.py` (git common
+  dir, survives session restarts); restart recovery reads the journal first.

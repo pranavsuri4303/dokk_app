@@ -15,23 +15,9 @@ land here instead of inflating code comments or review prose (user directive
   stable architecture point.
 - **Trigger:** Phase 1 wedge merged + architecture stable.
 - **Owner:** integrator schedules a dedicated `refactor/comment-density`
-  lane per crate; deterministic gate first (TD-2 comment-density metric).
-
-## TD-2 — Deterministic review gates
-
-- **What:** move remaining LLM-review checks into scripts (P7):
-  1. `x-source` citation validator — every contract citation resolves to a
-     real vendor file:line containing the claimed evidence.
-  2. Wire-test coverage check — every contracted endpoint has a
-     MockTransport test (parse contract paths vs test names).
-  3. Comment-density metric — comment/code ratio per file, threshold gate
-     (feeds TD-1).
-  4. Frozen-file touch detector — lane diff paths vs R1 ownership globs.
-- **Why deferred:** built after the wedge so gates encode the settled
-  patterns, not moving ones.
-- **Trigger:** next stable architecture point; before Wave 2a swarm.
-- **Owner:** integrator; `lane-review.md` shrinks to judgment-only once
-  these land.
+  lane per crate. The ratchet gate LANDED (TD-2 closed): baseline 139 files,
+  median ratio 0.405; worklist = `python3 scripts/check-comment-density.py
+  --report 20`; after the pass, `--update-baseline` holds the gain.
 
 ## TD-3 — Cross-platform minimum-working demo
 

@@ -289,9 +289,12 @@ Binding rules:
   job card; frontmatter is a fallback, never the guarantee.
 - Integrator verifies per lane before merge: extract `"model":"…"` from the
   lane transcript; mismatch with the job card's tier = blocking finding.
-- Never set `CLAUDE_CODE_SUBAGENT_MODEL` globally. Alias map on this machine:
-  haiku→qwen3.8-flash, sonnet→glm-5.4, opus→qwen4-max
-  (`ANTHROPIC_DEFAULT_*_MODEL`).
+- Never set `CLAUDE_CODE_SUBAGENT_MODEL` globally. Alias map on this machine
+  (verified from `~/.claude/settings.json` 2026-12-23 spike): haiku→qwen3.8-flash,
+  sonnet→deepseek-v4-pro, opus→qwen4-max (`ANTHROPIC_DEFAULT_*_MODEL`).
+  **Settings are truth, this map is a snapshot** — aliases drift (the earlier
+  sonnet→glm-5.4 line was stale); re-read settings at wave start and verify
+  lane transcripts against the live map.
 - Version caveat: Claude Code 2.1.187 (nix) — the env var empirically beat
   frontmatter/params here (current docs rank it third; it is also the
   allowlist-fallback target). `/tasks` model display needs 2.1.242+, effort
@@ -309,14 +312,21 @@ Binding rules:
 | J3 | ffi-coder | T2 (low effort for CRUD) | J2 types + registry → `ffi/<d>.rs` | `cargo check -p dokk-core` + bindgen smoke | events surface → raise effort |
 | J4 | cli-coder | T3 | exemplar `cmd/chats.rs` → `cmd/<d>.rs` + parse tests | `cargo test -p dokk-cli` | ambiguity → T2 |
 | J5 | swift-coder | T2 interactive / T3 read-only | bindings + pack + exemplar → `Features/<D>/` tokens-only | `swift build` + hardcoded-value grep + **P4 UX checklist** (states/cancel/keyboard/a11y) | missing token → integrator → design-system |
-| J6 | wire-verifier | T4 | serde types vs vendor pydantic vs contract → `{verdict, mismatches[]}` (adversarial refute) | judgment | mismatch → back to J2 |
-| J7 | lane-reviewer | T4 reviewer | lane diff → APPROVE/REQUEST_CHANGES | five rules + R1–R9 | blocking → rework |
+| J6 | wire-verifier | T4 | **gate bundle + flagged items** → serde-vs-pydantic judgment only → `{verdict, mismatches[]}` (adversarial refute) | judgment | mismatch → back to J2 |
+| J7 | lane-reviewer | T4 reviewer | lane diff + **gate bundle + J6 verdict** → APPROVE/REQUEST_CHANGES (judgment-only, `/lane-review`) | five rules + R1–R9 | blocking → rework |
 | J8 | fixture-scrubber | T3 | live JSON → scrubbed fixtures (R9 checklist) | secret grep | unscrubbable → discard |
 | J9 | context-briefer | T3 | vendor+contract → `docs/agents/<d>.md` | integrator spot-check | once per domain pre-lane |
-| J10 | coverage-keeper | script | lane metadata → coverage matrix | `make coverage-check` | — |
+| J10 | coverage-keeper | script | `check-wire-coverage.py` report → coverage matrix counts | `make wire-coverage-check` | — |
 
-Pipeline: `J9 → J1 → J2 → J6 → J3 → [J4 ‖ J5] → J7 → integrator merge`.
-J6 between owui and FFI so extraction errors never cross the boundary.
+Pipeline: `J9 → J1 → J2 → gates → J6 → J3 → [J4 ‖ J5] → gates → J7 → integrator merge`.
+**Deterministic gates front-run every LLM stage** (spike 2026-12-23): the gate
+bundle (`make check` + frozen-files + wasm) runs once per lane head; J6/J7
+receive it and judge only what scripts cannot encode — they never re-run or
+re-derive gate decisions. J6 between owui and FFI so extraction errors never
+cross the boundary. Executable templates: `scripts/workflows/precut-research.js`
+(J9+J1 head start) and `scripts/workflows/wave-runner.js` (journal-idempotent
+lanes; `scripts/wave-journal.py` persists verdicts in the git common dir so a
+session restart skips finished stages — incident 3 root fix).
 Fast-worker QC: schema validation + deterministic gates; **two gate failures →
 sonnet replaces haiku on the same card; never blind retry.**
 
@@ -385,13 +395,20 @@ SwiftTerm, each via integrator dep PR + `/dep-audit`. Toolchain floor: Swift
 
 ## 6. Skills + LLM context layer (built Phase 0.7)
 
-- `/contract-slice` — J1 job card: mining procedure, citation format,
-  `needs_human` protocol.
+- `/contract-slice` — J1 job card: mining procedure, citation format
+  (gate-enforced mechanics), `needs_human` protocol.
 - `/port-domain <domain> <layer>` — J2–J5 lane-runner: owned files, exemplars,
-  gates, stop conditions. Workflow prompts stay short and point at the skill +
-  `docs/agents/<d>.md`.
-- `/merge-train` — integrator procedure (§7).
-- `/lane-review` — J7 checklist wired to `/owui-check`.
+  gates, stop conditions, journal recording. Workflow prompts stay short and
+  point at the skill + `docs/agents/<d>.md`.
+- `/merge-train` — integrator procedure (§7), journal-first restart recovery.
+- `/lane-review` — J7 judgment-only checklist after the deterministic gate
+  bundle; wired to `/owui-check` (which itself defers to `check-realtime.py`,
+  `check-citations.py`, `check-wire-coverage.py`).
+- Deterministic gate scripts (TD-2, landed): `check-citations.py`,
+  `check-wire-coverage.py`, `check-comment-density.py` (ratchet baseline feeds
+  TD-1), `check-frozen-files.py`, `check-realtime.py`, `swift-lint.sh`,
+  `wave-journal.py` — all in `scripts/`, all in `make check` except
+  frozen-files (lane-scoped) and the journal (workflow infrastructure).
 - `docs/agents/_invariants.md` (**P1–P7 product principles** + R1–R9 + git
   rules), `_records.md` (registry),
   `<domain>.md` packs: endpoints, vendor pointers, unit/casing gotchas,
@@ -470,13 +487,17 @@ silent mirror.
 - `Cargo.lock`: pinned dependency superset in Phase 0; later additions =
   dedicated integrator `chore/deps` PR **between waves**, all lanes rebase after.
 - Submodule: SHA-pinned, no branch line; dev-only (CI `submodules: false`).
-- CI evolution: Phase 0.7 adds wasm/contract/swift(mock)/token-grep/branch checks.
-  Phase 1.5 adds job order **workspace → make ffi → swift build** with caches
-  (`target/<apple-triple>/release`, `apple/.build`, rustup targets); bindings
-  stay gitignored, generated in CI by the ffi job. Python fixture test is
-  env-gated with explicit skip; requirements pinned.
-- `make check` = fmt-check + lint + test + tokens-check + **contract-check**
-  (local gate ≡ CI gate).
+- CI evolution (landed 2026-12-23 spike): workspace job installs nextest and
+  runs `make check`; **swift job `needs: workspace` and runs `make ffi` first**
+  (bindings/XCFramework are gitignored, generated in CI) with cargo/target/
+  apple/.build caches; swift-format lint + token grep; wasm job unchanged;
+  branch-name check passes head_ref via env (injection-safe). Aggregate
+  freshness (`make contract-aggregate-check`) runs on main pushes only —
+  lanes validate domain slices (`make contract-check`, R3).
+- `make check` = fmt-check + lint + test (nextest+doctests) + tokens-check +
+  contract-check (domain-safe) + secret-check + **citations-check +
+  wire-coverage-check + comment-check + realtime-check + swift-lint +
+  shell-check** (local gate ≡ CI gate; citations SKIP without vendor).
 
 ### 7.1 OWUI version-bump procedure (P5)
 

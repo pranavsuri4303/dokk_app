@@ -13,11 +13,13 @@ in order and stop at the first failure — never commit on a red gate.
 
 2. **Gate** (from the repo root; `source "$HOME/.cargo/env"` if cargo is missing):
    ```sh
-   cargo fmt --all -- --check
-   cargo clippy --workspace --all-targets -- -D warnings
-   cargo test --workspace
-   python3 scripts/gen-tokens.py --check
+   make check
    ```
+   Single source of truth — fmt, clippy, nextest+doctests, tokens, contract
+   slices, secrets, citations, wire coverage, comment ratchet, realtime,
+   swift-format, shellcheck. Use `scripts/gate.sh make check` when other lanes
+   are building. Capture the exit code honestly (`set -o pipefail` or redirect
+   to a file — a piped `| tail` masks failure).
    If any step fails, print the failure, do NOT commit, and propose the minimal fix.
    Do not "fix" failures by loosening lints, deleting tests, or adding
    `#[allow]`/`unsafe_code` exceptions without asking.

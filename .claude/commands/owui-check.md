@@ -4,39 +4,39 @@ description: Audit crates/dokk-owui (and callers) against the five mandatory Ope
 
 Audit the Open WebUI client against the five contract rules in CLAUDE.md. Read-only:
 do not edit code. Scope: `crates/dokk-owui/`, `crates/dokk-core/`, `crates/dokk-cli/`,
-checked against `docs/api/openapi-subset.json`.
+checked against `docs/api/domains/*.json` (query with jq — never Read the
+aggregate whole).
 
-For each rule, grep and read the evidence. Suggested probes (adapt as needed):
+**Scripts decide first (P7):** run `python3 scripts/check-realtime.py` (rule 2/3
+realtime greps: browser markers, API-key-on-socket, auth payloads, sid
+fabrication, sequence machinery), `python3 scripts/check-citations.py` (rule 4
+citations), `python3 scripts/check-wire-coverage.py` (R4 tests). Cite their
+output; LLM probes below are ONLY for judgment the scripts cannot encode.
 
 1. **Chat DAG tree.**
    - `grep -rn "current_id\|currentId" crates/dokk-owui/src` — serde-facing code must use
      camelCase `currentId`; a snake_case `current_id` in deserialization is a FAIL.
-   - `grep -rn "parent_id\|parentId\|childrenIds\|children_ids" crates/dokk-owui/src` —
-     confirm messages are modeled as a UUID-keyed map, not an ordered Vec from the wire.
    - Read the flattener in `chats.rs` and its tests: must walk `currentId → root` and
-     cover branching, mid-branch `currentId`, orphans.
-   - `grep -rn "timestamp" crates/dokk-owui/src` — message = Unix SECONDS, chat =
-     MILLISECONDS. Any single-unit assumption for both, or ms→s confusion, is a FAIL.
-2. **Auth split.**
-   - `grep -rn "sk-\|api_key\|Bearer" crates/dokk-owui/src realtime.rs auth.rs` — an
-     API-key header must never reach the socket.io transport; realtime must use the
-     PKCE session with 15m refresh (`grep -rn "socket\|polling\|events:chat" crates/dokk-owui/src`).
-3. **Server-side agentic loop.**
-   - Read the completions request builder: body MUST always include `chat_id`, `id`,
-     `session_id`, `stream: true`. `grep -rn "chat_id\|session_id\|stream" crates/dokk-owui/src/completions.rs`.
-     Also check callers (`dokk-cli`) cannot bypass these fields.
-4. **Contract fidelity.**
-   - `grep -rn "openapi.json" crates/` — any runtime fetch of `/openapi.json` is a FAIL
-     (disabled in prod).
-   - Cross-check every OWUI field name read/written in `dokk-owui` against
-     `docs/api/openapi-subset.json`. Undocumented field usage without a contract update
-     is a FAIL.
+     cover branching, mid-branch `currentId`, orphans. Judge edge-case intent.
+   - Timestamps: message = Unix SECONDS, chat = MILLISECONDS. Judge conversion
+     sites (FFI boundary) for unit intent, not just spelling.
+2. **Auth split.** check-realtime.py covers the socket path. Judge the REST
+   path: `sk-` keys never reach socket.io construction sites; session refresh
+   single-flight intent in `auth.rs`.
+3. **Server-side agentic loop.** check-realtime.py covers the quad mechanics.
+   Judge callers (`dokk-cli`, `dokk-core`): no client-side tool/RAG/agent
+   orchestration anywhere; new-chat path uses `parent_id:null` with `chat_id`
+   omitted (vendor `main.py:1238+`).
+4. **Contract fidelity.** citations gate covers x-source resolution. Judge:
+   every OWUI field name read/written in `dokk-owui` exists in its domain
+   slice; undocumented field usage without a contract update is a FAIL.
+   `grep -rn "openapi.json" crates/` — any runtime fetch is a FAIL (prod-disabled).
 5. **Subagents as Workspace Models.**
-   - `grep -rni "subagent\|agent" crates/dokk-owui/src crates/dokk-cli/src` — subagents
-     must be selected by model id only; a Dokk-side agent loop/registry is a FAIL.
+   `grep -rni "subagent\|agent" crates/dokk-owui/src crates/dokk-cli/src` —
+   subagents selected by model id only; a Dokk-side agent loop/registry is a FAIL.
 
-Also flag: `unsafe` outside deny policy, missing tests for flattening edge cases, and
-secrets in fixtures/logs (`grep -rn "sk-[A-Za-z0-9]" crates/`).
+Also flag: `unsafe` outside deny policy and secrets in fixtures/logs
+(`scripts/secret-scan.sh` covers tracked files; judge fixture scrub intent).
 
 Output a table:
 

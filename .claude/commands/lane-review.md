@@ -1,43 +1,44 @@
 ---
-description: J7 lane review — five OWUI rules + R1–R9 + embedded security checklists; APPROVE or REQUEST_CHANGES
+description: J7 lane review — judgment-only after the deterministic gate bundle; APPROVE or REQUEST_CHANGES
 ---
 
 # /lane-review <lane-branch>
 
-**Deterministic first (user directive 2026-12-23):** run the script gates
-before any judgment — `scripts/secret-scan.sh`, `make contract-check`,
-`make tokens-check`, and the lane's own wire tests. Cite their output; never
-re-judge by eye what a gate already decided. As TD-2 gates land
-(`docs/tech-debt.md`: citation validator, wire-test coverage, comment
-density, frozen-file detector), run them here too and shrink this checklist.
-LLM judgment is ONLY for what scripts cannot encode.
+**Deterministic gates decide first (P7).** `make check` now runs them all:
+fmt, clippy, nextest+cargo doctests, tokens, contract slices, secret scan,
+citation validator (`check-citations.py`), wire-test coverage
+(`check-wire-coverage.py`), comment-density ratchet, realtime rule-2/3 checks,
+swift-format lint, shellcheck. Additionally run
+`python3 scripts/check-frozen-files.py --base main --domain <lane domains>`
+(R2 freeze + R1 ownership). Cite gate output; **never re-judge by eye what a
+gate already decided**. If a gate is red, the verdict is REQUEST_CHANGES with
+the gate output — no LLM re-derivation.
 
-Review `git diff main..<lane-branch>`. Output APPROVE or REQUEST_CHANGES with
-numbered findings citing file:line. Blocking: any contract-rule or R-invariant
-violation, any secret. Be pragmatic — judge the diff, don't invent process.
-Comment bloat is a finding only when it obscures logic; bulk reduction is
-TD-1, not a lane blocker.
+**Mechanics (incident-hardened):**
+- NEVER `git checkout` the lane branch in the root checkout — a worktree holds
+  it (fatal: already used by worktree). Use `git diff main..<branch>`,
+  `git show <branch>:<path>`, or read files under the lane worktree path.
+- Contract slices: query with `jq`. Never Read the aggregate
+  `openapi-subset.json` or any file >256KB whole (Read refuses; use jq/offset).
+- Review the diff, not the repo. No repo tours.
 
-**Five rules (CLAUDE.md):** DAG map + camelCase + unit-correct timestamps;
-auth split (no API key on socket.io); completions quad + real-or-omitted
-session_id, no client orchestration; contract citations resolve to vendor
-file:line; subagents = model ids only.
+**Judgment scope (what scripts cannot encode):**
+- Five OWUI rules semantics: DAG flattener edge cases (branching, mid-branch
+  currentId, orphans), unit-conversion intent, auth-split intent, rule-3 quad
+  semantics, subagents-as-model-ids.
+- R-invariant intent beyond globs: layering (P2 — wire types never leak past
+  FFI), seam discipline (P3), stub hints useful (R6).
+- Security judgment: fixture scrub completeness (R9 checklist: tokens, emails,
+  names, chat content, titles, paths, avatars, URLs), auth flow intent
+  (state-before-success, single-flight refresh), FFI callback thread-safety
+  (off-lock, off-main), Swift concurrency (stored tasks cancelled, `.task(id:)`,
+  empty≠error, no stale-state races).
+- UI lanes: P4 bar (distinct loading/empty/error, cancellation, keyboard,
+  a11y, tokens-only).
+- Comment clarity: bloat is a finding only when it obscures logic; bulk
+  reduction is TD-1 (ratchet gate holds the line meanwhile).
 
-**Invariants:** `docs/agents/_invariants.md` R1–R9 (ownership, frozen files,
-contract-first, wire tests, flat FFI, stubs, wasm cfg, no orchestration, secrets).
-
-**Security checklists (folded in lieu of separate skills — P7 minimal machinery):**
-- *Secrets:* run `scripts/secret-scan.sh`; fixtures scrubbed (tokens, emails,
-  names, chat content, titles, paths, avatars, URLs); no argv secrets; redacted Debug.
-- *Auth:* loopback-only callback, state validated before success page, no
-  browser-marker headers, single-flight refresh, refresh-token preservation,
-  Keychain/0600 storage.
-- *FFI:* flat types, no panics across boundary, callbacks off-lock and
-  thread-safe, no block_on inside runtime, explicit cancellation.
-- *Swift concurrency:* Sendable/@MainActor hops, stored tasks cancelled,
-  `.task(id:)` for keyed work, empty≠error, no stale-state races.
-- *Deps (if Cargo.toml changed — integrator-only anyway):* exact pin rationale,
-  rustls-only, license, maintenance, wasm impact.
-
-**UI lanes additionally:** P4 bar (states/cancel/keyboard/a11y/tokens-only).
+Output APPROVE or REQUEST_CHANGES with numbered findings citing file:line.
 Verdict on the rebase diff if conflicts were resolved — prior approval is void.
+When run under a wave workflow, record the verdict:
+`python3 scripts/wave-journal.py put <wave> '<lane>:review:<head-sha>' --file <json>`.
