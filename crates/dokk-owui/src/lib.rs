@@ -143,6 +143,24 @@ impl OwuiClient {
         &self.transport
     }
 
+    /// Models domain accessor (`client.models().list()`).
+    #[must_use]
+    pub fn models(&self) -> resources::ModelsResource {
+        resources::ModelsResource::new(self.transport.clone(), self.auth.clone())
+    }
+
+    /// Chats domain accessor (`client.chats().list()` / `.get(id)`).
+    #[must_use]
+    pub fn chats(&self) -> resources::ChatsResource {
+        resources::ChatsResource::new(self.transport.clone(), self.auth.clone())
+    }
+
+    /// Knowledge domain accessor (`client.knowledge().list()`).
+    #[must_use]
+    pub fn knowledge(&self) -> resources::KnowledgeResource {
+        resources::KnowledgeResource::new(self.transport.clone(), self.auth.clone())
+    }
+
     /// `GET /api/v1/auths/` — identity probe used by `dokk status`.
     ///
     /// The identity payload beyond `id` is not pinned by the contract, so the
@@ -178,7 +196,7 @@ impl OwuiClient {
     ///
     /// As documented there.
     pub async fn list_models(&self) -> Result<Vec<OwuiModel>, OwuiError> {
-        resources::ModelsResource::list(self.transport.as_ref(), &self.auth).await
+        self.models().list().await
     }
 
     /// Delegate to [`resources::ChatsResource::list`].
@@ -187,7 +205,7 @@ impl OwuiClient {
     ///
     /// As documented there.
     pub async fn list_chats(&self) -> Result<Vec<ChatListEntry>, OwuiError> {
-        resources::ChatsResource::list(self.transport.as_ref(), &self.auth).await
+        self.chats().list().await
     }
 
     /// Delegate to [`resources::ChatsResource::list_page`].
@@ -200,7 +218,7 @@ impl OwuiClient {
         page: Option<u32>,
         limit: Option<u32>,
     ) -> Result<Vec<ChatListEntry>, OwuiError> {
-        resources::ChatsResource::list_page(self.transport.as_ref(), &self.auth, page, limit).await
+        self.chats().list_page(page, limit).await
     }
 
     /// Delegate to [`resources::ChatsResource::get`].
@@ -209,7 +227,7 @@ impl OwuiClient {
     ///
     /// As documented there.
     pub async fn get_chat(&self, chat_id: &str) -> Result<ChatDoc, OwuiError> {
-        resources::ChatsResource::get(self.transport.as_ref(), &self.auth, chat_id).await
+        self.chats().get(chat_id).await
     }
 
     /// Fetch a chat and flatten its active branch (rule 1 — flattened before
@@ -233,7 +251,7 @@ impl OwuiClient {
     ///
     /// As documented there.
     pub async fn list_knowledge(&self) -> Result<Vec<KnowledgeEntry>, OwuiError> {
-        resources::KnowledgeResource::list(self.transport.as_ref(), &self.auth).await
+        self.knowledge().list().await
     }
 
     /// Stream a completion (rule 3 body guarantees live in [`completions`]).
@@ -417,6 +435,29 @@ mod tests {
         let me = client_with(mock).whoami().await.unwrap();
         assert_eq!(me["id"], "u1");
         assert_eq!(me["name"], "Pranav");
+    }
+
+    #[tokio::test]
+    async fn domain_accessors_delegate_to_resources() {
+        let mock = Arc::new(MockTransport::new());
+        mock.canned(
+            HttpMethod::Get,
+            resources::MODELS_PATH,
+            200,
+            json!({ "data": [{ "id": "qwen3.8-flash", "name": "Flash" }] }),
+        );
+        mock.canned(HttpMethod::Get, resources::CHATS_PATH, 200, json!([]));
+        mock.canned(
+            HttpMethod::Get,
+            resources::KNOWLEDGE_PATH,
+            200,
+            json!({ "items": [], "total": 0 }),
+        );
+        let client = client_with(mock.clone());
+        assert_eq!(client.models().list().await.unwrap()[0].id, "qwen3.8-flash");
+        assert_eq!(client.chats().list().await.unwrap().len(), 0);
+        assert_eq!(client.knowledge().list().await.unwrap().len(), 0);
+        assert_eq!(mock.call_count(), 3);
     }
 
     #[tokio::test]
