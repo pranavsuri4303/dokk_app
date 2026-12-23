@@ -620,13 +620,16 @@ mod tests {
     #[tokio::test]
     async fn stream_completion_end_to_end_offline() {
         let mock = Arc::new(MockTransport::new());
-        mock.canned_raw(
+        // Scripted chunked stream (A20): the first JSON token is split
+        // across the chunk boundary.
+        mock.canned_stream(
             HttpMethod::Post,
             completions::COMPLETIONS_PATH,
             200,
-            "data: {\"choices\":[{\"delta\":{\"content\":\"He\"}}]}\n\n\
-             data: {\"choices\":[{\"delta\":{\"content\":\"y\"}}]}\n\n\
-             data: [DONE]\n\n",
+            vec![
+                b"data: {\"choices\":[{\"delta\":{\"content\":\"He".to_vec(),
+                b"y\"}}]}\n\ndata: [DONE]\n\n".to_vec(),
+            ],
         );
         let client = session_client_with(mock.clone());
         let req = CompletionRequest::agentic(

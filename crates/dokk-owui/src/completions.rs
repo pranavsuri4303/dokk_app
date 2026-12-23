@@ -483,10 +483,10 @@ fn items_from_bytes(undecoded: &mut Vec<u8>, parser: &mut SseParser, bytes: &[u8
 mod tests {
     use super::*;
     use crate::auth::SessionTokens;
-    use crate::transport::{ByteStream, HttpMethod};
+    use crate::mock::MockTransport;
+    use crate::transport::HttpMethod;
     use futures::StreamExt as _;
     use serde_json::json;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
     fn session_auth() -> AuthSource {
@@ -640,54 +640,26 @@ mod tests {
         assert_eq!(t.path, COMPLETIONS_PATH);
     }
 
-    /// Transport whose `stream` yields scripted chunks and counts how many
-    /// chunks were polled.
-    struct ChunkedTransport {
-        chunks: Vec<String>,
-        polls: Arc<AtomicUsize>,
-        requests: Arc<AtomicUsize>,
-        last_body: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
-    }
-
-    #[async_trait::async_trait]
-    impl Transport for ChunkedTransport {
-        async fn request(
-            &self,
-            _req: TransportRequest,
-        ) -> Result<crate::transport::TransportResponse, OwuiError> {
-            Err(OwuiError::Network("unused".into()))
-        }
-
-        async fn stream(&self, req: TransportRequest) -> Result<ByteStream, OwuiError> {
-            self.requests.fetch_add(1, Ordering::SeqCst);
-            *self.last_body.lock().unwrap() = req.body.json_value().cloned();
-            let polls = Arc::clone(&self.polls);
-            let chunks = self.chunks.clone();
-            let stream = futures::stream::iter(chunks.into_iter().map(|c| Ok(c.into_bytes())))
-                .map(move |item| {
-                    polls.fetch_add(1, Ordering::SeqCst);
-                    item
-                })
-                .boxed();
-            Ok(stream)
-        }
+    /// Scripted chunked-stream mock (A20): one SSE chunk carrying `[DONE]`
+    /// plus a trailing chunk that must never be polled.
+    fn done_stream_mock() -> Arc<MockTransport> {
+        let mock = Arc::new(MockTransport::new());
+        mock.canned_stream(
+            HttpMethod::Post,
+            COMPLETIONS_PATH,
+            200,
+            vec![
+                b"data: {\"choices\":[{\"delta\":{\"content\":\"done\"}}]}\n\ndata: [DONE]\n\n"
+                    .to_vec(),
+                b"data: {\"choices\":[{\"delta\":{\"content\":\"after-done\"}}]}\n\n".to_vec(),
+            ],
+        );
+        mock
     }
 
     #[tokio::test]
     async fn done_terminates_stream_without_further_transport_poll() {
-        let polls = Arc::new(AtomicUsize::new(0));
-        let requests = Arc::new(AtomicUsize::new(0));
-        let last_body = Arc::new(std::sync::Mutex::new(None));
-        let transport = Arc::new(ChunkedTransport {
-            chunks: vec![
-                "data: {\"choices\":[{\"delta\":{\"content\":\"done\"}}]}\n\ndata: [DONE]\n\n"
-                    .into(),
-                "data: {\"choices\":[{\"delta\":{\"content\":\"after-done\"}}]}\n\n".into(),
-            ],
-            polls: Arc::clone(&polls),
-            requests: Arc::clone(&requests),
-            last_body,
-        });
+        let mock = done_stream_mock();
         let req = CompletionRequest::agentic(
             "m",
             vec![ChatMessage::new(Role::User, "hi")],
@@ -695,39 +667,39 @@ mod tests {
             "req-1",
             Some(SOCKET_SID.into()),
         );
-        let items: Vec<SseItem> = stream_sse_with(transport, session_auth(), req)
+        let items: Vec<SseItem> = stream_sse_with(mock.clone(), session_auth(), req)
             .filter_map(|r| async move { r.ok() })
             .collect()
             .await;
         assert_eq!(items.len(), 2, "chunk + Done only: {items:?}");
         assert_eq!(items[0].clone().chunk_text(), "done");
         assert_eq!(items[1], SseItem::Done);
-        assert_eq!(requests.load(Ordering::SeqCst), 1);
+        assert_eq!(mock.call_count(), 1);
         assert_eq!(
-            polls.load(Ordering::SeqCst),
+            mock.stream_polls(),
             1,
             "transport must not be polled again after [DONE]"
         );
     }
 
-    /// One-shot streaming transport that records the request body.
-    fn recording_transport(
-        body: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
-    ) -> Arc<ChunkedTransport> {
-        Arc::new(ChunkedTransport {
-            chunks: vec![
-                "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n".into(),
+    /// One-shot streaming mock whose single chunk completes the stream.
+    fn ok_stream_mock() -> Arc<MockTransport> {
+        let mock = Arc::new(MockTransport::new());
+        mock.canned_stream(
+            HttpMethod::Post,
+            COMPLETIONS_PATH,
+            200,
+            vec![
+                b"data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n"
+                    .to_vec(),
             ],
-            polls: Arc::new(AtomicUsize::new(0)),
-            requests: Arc::new(AtomicUsize::new(0)),
-            last_body: body,
-        })
+        );
+        mock
     }
 
     #[tokio::test]
     async fn completion_stream_passes_caller_socket_sid_verbatim() {
-        let last_body = Arc::new(std::sync::Mutex::new(None));
-        let transport = recording_transport(Arc::clone(&last_body));
+        let mock = ok_stream_mock();
         let req = CompletionRequest::agentic(
             "m",
             vec![ChatMessage::new(Role::User, "hi")],
@@ -735,13 +707,14 @@ mod tests {
             "req-1",
             Some(SOCKET_SID.into()),
         );
-        let text: String = stream_sse(transport, session_auth(), req)
+        let text: String = stream_sse(mock.clone(), session_auth(), req)
             .map(|r| r.unwrap().delta_text())
             .collect::<Vec<_>>()
             .await
             .concat();
         assert_eq!(text, "ok");
-        let body = last_body.lock().unwrap().clone().unwrap();
+        let (_, body) = mock.last_body().unwrap();
+        let body = body.unwrap();
         // The caller's socket.io sid reaches the wire untouched. In
         // particular it is NOT replaced by the credentials'
         // PKCE auth-session id ("session-real").
@@ -754,8 +727,7 @@ mod tests {
 
     #[tokio::test]
     async fn completion_stream_without_socket_sid_omits_session_id() {
-        let last_body = Arc::new(std::sync::Mutex::new(None));
-        let transport = recording_transport(Arc::clone(&last_body));
+        let mock = ok_stream_mock();
         let req = CompletionRequest::agentic(
             "m",
             vec![ChatMessage::new(Role::User, "hi")],
@@ -763,13 +735,14 @@ mod tests {
             "req-1",
             None,
         );
-        let text: String = stream_sse(transport, session_auth(), req)
+        let text: String = stream_sse(mock.clone(), session_auth(), req)
             .map(|r| r.unwrap().delta_text())
             .collect::<Vec<_>>()
             .await
             .concat();
         assert_eq!(text, "ok");
-        let body = last_body.lock().unwrap().clone().unwrap();
+        let (_, body) = mock.last_body().unwrap();
+        let body = body.unwrap();
         // No sid yet (Lane 1.1): the key is absent — the PKCE auth-session id
         // is NOT smuggled in as a stand-in.
         assert!(body.get("session_id").is_none(), "{body}");
@@ -779,16 +752,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn chunk_boundaries_splitting_utf8_and_json_decode_cleanly() {
+        let mock = Arc::new(MockTransport::new());
+        // "🚀" = F0 9F 9A 80 and "é" = C3 A9 are each split across chunk
+        // boundaries; the JSON token `content` is split as well.
+        mock.canned_stream(
+            HttpMethod::Post,
+            COMPLETIONS_PATH,
+            200,
+            vec![
+                b"data: {\"choices\":[{\"delta\":{\"cont".to_vec(),
+                b"ent\":\"\xF0\x9F".to_vec(),
+                b"\x9A\x80\xC3".to_vec(),
+                b"\xA9\"}}]}\n\ndata: [DONE]\n\n".to_vec(),
+            ],
+        );
+        let req = CompletionRequest::agentic("m", vec![], "c", "i", None);
+        let text: String = stream_sse(mock.clone(), session_auth(), req)
+            .map(|r| r.unwrap().delta_text())
+            .collect::<Vec<_>>()
+            .await
+            .concat();
+        assert_eq!(text, "🚀é");
+        assert_eq!(mock.stream_polls(), 4);
+    }
+
+    #[tokio::test]
     async fn api_key_and_anonymous_never_reach_transport() {
         for auth in [AuthSource::ApiKey("sk-test".into()), AuthSource::Anonymous] {
-            let polls = Arc::new(AtomicUsize::new(0));
-            let requests = Arc::new(AtomicUsize::new(0));
-            let transport = Arc::new(ChunkedTransport {
-                chunks: vec!["data: [DONE]\n\n".into()],
-                polls,
-                requests: Arc::clone(&requests),
-                last_body: Arc::new(std::sync::Mutex::new(None)),
-            });
+            let mock = Arc::new(MockTransport::new());
+            mock.canned_stream(
+                HttpMethod::Post,
+                COMPLETIONS_PATH,
+                200,
+                vec![b"data: [DONE]\n\n".to_vec()],
+            );
             let req = CompletionRequest::agentic(
                 "m",
                 vec![ChatMessage::new(Role::User, "hi")],
@@ -799,7 +797,7 @@ mod tests {
                 Some(SOCKET_SID.into()),
             );
             let items: Vec<Result<SseItem, OwuiError>> =
-                stream_sse_with(transport, auth, req).collect().await;
+                stream_sse_with(mock.clone(), auth, req).collect().await;
             assert_eq!(items.len(), 1);
             match &items[0] {
                 Err(OwuiError::NotConfigured(msg)) => {
@@ -810,20 +808,13 @@ mod tests {
                 }
                 other => panic!("expected NotConfigured, got {other:?}"),
             }
-            assert_eq!(requests.load(Ordering::SeqCst), 0);
+            assert_eq!(mock.call_count(), 0);
         }
     }
 
     #[tokio::test]
     async fn session_with_empty_session_id_is_rejected() {
-        let polls = Arc::new(AtomicUsize::new(0));
-        let requests = Arc::new(AtomicUsize::new(0));
-        let transport = Arc::new(ChunkedTransport {
-            chunks: vec![],
-            polls,
-            requests: Arc::clone(&requests),
-            last_body: Arc::new(std::sync::Mutex::new(None)),
-        });
+        let mock = Arc::new(MockTransport::new());
         let auth = AuthSource::Session(SessionTokens {
             session_id: String::new(),
             access_token: "t".into(),
@@ -832,12 +823,12 @@ mod tests {
             refresh_expires_at_unix_ms: i64::MAX,
         });
         let req = CompletionRequest::agentic("m", vec![], "c", "i", None);
-        let items: Vec<_> = stream_sse_with(transport, auth, req).collect().await;
+        let items: Vec<_> = stream_sse_with(mock.clone(), auth, req).collect().await;
         assert!(matches!(
             items.as_slice(),
             [Err(OwuiError::NotConfigured(_))]
         ));
-        assert_eq!(requests.load(Ordering::SeqCst), 0);
+        assert_eq!(mock.call_count(), 0);
     }
 
     impl SseItem {
