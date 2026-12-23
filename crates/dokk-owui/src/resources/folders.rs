@@ -1,9 +1,10 @@
 //! `folders` domain — wire types, resource client, and tests.
 
-mod client;
+mod core;
+mod extra;
 mod types;
 
-pub use client::FoldersResource;
+pub use core::FoldersResource;
 #[allow(unused_imports)]
 pub use types::*;
 

@@ -1,5 +1,6 @@
 #[cfg(test)]
-use super::*;
+use super::super::*;
+use super::{CHAT_UUID, FOLDER_UUID};
 use crate::auth::AuthSource;
 use crate::error::OwuiError;
 use crate::mock::MockTransport;

@@ -1,12 +1,10 @@
 #[cfg(test)]
-use super::*;
+use super::super::*;
+use super::FOLDER_UUID;
 use crate::auth::AuthSource;
 use crate::mock::MockTransport;
 use crate::transport::HttpMethod;
 use serde_json::json;
-
-const FOLDER_UUID: &str = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
-const CHAT_UUID: &str = "11111111-2222-4333-8444-555555555555";
 
 // --- list ---
 
@@ -269,6 +267,3 @@ async fn folders_update_parent_sends_post() {
     let body = calls[0].body.as_ref().unwrap();
     assert_eq!(body["parent_id"], "new-parent");
 }
-
-#[cfg(test)]
-mod misc;
