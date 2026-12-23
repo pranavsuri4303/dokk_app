@@ -99,7 +99,7 @@ for (const k of Object.keys(journal)) log(`resume: journal hit ${k}`)
 const gateBundlePrompt = (l, impl, head) => `Deterministic gate runner for Dokk lane ${l.key} (wave ${wave}). ${FIX_RULES(impl.worktree)}
 Run each gate; capture exit status and the LAST 15 lines of output (never the full log):
 1. scripts/gate.sh make check
-2. python3 scripts/check-frozen-files.py --base main --domain ${l.ownership.join(' ')}${(l.allow || []).length ? ' --allow ' + l.allow.join(' ') : ''}
+2. python3 scripts/check-frozen-files.py --base main --domain ${l.ownership.join(' ')}${(l.allow || []).length ? ' --allow ' + l.allow.map(p => `'${p}'`).join(' ') : ''}   (keep the quotes — zsh glob-expands unquoted patterns)
 3. scripts/gate.sh cargo check -p dokk-owui --target wasm32-unknown-unknown   (owui/ffi lanes only)
 ${l.layer === 'ffi' ? '4. scripts/gate.sh make ffi   (bindgen smoke)\n5. cd apple && swift build && swift test\n' : ''}${l.layer === 'ui' ? '4. swift build && swift test (in apple/) + ./scripts/swift-lint.sh\n' : ''}sha = git rev-parse HEAD (report the ACTUAL sha even if it differs from ${head}).
 all_green = every applicable gate passed. Record with the key '${l.key}:gates:<sha>' REPLACING <sha> with the actual sha you measured: python3 ${ROOT}/scripts/wave-journal.py put ${wave} '<key>' --file <json>. Return structured output.`
@@ -136,7 +136,7 @@ When done return: branch feat/${l.slug}, worktree absolute path, FULL commit sha
     while (g && !g.all_green && rounds < maxFixRounds) {
       rounds++
       log(`${l.key}: gate failure — fix round ${rounds}`)
-      const failed = g.results.filter(x => x.status === 'fail')
+      const failed = (g.results || g.gates || []).filter(x => x.status === 'fail')
       const fix = await agent(`You are taking over Dokk lane ${l.key} for ONE fix round (wave ${wave}). ${FIX_RULES(impl.worktree)}
 These deterministic gates failed:\n${JSON.stringify(failed, null, 1)}\nFix each at the root (code AND contract slice if the contract is wrong — P6). Re-run the failing gates until green, commit atomically. Return the impl structure with updated FULL commits/gates. ${JOURNAL_PUT(`${l.key}:impl`)}`,
         { label: `fix:${l.key}`, phase: 'Gates', schema: IMPL_SCHEMA, model: l.model, effort: l.effort, agentType: l.agentType })
@@ -157,7 +157,7 @@ These deterministic gates failed:\n${JSON.stringify(failed, null, 1)}\nFix each 
     let v = cached(vkey)
     if (v) log(`${l.key}: verify cached @${head.slice(0, 8)}`)
     const verifyPrompt = `You are an adversarial wire-shape verifier (J6) for Dokk lane ${l.key} (wave ${wave}). READ-ONLY. In ${ROOT}: git diff main..${impl.branch} — NEVER git checkout the lane branch (a worktree holds it); read lane files under ${impl.worktree} or via git show ${impl.branch}:<path>. Vendor submodule is initialized in the root checkout.
-The deterministic gate bundle ALREADY passed (do not re-run these checks): ${JSON.stringify((gates.results || []).map(x => ({ gate: x.gate, status: x.status })))}
+The deterministic gate bundle ALREADY passed (do not re-run these checks): ${JSON.stringify((gates.results || gates.gates || []).map(x => ({ gate: x.gate, status: x.status })))}
 Your judgment is ONLY what scripts cannot encode: serde structs vs vendor/open-webui pydantic semantics — OR-shaped outputs, optional vs nullable, defaults, unit conversions (chat ms / message s), camelCase DAG keys, AuthKind routing, x-needs-human items in the contract slices listed in docs/agents/${l.key}.md. For FFI/streaming lanes also: callback thread-safety (off-lock/off-main), flat-type discipline, sid-vs-session-id intent, cancellation. Try to REFUTE; a mismatch you cannot support with vendor file:line evidence is not a finding. For large contract files use jq, never Read the aggregate openapi-subset.json whole.
 Return verdict pass/fail + mismatches[] (file, issue, vendor_evidence). ${JOURNAL_PUT(vkey)}`
     if (!v) v = await agent(verifyPrompt, { label: `verify:${l.key}`, phase: 'Verify', schema: VERIFY_SCHEMA, model: 'sonnet', effort: 'low' })
@@ -190,7 +190,7 @@ The wire verifier refuted these shapes:\n${JSON.stringify(v.mismatches, null, 1)
     else {
       review = await agent(`Merge-train lane review (J7) for Dokk lane ${l.key} (wave ${wave}). Apply .claude/commands/lane-review.md — JUDGMENT ONLY. In ${ROOT}: git diff main..${impl.branch}; NEVER checkout the lane branch (worktree holds it); lane files at ${impl.worktree}.
 Evidence bundle (gates already decided these — never re-judge by eye):
-- Deterministic gates: ${JSON.stringify((gates.results || []).map(x => ({ gate: x.gate, status: x.status })))}
+- Deterministic gates: ${JSON.stringify((gates.results || gates.gates || []).map(x => ({ gate: x.gate, status: x.status })))}
 - J6 wire verdict: ${verify ? verify.verdict : 'unavailable'}${verify && verify.mismatches.length ? ' (' + verify.mismatches.length + ' mismatches)' : ''}
 - Lane summary: ${impl.summary}
 - Escalations: ${JSON.stringify(impl.escalations || [])}
