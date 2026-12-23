@@ -80,11 +80,12 @@ The repo is executing `docs/plans/full-client-port.md` (v2, finalized 2026-12-23
 after four audits; findings register: `docs/plans/audit-2026-12-23.md`). All
 parallel/swarm work is governed by it. Key points every agent must know:
 
-- **Product principles P1–P6** (plan §0): OWUI is the floor, not the ceiling —
+- **Product principles P1–P7** (plan §0): OWUI is the floor, not the ceiling —
   Dokk-native features are first-class; wire types never reach SwiftUI; new
   capability is additive behind existing seams; every UI lane meets the P4 UX
   quality bar; OWUI version bumps follow plan §7.1; fix problems at the root
-  and address nonsensical OWUI behavior instead of copying it (P6).
+  and address nonsensical OWUI behavior instead of copying it (P6);
+  deterministic gates before LLM checks, minimal machinery (P7).
 - **Invariants R1–R9** (plan §2, mirrored to `docs/agents/_invariants.md` in
   Phase 0.7): domain-file ownership, shared-file freeze (integrator-only),
   contract-first per-domain slices, mandatory wire-shape tests, flat FFI types,
@@ -98,7 +99,7 @@ parallel/swarm work is governed by it. Key points every agent must know:
   integrator's merge train (plan §7). PRs are merged by the user via printed
   `gh` commands.
 
-## Root-cause policy (binding — user directive 2026-12-23)
+## Root-cause & deterministic-gates policy (binding — user directives 2026-12-23)
 
 - **Fix problems at the root, never the symptom.** If the root cause lives in a
   contract, plan, register, or process doc, fix that artifact too — not just the
@@ -108,13 +109,19 @@ parallel/swarm work is governed by it. Key points every agent must know:
   toggle-only pin routes) — address it, don't shy away: normalize it in the
   owning layer with vendor evidence, improve the UX natively (P1), and record
   it in `docs/upstream-candidates.md` for upstream / version-bump action
-  (plan §7.1). "That's how OWUI does it"
-  never justifies copying nonsense into Dokk. Server-owned execution and
-  vendor/ immutability still hold (rules 3/5, R8).
+  (plan §7.1). "That's how OWUI does it" never justifies copying nonsense
+  into Dokk. Server-owned execution and vendor/ immutability still hold
+  (rules 3/5, R8).
 - **Findings update the machinery.** Every audit/mining/review/retro finding
   propagates the same day into its owning artifact: contract slices,
   `docs/agents/` packs, `_invariants.md`, skills, and Workflow job cards.
   Routines and workflows are updated based on findings, not just noted.
+- **Deterministic checks before LLM checks (P7).** Lint, tests, CI, and
+  scripts are cheaper and faster than LLM review: every check that can be a
+  gate must be one (citation validation, secret greps, token drift, coverage,
+  wire-shape tests). LLM review is for judgment scripts cannot encode. Keep
+  architecture and process machinery minimal — no speculative seams, no tech
+  debt; plan ahead so gates catch drift before review.
 
 ## Build and test commands
 

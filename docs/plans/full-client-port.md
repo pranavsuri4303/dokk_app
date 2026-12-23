@@ -55,6 +55,14 @@ its feature set is not our ceiling.
   upstream / §7.1 bump action. Server-owned execution and vendor/
   immutability still hold (rules 3/5, R8). Findings propagate the same day
   into contracts, agent packs, invariants, skills, and job cards (§7.0).
+- **P7 — Deterministic gates first; minimal machinery** (user directive
+  2026-12-23). Lint, tests, CI, and scripts are cheaper and faster than LLM
+  checks: any check that can be encoded as a gate MUST be one (citation
+  file:line validation, secret greps, token drift, coverage, wire-shape
+  tests); LLM review is reserved for judgment a script cannot encode. Keep
+  architecture, abstractions, and process machinery minimal — no speculative
+  seams, no accumulating tech debt; plan ahead so gates catch drift before
+  it reaches review.
 
 ---
 
@@ -382,7 +390,7 @@ SwiftTerm, each via integrator dep PR + `/dep-audit`. Toolchain floor: Swift
   `docs/agents/<d>.md`.
 - `/merge-train` — integrator procedure (§7).
 - `/lane-review` — J7 checklist wired to `/owui-check`.
-- `docs/agents/_invariants.md` (**P1–P6 product principles** + R1–R9 + git
+- `docs/agents/_invariants.md` (**P1–P7 product principles** + R1–R9 + git
   rules), `_records.md` (registry),
   `<domain>.md` packs: endpoints, vendor pointers, unit/casing gotchas,
   exemplar paths, UI scope. Precision context, not repo rediscovery.
@@ -474,8 +482,9 @@ Integrator `chore/owui-bump-<version>` PR between waves: bump submodule SHA →
 J1 miners re-mine changed domains (diff old vs new vendor routers) → contract
 diff reviewed → affected domain lanes fix drift behind their own files →
 review `docs/upstream-candidates.md` (carry unresolved items forward, close
-entries the new version fixes) → `make check` + live smoke. Layering (P2) guarantees a wire change is absorbed
-in `dokk-owui` + mappers, never in SwiftUI.
+entries the new version fixes) → `make check` + live smoke. Layering (P2)
+guarantees a wire change is absorbed in `dokk-owui` + mappers, never in
+SwiftUI.
 
 ---
 
