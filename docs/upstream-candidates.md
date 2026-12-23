@@ -33,13 +33,19 @@ to open-webui), combinations allowed.
   paths relative to `vendor/open-webui/backend/open_webui/`):
   - GET `/{id}`: 401 + `NOT_FOUND` = "We could not find what you're looking
     for :/" (`routers/chats.py:1645`, `constants.py:79`).
-  - POST `/{id}`: 401 + `ACCESS_PROHIBITED` — chat missing/inaccessible
-    (`routers/chats.py:1718-1722`) AND foreign chat without write access
+  - POST `/{id}`: 401 + `ACCESS_PROHIBITED` — chat missing (`chat is None`,
+    `routers/chats.py:1718-1722`) AND foreign chat without write access
     (`:1663`, `:1673`). Never `NOT_FOUND`.
   - GET `/{id}/pinned` and POST `/{id}/pin`: 401 + `DEFAULT()` =
     `'Something went wrong :/'` (`routers/chats.py:2040`, `:2061`;
-    `DEFAULT = _error_message`, `constants.py:41`, no-arg return `:14-16`).
+    `DEFAULT = _error_message`, `constants.py:41`, no-arg return `:16-18`).
     NOT an empty string.
+  - GET `/share/{share_id}`: 401 + `ACCESS_PROHIBITED` when a user resolved
+    but cannot read the share, `INVALID_TOKEN` when `user` is falsy
+    (`routers/chats.py:1407-1410`). `get_optional_verified_user`
+    (`:142-150`) swallows auth `HTTPException`s to `user=None`, so an
+    expired/unverified PKCE session surfaces here as `INVALID_TOKEN` —
+    same string as an anonymous request.
   - DELETE: 404 + `NOT_FOUND` when not found (`:1997-2001`); 401 +
     `ACCESS_PROHIBITED` when the user lacks `chat.delete` permission
     (`:1990-1994`).
@@ -49,10 +55,12 @@ to open-webui), combinations allowed.
     unresolvable or token `typ` is wrong (`:496-499`); `'Not authenticated'`
     when no bearer is present (`:458` — client bug); `ACCESS_PROHIBITED`
     for an unverified user (`:620-625`) — identical detail to the POST/
-    DELETE handler cases. `INVALID_TOKEN` (`constants.py:59`) is emitted
-    ONLY on the tunnel (`:435`) and API-key (`:569-570`, inside
-    `get_current_user_by_api_key`) paths — a PKCE session token never
-    produces it.
+    DELETE handler cases. `INVALID_TOKEN` (`constants.py:59`) fires on the
+    tunnel (`:435`) and API-key (`:569-570`, inside
+    `get_current_user_by_api_key`) paths, AND on the share route above
+    (`routers/chats.py:1409`) — so a dead PKCE session CAN surface as
+    `INVALID_TOKEN` there. On the `/{id}` routes with a valid session it
+    does not fire.
 - Why it's odd: status alone cannot distinguish "chat gone" from "session
   expired", and `ACCESS_PROHIBITED` means both "chat inaccessible"
   (handler) and "user unverified" (auth) — the detail body cannot either.
@@ -67,7 +75,12 @@ to open-webui), combinations allowed.
   - `ACCESS_PROHIBITED` → AMBIGUOUS: resolve with an authenticated
     session-validity check first; session valid → "chat unavailable",
     session dead/unverified → re-auth. Never map it blind either way.
-    Applies to POST `/{id}` and the DELETE permission case alike.
+    Applies to POST `/{id}`, the DELETE permission case, and the share
+    route alike.
+  - `INVALID_TOKEN` on GET `/share/{share_id}` → if Dokk holds a session,
+    run the session-validity check: dead → re-auth (rule 2); valid →
+    "chat unavailable". Anonymous (no session) → sign-in / "chat
+    unavailable", never a silent retry.
   - Unmatched detail → generic surfaced error; never silently mapped to
     either bucket.
   Status: `upstream-candidate` (distinct status/detail per failure class).
