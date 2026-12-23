@@ -523,7 +523,8 @@ private func parseCitation(json: String) -> (title: String, url: String)? {
         let source = obj["source"] as? [String: Any]
     else { return nil }
     let title = source["name"] as? String ?? "source"
-    let url = source["url"] as? String
+    let url =
+        source["url"] as? String
         ?? (obj["metadata"] as? [[String: Any]])?.first?["source"] as? String
         ?? ""
     return (title: title, url: url)
