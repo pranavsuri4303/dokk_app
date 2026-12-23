@@ -340,6 +340,36 @@ spike verdict lands before its start and the integrator swaps the decision.
   `<domain>.md` packs: endpoints, vendor pointers, unit/casing gotchas,
   exemplar paths, UI scope. Precision context, not repo rediscovery.
 
+### 6.1 Security skill set (user directive — security-focused app)
+
+Built in Phase 0.7 (informed by the skills-discovery spike), each a short
+checklist skill usable by any worker and by J7:
+
+- `/secret-scan` — diff-level scan: tokens, keys, verifiers, emails, fixture
+  scrub verification (R9); runs on every lane and every merge.
+- `/auth-review` — PKCE/session checklist: loopback-only, state-before-success,
+  no browser markers, refresh single-flight, Keychain/0600 storage, no argv
+  secrets, redacted Debug/errors.
+- `/ffi-safety` — flat types, no panics across FFI, callback thread-safety,
+  runtime discipline (no block_on-in-runtime), cancellation.
+- `/dep-audit` — new dependency gate: maintenance, license, unsafe surface,
+  rustls-only TLS, WASM impact (used by spike adoptions).
+- `/swift-concurrency` — Sendable/@MainActor hops, task storage/cancellation,
+  stale-state guards (P4).
+
+### 6.2 AGENTS.md context files + token efficiency (user directive)
+
+- **Per-crate `AGENTS.md`** (crates/*/AGENTS.md, apple/AGENTS.md): 30–60 lines
+  each — ownership, seams, exemplars, gates, stop conditions. Workers read
+  their crate's file + domain pack instead of exploring the repo. Mirrors the
+  community AGENTS.md convention so any agent tooling finds them.
+- **Model-tier alignment**: T3 haiku workers get *only* their job card + pack +
+  exemplar (no repo tours); schema-enforced outputs; effort low. T2 gets pack +
+  invariants. T1 gets full audit context. Prompts reference files by path
+  instead of inlining content — context is pulled, not pushed.
+- **Budget discipline**: waves declare a token budget; J10 coverage updates and
+  secret greps are scripts, not LLM calls; verifiers read diffs, not whole files.
+
 ---
 
 ## 7. Git hygiene & process workflow (binding)
