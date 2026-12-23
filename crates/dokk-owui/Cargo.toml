@@ -28,7 +28,19 @@ tokio = { version = "1", default-features = false, features = ["sync"] }
 [lints]
 workspace = true
 
+[features]
+# Native-only realtime transport (socketio-next). Gated here rather than in
+# target-cfg because it is a Cargo feature flag; the dep it enables is itself
+# target-cfg-gated below so the feature is a no-op on wasm targets.
+realtime = ["dep:socketio-next"]
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { version = "0.13.3", default-features = false, features = ["json", "stream", "rustls"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "io-util", "time"] }
 rand = "0.9.5"
+# Adopted per docs/spikes/socketio-client.md (2026-12-23): exact pin, rustls
+# only, websocket-only direct connect, auth_with for token rotation. The dep
+# lives here under cfg(not(wasm32)) and is enabled by the `realtime` feature.
+socketio-next = { version = "=0.2.1", default-features = false, features = [
+    "rustls",
+], optional = true }
