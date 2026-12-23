@@ -53,9 +53,12 @@ capabilities and never reimplements them; Dokk adds only what a server cannot pr
 > auto-refreshed every 15 minutes. Never point an API key at the socket.io transport.
 >
 > **3. The agentic loop is server-side.** `POST /api/chat/completions` MUST include
-> `chat_id`, `id`, `session_id`, and `stream: true` so Open WebUI runs its own
+> `chat_id`, `id`, and `stream: true` so Open WebUI runs its own
 > MCP / RAG / open-terminal / subagent loop and streams deltas over `/ws/socket.io`
-> (`events:chat` join). Dokk never orchestrates tools, RAG, or agents client-side.
+> (`events:chat` join). `session_id` is the **socket.io connection id (sid)** —
+> required whenever a realtime connection exists, omitted when no socket is
+> connected, and NEVER fabricated (vendor ground truth: audit §2.1).
+> Dokk never orchestrates tools, RAG, or agents client-side.
 >
 > **4. `/openapi.json` is disabled in prod** (`ENV=prod`) on rocket-server.
 > The versioned contract moves to per-domain slices at `docs/api/domains/` in

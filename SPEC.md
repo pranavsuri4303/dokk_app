@@ -92,7 +92,8 @@ Exit criteria:
 - `dokk models` lists server models.
 - `dokk chats` lists real chats and flattens real DAGs.
 - `dokk ask` completes a full streaming round-trip (server-side agentic loop,
-  deltas over socket.io with the mandatory `chat_id`/`id`/`session_id`/`stream` body).
+  deltas over socket.io with the `chat_id`/`id`/`stream` body plus `session_id` =
+  the socket.io sid whenever a realtime connection exists — audit §2.1).
 - Unit tests cover DAG edge cases: branching, mid-branch `currentId`, orphans,
   and both timestamp units.
 - `make check` green.
