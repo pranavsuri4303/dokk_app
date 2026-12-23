@@ -22,9 +22,13 @@ export const meta = {
 // SAME script + args — the Resume scout skips journal-recorded stages.
 // Merges are NOT done here; integrator runs /merge-train from the journal.
 
-const wave = args.wave
-const lanes = args.domains
-const maxFixRounds = args.maxFixRounds || 1
+const A = typeof args === 'string' ? JSON.parse(args) : (args || {})
+const wave = A.wave
+const lanes = A.domains
+if (!wave || !Array.isArray(lanes) || !lanes.length) {
+  throw new Error('wave-runner args must be {wave, domains:[{key,slug,layer,model,effort,agentType,ownership,job}]}')
+}
+const maxFixRounds = A.maxFixRounds || 1
 const ROOT = '/Users/pranav/Developer/dokk_app'
 
 const RESUME_SCHEMA = {

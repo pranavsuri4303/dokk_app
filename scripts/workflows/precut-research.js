@@ -12,8 +12,12 @@ export const meta = {
 // vendor initialized; agents write disjoint files there and run NO git ops.
 // After the run: integrator reviews the diff, runs make contract + gates,
 // commits, and ff-merges BEFORE launching the wave runner.
-const wave = args.wave
-const domains = args.domains
+const A = typeof args === 'string' ? JSON.parse(args) : (args || {})
+const wave = A.wave
+const domains = A.domains
+if (!wave || !Array.isArray(domains) || !domains.length) {
+  throw new Error('precut-research args must be {wave, domains:[...]}')
+}
 
 const PACK_SCHEMA = {
   type: 'object', required: ['domain', 'pack_path', 'endpoints', 'notes'],
