@@ -29,19 +29,45 @@ import Foundation
         /// Release builds never read the CLI store; in-app login replaces this.
         private static func seedFromCLISession() {
             let store = KeychainSessionStore()
-            guard store.load() == nil else { return }
-            let url = URL(fileURLWithPath: NSHomeDirectory())
-                .appendingPathComponent(".dokk/credentials.json")
-            guard let data = try? Data(contentsOf: url),
-                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                let session = obj["session"] as? [String: Any],
-                session["access_token"] != nil,
+            if let stored = store.load(),
+                let sobj = try? JSONSerialization.jsonObject(with: Data(stored.utf8))
+                    as? [String: Any],
+                let st = sobj["tokens"] as? [String: Any],
+                let sexp = st["expires_at_unix_ms"] as? Int64
+            {
+                // Adopt the CLI session only when it is newer than the stored
+                // one (re-login after expiry); never clobber a fresher blob.
+                guard let cexp = cliSession()?["expires_at_unix_ms"] as? Int64,
+                    cexp > sexp
+                else { return }
+            }
+            guard let session = cliSession(),
                 let blob = try? JSONSerialization.data(
                     withJSONObject: [
                         "version": 1, "tokens": session,
                     ] as [String: Any])
             else { return }
             store.save(blob: String(data: blob, encoding: .utf8) ?? "")
+        }
+
+        private static func cliSession() -> [String: Any]? {
+            // Sim processes home into the device data dir; the runtime exports
+            // the host home for exactly this kind of demo convenience.
+            #if targetEnvironment(simulator)
+                let home =
+                    ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"]
+                    ?? NSHomeDirectory()
+            #else
+                let home = NSHomeDirectory()
+            #endif
+            let url = URL(fileURLWithPath: home)
+                .appendingPathComponent(".dokk/credentials.json")
+            guard let data = try? Data(contentsOf: url),
+                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let session = obj["session"] as? [String: Any],
+                session["access_token"] != nil
+            else { return nil }
+            return session
         }
 
         /// Expose the controller for direct access by streaming consumers that

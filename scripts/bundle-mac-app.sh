@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# bundle-mac-app.sh — assemble build/DokkMac.app from a SwiftPM release build.
+# bundle-mac-app.sh — assemble build/DokkMac.app from a SwiftPM build
+# (release by default; DOKK_APP_CONFIG=debug for the demo/dev app).
 # No Xcode project required. Invoked by `make app` and `scripts/release.sh`.
-# Honours DOKK_VERSION, DOKK_BUILD, DOKK_CODESIGN_IDENTITY.
+# Honours DOKK_VERSION, DOKK_BUILD, DOKK_CODESIGN_IDENTITY, DOKK_APP_CONFIG.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,6 +15,7 @@ VERSION="${DOKK_VERSION:-0.1.0}"
 BUILD_NUMBER="${DOKK_BUILD:-1}"
 MIN_MACOS="14.0"
 CODESIGN_IDENTITY="${DOKK_CODESIGN_IDENTITY:--}"   # "-" = ad-hoc; set a stable cert to avoid Keychain re-prompts
+CONFIG="${DOKK_APP_CONFIG:-release}"   # debug = demo/dev app (DEBUG-only conveniences active)
 OUT="build/${APP_NAME}.app"
 
 command -v swift >/dev/null 2>&1 || { echo "error: swift not found (install Xcode CLT)" >&2; exit 1; }
@@ -22,14 +24,14 @@ if [[ ! -d apple/Binaries/DokkCore.xcframework ]] || ! compgen -G 'apple/Binding
     exit 1
 fi
 
-echo "==> swift build -c release --product ${EXECUTABLE} (apple/)"
+echo "==> swift build -c ${CONFIG} --product ${EXECUTABLE} (apple/)"
 (
     cd apple
-    swift build -c release --product "${EXECUTABLE}"
+    swift build -c "${CONFIG}" --product "${EXECUTABLE}"
 )
-BIN_DIR="$(cd apple && swift build -c release --show-bin-path)"
+BIN_DIR="$(cd apple && swift build -c "${CONFIG}" --show-bin-path)"
 BIN="${BIN_DIR}/${EXECUTABLE}"
-[[ -x "$BIN" ]] || { echo "error: missing release binary at $BIN" >&2; exit 1; }
+[[ -x "$BIN" ]] || { echo "error: missing ${CONFIG} binary at $BIN" >&2; exit 1; }
 
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
