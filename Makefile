@@ -4,7 +4,7 @@
 CARGO ?= cargo
 PYTHON ?= python3
 
-.PHONY: help fmt fmt-check lint test tokens tokens-check check cli ffi clean
+.PHONY: help fmt fmt-check lint test tokens tokens-check secret-check check cli ffi release clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -33,13 +33,19 @@ contract: ## Regenerate the aggregated OpenAPI contract from per-domain slices
 contract-check: ## Fail if the generated contract is stale
 	$(PYTHON) scripts/gen-contract.py --check
 
-check: fmt-check lint test tokens-check contract-check ## Full pre-commit gate (what CI runs)
+secret-check: ## Fail if tracked files contain credential-shaped values (R9)
+	./scripts/secret-scan.sh
+
+check: fmt-check lint test tokens-check contract-check secret-check ## Full pre-commit gate (what CI runs)
 
 cli: ## Run the Dokk CLI, e.g. make cli -- -- ARGS="models"
 	$(CARGO) run -p dokk-cli -- $(ARGS)
 
 ffi: ## Build the UniFFI XCFramework for macOS + iOS
 	./scripts/build-xcframework.sh
+
+release: ## Gate + build all platform artifacts in parallel → build/release/v<version>/
+	./scripts/release.sh
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
