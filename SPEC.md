@@ -64,6 +64,25 @@ The CLI bypasses UniFFI and talks to `dokk-owui` directly over the same async
 transport. `dokk-local` is wired into the macOS app (and, cfg-gated, into
 `dokk-core`); it never appears in the iOS or WASM build graph.
 
+## Execution — full-client port plan
+
+The milestones below are executed through `docs/plans/full-client-port.md` (v2):
+Phase 0 sequential scaffold/fix PRs → Phase 1 chat-first wedge (M1+M2) → Phase 2
+swarm sub-waves covering all remaining OWUI domains → Phase 3 macOS-native tools
+(M3) and polish/CLI parity (M4). Binding additions:
+
+- **Product principles P1–P5** (plan §0): Dokk extends Open WebUI — parity is the
+  floor, not the ceiling. Dokk-native features (plan §5.4: DAG branch navigation,
+  command palette, offline cache/outbox, local search, notifications) are
+  first-class. Wire types never reach SwiftUI; the FFI record surface is the
+  product API; every UI lane meets the P4 UX quality bar.
+- **Ground truth:** contract fields are evidenced from the SHA-pinned
+  `vendor/open-webui` submodule (v0.14.3) or recorded live observations — never
+  from assumption. The 2026-12-23 audits (`docs/plans/audit-2026-12-23.md`)
+  supersede earlier hand-written contract claims where they conflict.
+- **Coverage tracking:** `docs/coverage.md` matrix (domains × contract/owui/ffi/
+  cli/ui), initialized in Phase 0.7 and updated by the merge train.
+
 ## Milestones
 
 ### M1 — OWUI client core

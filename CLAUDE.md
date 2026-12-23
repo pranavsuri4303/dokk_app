@@ -34,8 +34,12 @@ capabilities and never reimplements them; Dokk adds only what a server cannot pr
 
 > **Non-negotiable.** Every change that touches `crates/dokk-owui`, `crates/dokk-core`,
 > `crates/dokk-cli`, or `apple/**` is reviewed against these five rules. Violations are
-> blocking findings from the `reviewer` agent. The versioned contract lives at
-> `docs/api/openapi-subset.json`.
+> blocking findings from the `reviewer` agent. The versioned contract lives in
+> per-domain slices at `docs/api/domains/<domain>.json`, aggregated into
+> `docs/api/openapi-subset.json` by `make contract` (generated — never hand-edit).
+> During the port transition (until Phase 0.6 of the port plan lands) the existing
+> `docs/api/openapi-subset.json` remains the interim contract; known-invented fields
+> are flagged in `docs/plans/audit-2026-12-23.md`.
 
 > **1. Chat history is a DAG, not a list.** `chat.history.messages` is a UUID-keyed map;
 > each message carries `parentId` / `childrenIds`, and the active pointer is camelCase
@@ -54,12 +58,39 @@ capabilities and never reimplements them; Dokk adds only what a server cannot pr
 > (`events:chat` join). Dokk never orchestrates tools, RAG, or agents client-side.
 >
 > **4. `/openapi.json` is disabled in prod** (`ENV=prod`) on rocket-server.
-> `docs/api/openapi-subset.json` in this repo IS the versioned contract. NEVER invent
-> undocumented fields; anything not in the contract is treated as absent.
+> The per-domain contract slices in `docs/api/domains/` ARE the versioned contract
+> (aggregate: `docs/api/openapi-subset.json`, generated). NEVER invent undocumented
+> fields; anything not in the contract is treated as absent. **Ground truth:** every
+> contract field must cite the vendored server source
+> (`vendor/open-webui`, SHA-pinned to v0.14.3) via `x-source`, or a recorded live
+> observation. The vendor source outranks any hand-written contract text.
 >
 > **5. Subagents are Open WebUI Workspace Models on rocket-server.** Dokk selects them by
 > model id and renders their tool / citation events natively. There is no client-side
 > agent loop and no Dokk-side subagent registry.
+
+## Full-client port — binding execution plan
+
+The repo is executing `docs/plans/full-client-port.md` (v2, finalized 2026-12-23
+after four audits; findings register: `docs/plans/audit-2026-12-23.md`). All
+parallel/swarm work is governed by it. Key points every agent must know:
+
+- **Product principles P1–P5** (plan §0): OWUI is the floor, not the ceiling —
+  Dokk-native features are first-class; wire types never reach SwiftUI; new
+  capability is additive behind existing seams; every UI lane meets the P4 UX
+  quality bar; OWUI version bumps follow plan §7.1.
+- **Invariants R1–R9** (plan §2, mirrored to `docs/agents/_invariants.md` in
+  Phase 0.7): domain-file ownership, shared-file freeze (integrator-only),
+  contract-first per-domain slices, mandatory wire-shape tests, flat FFI types,
+  `NotImplemented` stubs (never `todo!()`), WASM cfg-gating, no client-side
+  orchestration, zero secrets.
+- **Reference source:** `vendor/open-webui` submodule, SHA-pinned to
+  `dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5` (v0.14.3). In a fresh worktree run
+  `git submodule update --init --depth 1` before reading it. Never modify vendor/.
+- **Process:** lanes branch `feat/<domain>-<layer>`, work in isolated worktrees,
+  pass `make check` + reviewer APPROVE, and merge one at a time via the
+  integrator's merge train (plan §7). PRs are merged by the user via printed
+  `gh` commands.
 
 ## Build and test commands
 
@@ -93,7 +124,7 @@ make ffi          # ./scripts/build-xcframework.sh → Swift XCFramework
 - Local fallback: Ollama at `http://localhost:11434`.
 - Models on rocket-server: heavy = `qwen4-max`, `qwen3.8-max`, `deepseek-v4-pro`,
   `glm-5.4`; fast/subagent = `qwen3.8-flash`, `deepseek-v4.1-flash`, `qwen3.6-flash`.
-- GitHub: private repo `pranavsuri4303/dokk`, branch `main`.
+- GitHub: private repo `pranavsuri4303/dokk_app` (origin), branch `main`.
 
 ## Mandatory git rules
 
