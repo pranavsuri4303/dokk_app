@@ -14,8 +14,8 @@ per domain, tokens-only styling, and the P4 UX quality bar.
   generated UniFFI bindings once Lane 1.5 lands. Mirror types (`DokkModel`,
   `DokkChat`, `DokkMessage`, `DokkStreamEvent`) are temporary — the generated
   bindings types will supersede them.
-- **`Shared/ChatListModel.swift`** — `@Observable` view model for the chat list.
-  Paging, refresh, and stub-data fallback.
+- **`Shared/ChatListModel.swift`** — `ObservableObject` view model for the chat
+  list (`@Observable` migration is Lane 1.5 work). Paging, refresh, stub-data fallback.
 - **`Shared/Views/ChatListView.swift`** — Chat list UI: loading/empty/error states,
   navigation, model-display names.
 - **`Shared/Views/MessageBubbleView.swift`** — Message rendering with role-aware

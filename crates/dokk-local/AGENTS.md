@@ -10,11 +10,12 @@ other targets.
 
 ## Key seams (read before starting)
 
-- **`src/git.rs`** — `RepoBrowser` wrapping `gix` 0.73. `open/reopen(dir)`,
-  `status()` (→ `Vec<FileState>` with staged/unstaged diff), `branches()`,
-  `commits(n)`, context diff by file. Owned by Phase 3 (M3/M4).
-- **`src/pty.rs`** — `PtySession` wrapping `portable-pty` 0.9. `spawn(shell)`,
-  `resize(cols, rows)`, `read(buf)` / `write(input)`, `exit_status`. Owned by
+- **`src/git.rs`** — `RepoBrowser` wrapping `gix` 0.73. `open(path)`,
+  `status()` (→ `Result<Vec<FileStatus>, LocalError>`), `branches()`,
+  `log(limit)`, `diff_worktree(path)`. Owned by Phase 3 (M3/M4).
+- **`src/pty.rs`** — `PtySession` wrapping `portable-pty` 0.9. `spawn(...)`,
+  `resize(cols, rows)`, `read(buf)` / `write(bytes)`, `try_wait()`
+  (→ `Result<Option<ExitStatus>, LocalError>`), `kill()`. Owned by
   Phase 3 PTY terminal UI lane.
 - **`src/ollama.rs`** — `OllamaClient` at `http://localhost:11434`. `list_models()`,
   `chat_stream()`, SSE chunk parsing. Used as fallback when rocket-server is
