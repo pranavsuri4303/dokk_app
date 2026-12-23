@@ -427,18 +427,14 @@ final class ControllerStreamSource: ChatStreamModel.StreamSource, @unchecked Sen
         }
 
         // Lock usage is scoped and non-recursive: safe in sendable context.
-        lock.lock()
-        activeListeners[listenerId] = listener
-        lock.unlock()
+        lock.withLock { activeListeners[listenerId] = listener }
 
         let task = Task { [weak self] in
             guard let self else { return }
             do {
                 let subscription = try await self.controller.subscribe(
                     chatId: chatId, listener: listener)
-                self.lock.lock()
-                self.activeSubscription = subscription
-                self.lock.unlock()
+                self.lock.withLock { self.activeSubscription = subscription }
             } catch {
                 continuation.finish()
             }
@@ -453,16 +449,14 @@ final class ControllerStreamSource: ChatStreamModel.StreamSource, @unchecked Sen
     }
 
     private func removeListener(id: ObjectIdentifier) {
-        lock.lock()
-        activeListeners.removeValue(forKey: id)
-        lock.unlock()
+        _ = lock.withLock { activeListeners.removeValue(forKey: id) }
     }
 
     private func cancelSubscription() {
-        lock.lock()
-        let sub = activeSubscription
-        activeSubscription = nil
-        lock.unlock()
+        let sub = lock.withLock {
+            defer { activeSubscription = nil }
+            return activeSubscription
+        }
         sub?.cancel()
     }
 }

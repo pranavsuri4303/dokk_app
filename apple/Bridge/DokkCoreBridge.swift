@@ -204,16 +204,14 @@ import Foundation
         }
 
         func attach(_ subscription: DokkSubscription) {
-            lock.lock()
-            self.subscription = subscription
-            lock.unlock()
+            lock.withLock { self.subscription = subscription }
         }
 
         func cancel() {
-            lock.lock()
-            let subscription = self.subscription
-            self.subscription = nil
-            lock.unlock()
+            let subscription = lock.withLock {
+                defer { self.subscription = nil }
+                return self.subscription
+            }
             subscription?.cancel()
         }
 
