@@ -29,30 +29,47 @@ to open-webui), combinations allowed.
 
 ## UC-2 — Unknown/inaccessible chat GET/POST returns 401, not 404
 
-- Evidence (all at the pinned SHA; details DIFFER per route):
-  - GET `/{id}`: 401 + `ERROR_MESSAGES.NOT_FOUND`
-    (`vendor/open-webui/backend/open_webui/routers/chats.py:1645`,
-    `backend/open_webui/constants.py:79`).
-  - POST `/{id}`: 401 + `ERROR_MESSAGES.ACCESS_PROHIBITED`
-    (`routers/chats.py:1718-1722`) — NOT `NOT_FOUND`.
-  - GET `/{id}/pinned` and POST `/{id}/pin`: 401 + `ERROR_MESSAGES.DEFAULT()`
-    (empty detail) (`routers/chats.py:2040`, `:2061`).
-  - DELETE genuinely 404s (`:1997-2001`).
-  - Auth layer emits the SAME 401 status before handlers run:
-    `INVALID_TOKEN`/`UNAUTHORIZED` (`utils/auth.py:435`, `:531-532`,
-    `:569-570`) and `ACCESS_PROHIBITED` for an unverified user
-    (`:620-625`) — identical detail to the POST handler case.
+- Evidence (all at the pinned SHA; details DIFFER per route and per layer;
+  paths relative to `vendor/open-webui/backend/open_webui/`):
+  - GET `/{id}`: 401 + `NOT_FOUND` = "We could not find what you're looking
+    for :/" (`routers/chats.py:1645`, `constants.py:79`).
+  - POST `/{id}`: 401 + `ACCESS_PROHIBITED` — chat missing/inaccessible
+    (`routers/chats.py:1718-1722`) AND foreign chat without write access
+    (`:1663`, `:1673`). Never `NOT_FOUND`.
+  - GET `/{id}/pinned` and POST `/{id}/pin`: 401 + `DEFAULT()` =
+    `'Something went wrong :/'` (`routers/chats.py:2040`, `:2061`;
+    `DEFAULT = _error_message`, `constants.py:41`, no-arg return `:14-16`).
+    NOT an empty string.
+  - DELETE: 404 + `NOT_FOUND` when not found (`:1997-2001`); 401 +
+    `ACCESS_PROHIBITED` when the user lacks `chat.delete` permission
+    (`:1990-1994`).
+  - Auth layer, session path (fires BEFORE handlers, same 401 status):
+    `UNAUTHORIZED` on expired/undecodable token (`utils/auth.py:531-532`);
+    literal `'Invalid token'` when the JWT decodes but the user is
+    unresolvable or token `typ` is wrong (`:496-499`); `'Not authenticated'`
+    when no bearer is present (`:458` — client bug); `ACCESS_PROHIBITED`
+    for an unverified user (`:620-625`) — identical detail to the POST/
+    DELETE handler cases. `INVALID_TOKEN` (`constants.py:59`) is emitted
+    ONLY on the tunnel (`:435`) and API-key (`:569-570`, inside
+    `get_current_user_by_api_key`) paths — a PKCE session token never
+    produces it.
 - Why it's odd: status alone cannot distinguish "chat gone" from "session
-  expired", and on POST the detail body cannot either — `ACCESS_PROHIBITED`
-  means both "chat inaccessible" (handler) and "user unverified" (auth).
+  expired", and `ACCESS_PROHIBITED` means both "chat inaccessible"
+  (handler) and "user unverified" (auth) — the detail body cannot either.
 - Dokk resolution (Phase 0.4 `DokkError` mapping; wire-test every variant):
   - `NOT_FOUND` → "chat unavailable" UI, no re-login.
-  - `INVALID_TOKEN`/`UNAUTHORIZED` → session refresh / re-auth (rule 2).
-  - empty detail (`DEFAULT`) on the pinned/pin routes → "chat unavailable"
-    (only the handler emits empty there).
+  - `UNAUTHORIZED` or literal `'Invalid token'` → session refresh / re-auth
+    (rule 2). `'Not authenticated'` → surface as client error, never re-auth.
+  - `'Something went wrong :/'` → "chat unavailable" ONLY on the
+    pinned/pin routes. The string is generic (also emitted at
+    `routers/chats.py:2256`, `:2372`, `:2570`, `:2591`, `:2663`) — never a
+    global mapping rule.
   - `ACCESS_PROHIBITED` → AMBIGUOUS: resolve with an authenticated
     session-validity check first; session valid → "chat unavailable",
     session dead/unverified → re-auth. Never map it blind either way.
+    Applies to POST `/{id}` and the DELETE permission case alike.
+  - Unmatched detail → generic surfaced error; never silently mapped to
+    either bucket.
   Status: `upstream-candidate` (distinct status/detail per failure class).
 
 ## UC-3 — Chat pin is a toggle-only route
@@ -64,8 +81,8 @@ to open-webui), combinations allowed.
 - Dokk resolution: UI reads current state via `GET /{id}/pinned`
   (`routers/chats.py:2032-2033`) before toggling; optimistic updates
   reconcile from server truth. That read (and the toggle itself) can 401
-  with empty detail — handle per UC-2. Status: `upstream-candidate`
-  (idempotent pin/unpin).
+  with the generic `'Something went wrong :/'` detail — handle per UC-2,
+  route-scoped. Status: `upstream-candidate` (idempotent pin/unpin).
 
 ## UC-4 — Chat list `sort_by` silently ignores unknown values
 
