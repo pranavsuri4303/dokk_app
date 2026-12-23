@@ -146,8 +146,6 @@ mod stub_tests {
 
     #[tokio::test]
     async fn every_stub_reports_not_implemented_with_owning_lane() {
-        assert_stub!(FoldersResource, "Lane 1.2");
-        assert_stub!(PinsResource, "Lane 1.2");
         assert_stub!(PromptsResource, "Wave 2a-1");
         assert_stub!(MemoriesResource, "Wave 2a-1");
         assert_stub!(NotesResource, "Wave 2a-1");
