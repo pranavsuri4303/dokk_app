@@ -3,8 +3,19 @@
 //! Covering payload spellings, token store, sequence tracking, envelope
 //! decoding, construction/stub behavior, and native engine operations.
 
+use serde_json::{json, Value};
+
 use super::*;
-use crate::realtime::EventData;
+use crate::auth::SessionTokens;
+use crate::error::OwuiError;
+use crate::realtime::{
+    EventData, EventEnvelope, RealtimeEvent, RealtimeTransport, DELTA_FUNCTION_CALL_ARGUMENTS,
+    DELTA_OUTPUT_TEXT, DELTA_REASONING_TEXT, ITEM_ADDED, ITEM_DONE, KIND_CHAT_COMPLETION,
+    KIND_CHAT_MESSAGE_ERROR, KIND_CHAT_TITLE, KIND_RESPONSE_COMPLETION, KIND_SOURCE, KIND_STATUS,
+};
+
+#[cfg(all(not(target_arch = "wasm32"), feature = "realtime"))]
+use std::time::Duration;
 
 fn envelope(kind: &str, data: Value) -> EventEnvelope {
     EventEnvelope {
