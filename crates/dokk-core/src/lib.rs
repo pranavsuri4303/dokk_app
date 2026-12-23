@@ -136,6 +136,10 @@ impl From<OwuiError> for DokkError {
                 tracing::warn!(%id, "corrupt chat DAG from server");
                 Self::Decode
             }
+            OwuiError::InvalidInput(msg) => {
+                tracing::warn!(%msg, "owui invalid input");
+                Self::Decode
+            }
             OwuiError::NotImplemented(hint) => Self::Unimplemented { hint },
         }
     }
