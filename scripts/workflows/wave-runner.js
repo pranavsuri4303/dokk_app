@@ -97,8 +97,8 @@ Run each gate; capture exit status and the LAST 15 lines of output (never the fu
 1. scripts/gate.sh make check
 2. python3 scripts/check-frozen-files.py --base main --domain ${l.ownership.join(' ')}
 3. scripts/gate.sh cargo check -p dokk-owui --target wasm32-unknown-unknown   (owui/ffi lanes only)
-${l.layer === 'ui' ? '4. swift build && swift test (in apple/) + ./scripts/swift-lint.sh\n' : ''}sha = git rev-parse HEAD (must equal ${head}; if not, report the actual sha).
-all_green = every applicable gate passed. ${JOURNAL_PUT(`${l.key}:gates:<sha>`)} Return structured output.`
+${l.layer === 'ui' ? '4. swift build && swift test (in apple/) + ./scripts/swift-lint.sh\n' : ''}sha = git rev-parse HEAD (report the ACTUAL sha even if it differs from ${head}).
+all_green = every applicable gate passed. Record with the key '${l.key}:gates:<sha>' REPLACING <sha> with the actual sha you measured: python3 ${ROOT}/scripts/wave-journal.py put ${wave} '<key>' --file <json>. Return structured output.`
 
 const results = await pipeline(
   lanes,
@@ -127,6 +127,7 @@ When done return: branch feat/${l.slug}, worktree absolute path, FULL commit sha
       g = await agent(gateBundlePrompt(l, impl, head),
         { label: `gates:${l.key}`, phase: 'Gates', schema: GATES_SCHEMA, model: 'haiku', effort: 'low' })
     } else log(`${l.key}: gates cached @${head.slice(0, 8)}`)
+    if (g && g.sha && g.sha !== head) head = g.sha  // trust the measured head
     let rounds = 0
     while (g && !g.all_green && rounds < maxFixRounds) {
       rounds++
