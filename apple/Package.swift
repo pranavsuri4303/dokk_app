@@ -35,5 +35,10 @@ let package = Package(
             dependencies: ["DokkShared"],
             path: "iOS"
         ),
+        .testTarget(
+            name: "DokkSharedTests",
+            dependencies: ["DokkShared"],
+            path: "Tests/DokkSharedTests"
+        ),
     ]
 )

@@ -29,7 +29,7 @@ public struct ChatListView: View {
                         .font(.dokkBody)
                         .foregroundStyle(DokkTheme.Palette.textSecondary)
                     Button("Retry") {
-                        Task { await model.load() }
+                        model.reload()
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(DokkTheme.Palette.accent)
@@ -38,20 +38,34 @@ public struct ChatListView: View {
                 .listRowBackground(Color.clear)
 
             case .loaded:
-                ForEach(model.chats) { chat in
-                    NavigationLink(value: chat) {
-                        VStack(alignment: .leading, spacing: DokkTheme.Spacing.xs) {
-                            Text(chat.title)
-                                .font(.dokkBodyStrong)
-                                .foregroundStyle(DokkTheme.Palette.text)
-                            Text(chat.updatedAt, format: .dateTime.month().day().hour().minute())
-                                .font(.dokkCaption)
-                                .foregroundStyle(DokkTheme.Palette.textMuted)
-                        }
-                        .padding(.vertical, DokkTheme.Spacing.xs)
+                if model.chats.isEmpty {
+                    VStack(spacing: DokkTheme.Spacing.xs) {
+                        Text("No chats yet")
+                            .font(.dokkHeadline)
+                            .foregroundStyle(DokkTheme.Palette.text)
+                        Text("Start a conversation and it will appear here.")
+                            .font(.dokkBody)
+                            .foregroundStyle(DokkTheme.Palette.textSecondary)
                     }
-                    .listRowBackground(DokkTheme.Palette.surface)
-                    .listRowSeparatorTint(DokkTheme.Palette.border)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, DokkTheme.Spacing.xl)
+                    .listRowBackground(Color.clear)
+                } else {
+                    ForEach(model.chats) { chat in
+                        NavigationLink(value: chat) {
+                            VStack(alignment: .leading, spacing: DokkTheme.Spacing.xs) {
+                                Text(chat.title)
+                                    .font(.dokkBodyStrong)
+                                    .foregroundStyle(DokkTheme.Palette.text)
+                                Text(chat.updatedAt, format: .dateTime.month().day().hour().minute())
+                                    .font(.dokkCaption)
+                                    .foregroundStyle(DokkTheme.Palette.textMuted)
+                            }
+                            .padding(.vertical, DokkTheme.Spacing.xs)
+                        }
+                        .listRowBackground(DokkTheme.Palette.surface)
+                        .listRowSeparatorTint(DokkTheme.Palette.border)
+                    }
                 }
             }
         }
@@ -59,28 +73,74 @@ public struct ChatListView: View {
         .background(DokkTheme.Palette.background)
         .navigationTitle("Chats")
         .task {
-            if model.state == .idle { await model.load() }
+            if model.state != .loaded { await model.load() }
         }
+        .onDisappear { model.cancelLoad() }
         .navigationDestination(for: DokkChat.self) { chat in
             MessageListView(chat: chat, model: model)
         }
     }
 }
 
+private struct MessageLoadKey: Hashable {
+    let chatId: String
+    let attempt: Int
+}
+
 /// Conversation view: message bubbles plus a minimal composer.
 struct MessageListView: View {
     let chat: DokkChat
     @ObservedObject var model: ChatListModel
+    @State private var loadAttempt = 0
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: DokkTheme.Spacing.lg) {
-                    ForEach(model.messages) { message in
-                        MessageBubbleView(message: message)
+                switch model.messageState {
+                case .idle, .loading:
+                    ProgressView("Loading messages…")
+                        .controlSize(.regular)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, DokkTheme.Spacing.xl)
+
+                case .failed(let message):
+                    VStack(alignment: .leading, spacing: DokkTheme.Spacing.sm) {
+                        Text("Could not load messages")
+                            .font(.dokkHeadline)
+                            .foregroundStyle(DokkTheme.Palette.text)
+                        Text(message)
+                            .font(.dokkBody)
+                            .foregroundStyle(DokkTheme.Palette.textSecondary)
+                        Button("Retry") {
+                            loadAttempt += 1
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(DokkTheme.Palette.accent)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(DokkTheme.Spacing.lg)
+
+                case .loaded:
+                    if model.messages.isEmpty {
+                        VStack(spacing: DokkTheme.Spacing.xs) {
+                            Text("No messages yet")
+                                .font(.dokkBodyStrong)
+                                .foregroundStyle(DokkTheme.Palette.text)
+                            Text("Send a message to start the conversation.")
+                                .font(.dokkBody)
+                                .foregroundStyle(DokkTheme.Palette.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, DokkTheme.Spacing.xl)
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: DokkTheme.Spacing.lg) {
+                            ForEach(model.messages) { message in
+                                MessageBubbleView(message: message)
+                            }
+                        }
+                        .padding(.vertical, DokkTheme.Spacing.lg)
                     }
                 }
-                .padding(.vertical, DokkTheme.Spacing.lg)
             }
             .background(DokkTheme.Palette.background)
 
@@ -89,12 +149,18 @@ struct MessageListView: View {
                 .overlay(alignment: .top) {
                     Rectangle()
                         .fill(DokkTheme.Palette.border)
+                        // TODO(tokens): request borderWidth token
                         .frame(height: 1)
                 }
         }
         .navigationTitle(chat.title)
-        .task { await model.open(chat) }
+        .task(id: MessageLoadKey(chatId: chat.id, attempt: loadAttempt)) {
+            await model.open(chat)
+        }
+        .onDisappear { model.cancelSend() }
     }
+
+    private var canCompose: Bool { model.messageState == .loaded }
 
     private var composer: some View {
         HStack(spacing: DokkTheme.Spacing.sm) {
@@ -108,24 +174,33 @@ struct MessageListView: View {
                 .clipShape(RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
+                        // TODO(tokens): request borderWidth token
                         .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
                 )
+                .disabled(!canCompose)
 
-            Button {
-                Task { await model.send(chatId: chat.id, modelId: model.activeModelId) }
-            } label: {
-                if model.isStreaming {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
+            if model.isStreaming {
+                Button {
+                    model.cancelSend()
+                } label: {
+                    Image(systemName: "stop.circle.fill")
+                        .font(.dokkTitle)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(DokkTheme.Palette.accent)
+                .accessibilityLabel("Stop")
+            } else {
+                Button {
+                    model.send(chatId: chat.id, modelId: model.activeModelId)
+                } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.dokkTitle)
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(DokkTheme.Palette.accent)
+                .disabled(!canCompose || model.draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityLabel("Send")
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(DokkTheme.Palette.accent)
-            .disabled(model.isStreaming || model.draft.trimmingCharacters(in: .whitespaces).isEmpty)
-            .accessibilityLabel("Send")
         }
         .padding(DokkTheme.Spacing.md)
     }

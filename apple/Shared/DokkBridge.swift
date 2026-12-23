@@ -8,6 +8,8 @@ import Foundation
 public struct DokkModel: Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
+    /// Mirror-only field: `DokkModel.provider` will be mapped or dropped when
+    /// the generated UniFFI bindings arrive (Lane 1.5).
     public let provider: String
 
     public init(id: String, name: String, provider: String) {
@@ -65,10 +67,11 @@ public struct MockDokkBridge: DokkBridgeProtocol {
     public init() {}
 
     public func fetchModels() async -> [DokkModel] {
+        // Rocket-server Open WebUI workspace model ids (see CLAUDE.md).
         [
-            DokkModel(id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5", provider: "anthropic"),
-            DokkModel(id: "gpt-4o", name: "GPT-4o", provider: "openai"),
-            DokkModel(id: "llama3.1:8b", name: "Llama 3.1 8B", provider: "ollama"),
+            DokkModel(id: "qwen3.8-max", name: "Qwen 3.8 Max", provider: "open-webui"),
+            DokkModel(id: "qwen3.8-flash", name: "Qwen 3.8 Flash", provider: "open-webui"),
+            DokkModel(id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", provider: "open-webui"),
         ]
     }
 
@@ -100,16 +103,38 @@ public struct MockDokkBridge: DokkBridgeProtocol {
 
     public func send(prompt: String, chatId: String, modelId: String) async -> AsyncStream<DokkStreamEvent> {
         AsyncStream { continuation in
+            let reply = "Mock reply to \"\(prompt)\": real streaming responses arrive "
+                + "through the UniFFI bridge in Milestone 2."
             let task = Task {
-                let reply = "Mock reply to \"\(prompt)\": real streaming responses arrive "
-                    + "through the UniFFI bridge in Milestone 2."
                 for word in reply.split(separator: " ") {
-                    if Task.isCancelled { break }
+                    guard !Task.isCancelled else {
+                        continuation.finish()
+                        return
+                    }
                     continuation.yield(.delta("\(word) "))
-                    try? await Task.sleep(nanoseconds: 40_000_000)
+                    do {
+                        try await Task.sleep(nanoseconds: 40_000_000)
+                    } catch {
+                        continuation.finish()
+                        return
+                    }
+                }
+                // Cancellation via onTermination must stop all further yields,
+                // including the trailing tool/citation/done events.
+                guard !Task.isCancelled else {
+                    continuation.finish()
+                    return
                 }
                 continuation.yield(.tool(name: "web.search"))
+                guard !Task.isCancelled else {
+                    continuation.finish()
+                    return
+                }
                 continuation.yield(.citation(title: "Dokk docs", url: "https://example.com/docs"))
+                guard !Task.isCancelled else {
+                    continuation.finish()
+                    return
+                }
                 continuation.yield(.done)
                 continuation.finish()
             }
