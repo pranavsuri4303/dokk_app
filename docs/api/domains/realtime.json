@@ -119,7 +119,7 @@
         "response.output_item.added": {
           "fields": ["type", "output_index", "item", "sequence"],
           "note": "item is an OR-style output item (function_call / reasoning / message). Dokk maps to RealtimeEvent::ToolItem{completed:false}.",
-          "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:5844-5850 (function_call), :5980-5986 (reasoning), :5454-5458 (sequence)"
+          "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:5835-5850 (function_call item + emit_response_completion_event), :5980-5986 (reasoning), :5454-5458 (sequence)"
         },
         "response.output_item.done": {
           "fields": ["type", "output_index", "item", "sequence"],
@@ -175,11 +175,11 @@
       },
       "access:updated": {
         "envelope": "{data: {type: 'access:updated'}} — no chat_id, no message_id, no inner data",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:696 (disconnect_sessions_for_users, to=sid before disconnect); routers/users.py:487 (default-permissions change, broadcast)"
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:690-696 (disconnect_sessions_for_users, to=sid before disconnect); routers/users.py:487 (default-permissions change, broadcast)"
       },
       "notifications:changed": {
         "envelope": "{data: {type: 'notifications:changed'}} — data only",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/notifications.py:89 (emit_changes, room=user:{user_id})"
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/notifications.py:84-89 (emit_changes, room=user:{user_id})"
       },
       "note:updated": {
         "envelope": "{data: {type: 'note:updated', data: <note.model_dump()>}} — data only; payload opaque to Dokk",
@@ -191,7 +191,7 @@
       },
       "chat:presence": {
         "envelope": "{chat_id, shared: true, data: {type: 'chat:presence', data: {users: [{id, name}]}}} — no message_id",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:290-301 (publish_chat_presence, room=chat:{chat_id})"
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:265-301 (publish_chat_presence, room=chat:{chat_id})"
       },
       "chat:access": {
         "envelope": "{chat_id, shared: true, data: {type: 'chat:access', data: {}}} — no message_id",
@@ -289,27 +289,27 @@
         "event_types": {
           "response:completion": {
             "description": "Incremental assistant delta. Inner data.type is one of: response.output_text.delta, response.reasoning_text.delta, response.function_call_arguments.delta. Dokk decodes these as RealtimeEvent::Delta / ReasoningDelta.",
-            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1929-1930 (shared event), realtime.rs:55 (KIND_RESPONSE_COMPLETION), realtime.rs:68-72 (delta type constants)"
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1929-1930 (shared event); backend/open_webui/utils/middleware.py:5462,5397 (event_emitter with type 'response:completion')"
           },
           "chat:completion": {
             "description": "Snapshot / final-output event. Data carries {done, error?, usage?, finish_reason?, content, output, sequence}. When done is true, Dokk emits RealtimeEvent::Done. When output is present, Dokk emits RealtimeEvent::Snapshot.",
-            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1932-1939 (shared event with filtered keys: done, error, usage, finish_reason, content), realtime.rs:57 (KIND_CHAT_COMPLETION)"
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1932-1939 (shared event with filtered keys: done, error, usage, finish_reason, content); backend/open_webui/utils/middleware.py:5196,2566 (event_emitter with type 'chat:completion')"
           },
           "source": {
             "description": "RAG/knowledge citation. Data carries {source: {name, url}, document[], metadata[]}. Dokk emits RealtimeEvent::Source.",
-            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1922 (shared event), realtime.rs:59 (KIND_SOURCE)"
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1922 (shared event); backend/open_webui/utils/middleware.py:933 (event_emitter with type 'source')"
           },
           "status": {
             "description": "Server status update (e.g. tool execution state). Dokk emits RealtimeEvent::Status.",
-            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1921 (shared event), realtime.rs:61 (KIND_STATUS)"
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1921 (shared event); backend/open_webui/utils/middleware.py:1488 (event_emitter with type 'status')"
           },
           "chat:message:error": {
             "description": "Stream error reported by the server. Data carries {error: {content}}. Dokk emits RealtimeEvent::Error.",
-            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1926 (shared event), realtime.rs:63 (KIND_CHAT_MESSAGE_ERROR)"
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1926 (shared event); backend/open_webui/utils/middleware.py:5272,4564 (event_emitter with type 'chat:message:error')"
           },
           "chat:title": {
             "description": "Chat title update generated by the server. Dokk emits RealtimeEvent::Title.",
-            "x-source": "realtime.rs:65 (KIND_CHAT_TITLE)"
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:4232 (event_emitter with type 'chat:title')"
           },
           "chat:messages": {
             "description": "Full message list snapshot (not streamed per-token). Shared event; Dokk may decode in Lane 1.1.",

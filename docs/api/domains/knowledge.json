@@ -1250,7 +1250,7 @@
       "FileModelResponse": {
         "type": "object",
         "description": "Timestamps epoch SECONDS per :86-87 comments.",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/files.py:77-89 (FileModelResponse; extra='allow' at :88)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/files.py:77-89 (FileModelResponse; extra='allow' at :89)",
         "required": ["id", "user_id", "filename", "created_at"],
         "properties": {
           "id": { "type": "string" },

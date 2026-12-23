@@ -1,24 +1,29 @@
 # Coverage matrix — Dokk full-client port of Open WebUI v0.14.3
 
-Generated 2026-12-23 from the actual code (Phase 0.7 initialization).
+Generated 2026-12-23 from the actual code (Phase 0.7 initialization; counts
+re-verified against `check-wire-coverage.py` in the 2026-12-23 determinism spike).
 Each domain is tracked across five layers: **contract** (docs/api/domains/<d>.json),
 **owui** (crates/dokk-owui/src/resources/<d>.rs or equivalent), **ffi**
 (crates/dokk-core/src/ffi/<d>.rs), **cli** (crates/dokk-cli/src/cmd/<d>.rs),
 **ui** (apple/Shared/Features/<D>/ or Shared/Views/).
 
-Legend: **checked** = implemented (✅), **stub** = R6 placeholder returning
-NotImplemented/Unimplemented (stub), **not started** = no file exists or empty shell (--).
+Legend: **checked** = implemented (✅), **partial** = some contracted endpoints
+implemented (counts from `python3 scripts/check-wire-coverage.py`), **stub** =
+R6 placeholder returning NotImplemented/Unimplemented (stub), **not started** =
+no file exists or empty shell (--). "Pending" endpoints are contracted but not
+yet implemented — mining runs ahead of lanes (R3); the wire-coverage gate
+enforces implemented ⇒ tested, not contracted ⇒ implemented.
 
 | Domain | Wave | Contract | OWUI Client | FFI | CLI | Native UI |
 |---|---|---|---|---|---|---|
 | auths | Spine | ✅ | ✅ (PKCE flow in auth.rs: SessionTokens, PkceFlow, ensure_fresh_session, exchange, refresh) | stub (auths.rs: Unimplemented) | ✅ (login.rs: PKCE + --api-key-stdin; status.rs: whoami probe) | -- |
-| chats | Spine | ✅ | ✅ (ChatsResource: list + page/limit pagination + get + POST /{id} merge update + DELETE→bool + /params /tags PATCH + pinned list; DAG flatten_thread) | ✅ (chats.rs: list_chats + chat_messages with DAG flattening) | ✅ (chats.rs: list + show thread) | skeleton (ChatListView/@Observable over generated bindings + MockDokkBridge; streaming = lane 1.5b) |
-| models | Spine | ✅ | ✅ (ModelsResource: list + detail GET /api/v1/models/model; OwuiModel, OwuiModelDetail, OwuiAccessGrant, OwuiModelUser) | ✅ (models.rs: list_models) | ✅ (models.rs: list) | skeleton (generated bindings; detail UI later) |
+| chats | Spine | ✅ | ✅ (ChatsResource: list + page/limit pagination + get + POST /{id} merge update + DELETE→bool + /params /tags PATCH (top-level merge per vendor) + pinned list + children + folder move; DAG flatten_thread; 12 impl / 13 contracted, /list alias pending) | ✅ (chats.rs: list_chats + chat_messages with DAG flattening) | ✅ (chats.rs: list + show thread) | skeleton (ChatListView/@Observable over generated bindings + MockDokkBridge; streaming = lane 1.5b) |
+| models | Spine | ✅ | partial (2/25 contracted: list + detail GET /api/v1/models/model; OwuiModel, OwuiModelDetail, OwuiAccessGrant, OwuiModelUser; 23 pending) | ✅ (models.rs: list_models) | ✅ (models.rs: list) | skeleton (generated bindings; detail UI later) |
 | completions | Spine | ✅ | ✅ (completions.rs: stream_sse, CompletionRequest agentic + agentic_new_chat (parent_id:null, chat_id omitted), ChatChunk; rule-3 quad + new-chat path) | ✅ (completions.rs: send_message + send_message_with_socket_sid; new-chat FFI entry = lane 1.4) | ✅ (ask.rs: streaming, vendor-native new-chat path live-verified) | -- |
 | realtime | Spine | ✅ | ✅ (SocketIoRealtime over socketio-next =0.2.1 behind native-only `realtime` feature: CONNECT auth, user-join rotation, events:chat join/rejoin, per-emitter envelope variants, sequence gap→Resync; env-gated python-socketio fixture test) | stub (realtime.rs: Unimplemented; lane 1.4) | -- | -- |
 | folders | Spine | ✅ | ✅ (FoldersResource per vendor routers/folders.py; wire tests) | stub | -- | -- |
 | pins | Spine | ✅ | ✅ (PinsResource per vendor routers/pins.py; wire tests) | stub | -- | -- |
-| knowledge | 2a-1 | ✅ | ✅ (KnowledgeResource: list; KnowledgeEntry) | stub | -- | -- |
+| knowledge | 2a-1 | ✅ | partial (1/39 contracted: list; KnowledgeEntry; 38 pending lane 2a-1) | stub | -- | -- |
 | prompts | 2a-1 | -- | stub | stub | -- | -- |
 | memories | 2a-1 | -- | stub | stub | -- | -- |
 | notes | 2a-1 | -- | stub | stub | -- | -- |
@@ -73,9 +78,9 @@ NotImplemented/Unimplemented (stub), **not started** = no file exists or empty s
   connection). The latter is not UniFFI-exported.
 - **CLI** `repo_context.rs` is a Phase 3 / M4 stub returning `anyhow::bail!("...")`.
 - **CLI** `ask.rs` requires a PKCE session (rule 2 gate before transport call).
-- **UI** currently uses hand-written mirror types in `DokkBridge.swift` behind
-  `MockDokkBridge`; Lane 1.5 replaces both with generated UniFFI bindings +
-  bridge implementation.
+- **UI** Lane 1.5a landed generated UniFFI bindings + launchable apps
+  (`make app` / `make ios-sim`); `MockDokkBridge` remains behind the chat list
+  until Lane 1.5b lands the streaming chat UI over `DokkCoreBridge`.
 - **dokk-local** (Phase 3) has no coverage rows here — it is a Mac-native tools
   crate (git browser, PTY, Ollama fallback), not an OWUI domain. Its modules
   (`git.rs`, `pty.rs`, `ollama.rs`) are implemented with tests; FFI wiring is

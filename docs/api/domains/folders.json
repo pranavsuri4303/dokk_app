@@ -249,7 +249,7 @@
       "post": {
         "operationId": "updateFolderAccess",
         "summary": "Replace the folder's access grants (sharing)",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:645-697; FolderAccessGrantsForm :640-642; ChatShareMode = Literal['continue'] | None at models/shared_chats.py:14; grants validation :668-675; response :694-697",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:645-697 (update_folder_access_by_id); FolderAccessGrantsForm :640-642; ChatShareMode = Literal['continue'] | None at models/shared_chats.py:14; validate_access_grants call at routers/folders.py:668-675; return at routers/folders.py:694-697",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
@@ -293,7 +293,7 @@
       "get": {
         "operationId": "listFolderChats",
         "summary": "Chats inside a folder across ALL users (list/board view) — the folder chat row of record",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:703-813; params :707-718; workspace guards 422 :745-754; page query models/chats.py:2632-2776 (row build :2753-2776, columns :2726-2734); non-workspace query models/chats.py:2513-2550; router row enrichment folders.py:784-808; envelope :807-813; FOLDER_PAGE_SIZE=50 :64-65",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:703-813 (get_shared_folder_chats); params :707-718; workspace guards 422 :745-754; page query models/chats.py:2632-2776 (row build :2753-2776, columns :2726-2734); non-workspace query models/chats.py:2513-2550; router row enrichment routers/folders.py:784-808; envelope :807-813; FOLDER_PAGE_SIZE=50 :64-65",
         "security": [{ "bearerAuth": [] }],
         "description": "Rows are folder-scoped chat rows of RECORD for the folders domain (this is the ONLY route that lists other users' chats). Dokk consumes the folder/board lane; per the 2026-12-24 scoping decision the full response here is part of the folders slice (not an x-needs-human stub).",
         "parameters": [
@@ -371,7 +371,7 @@
       "get": {
         "operationId": "getFolderView",
         "summary": "The caller's private folder board/list view state",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:872-877; FolderViewStates.get returns {state, revision} at models/folder_views.py:28 ('A view is private to its authenticated viewer, even for shared folders', :871)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:872-877 (get_folder_view); FolderViewStates.get returns {state, revision} at models/folder_views.py:28; comment 'A view is private to its authenticated viewer, even for shared folders' at routers/folders.py:871",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
@@ -399,7 +399,7 @@
       "post": {
         "operationId": "updateFolderView",
         "summary": "Save the caller's private view state with optimistic revision control",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:888-900; FolderViewStateForm at models/folder_views.py:11-13 (revision required); conflict → current view with 409 (:897-899); body size bound read_bounded_view (models/chat_views.py:60); updated_at = int(time.time()) seconds (models/folder_views.py:38)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:888-900 (update_folder_view); FolderViewStateForm at models/folder_views.py:11-13 (revision required); conflict → current view with 409 at routers/folders.py:897-899; body size bound read_bounded_view (models/chat_views.py:60); updated_at = int(time.time()) seconds (models/folder_views.py:38)",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
@@ -600,7 +600,7 @@
       "patch": {
         "operationId": "setFolderChatStatus",
         "summary": "Set/clear a chat's folder-board status",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1113-1140; FolderChatStatusForm :1108-1110 (status null clears, 1..64 chars); valid ids from meta.statuses via folder_status_ids models/folders.py:75-88; editor-vs-owner gate :1126-1131; write model models/chats.py:2807+",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1113-1140 (update_folder_chat_status); FolderChatStatusForm :1108-1110 (status null clears, 1..64 chars); valid ids from meta.statuses via folder_status_ids models/folders.py:75-88; editor-vs-owner gate routers/folders.py:1126-1131; write model models/chats.py:2807+",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
@@ -640,7 +640,7 @@
       "patch": {
         "operationId": "setFolderChatPriority",
         "summary": "Set/clear a chat's folder-board priority",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1148-1173; FolderChatPriorityForm :1143-1145 (Literal urgent|high|medium|low|null); FOLDER_PRIORITIES models/chats.py:61-62; editor-vs-owner gate :1158-1165; echo :1173",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1148-1173 (update_folder_chat_priority); FolderChatPriorityForm :1143-1145 (Literal urgent|high|medium|low|null); FOLDER_PRIORITIES models/chats.py:61-62; editor-vs-owner gate routers/folders.py:1158-1165; echo routers/folders.py:1173",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },

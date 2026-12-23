@@ -446,8 +446,10 @@ impl ChatsResource {
 
     /// Update a chat's generation params (`PATCH /api/v1/chats/{id}/params`).
     ///
-    /// Body is a free-form JSON dict that replaces `chat.params` on the
-    /// server. Owner-only. Returns the new `chat.params` dict.
+    /// Body is a free-form JSON dict top-level MERGED into `chat.params`
+    /// (vendor `models/chats.py:991-993`): new keys added, overlapping keys
+    /// overwritten, keys absent from the body preserved. Owner-only.
+    /// Returns the merged dict.
     ///
     /// # Errors
     ///
