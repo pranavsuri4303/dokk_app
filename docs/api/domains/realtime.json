@@ -1,0 +1,200 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 contract slice: realtime (socket.io events)",
+    "version": "0.14.3-slice.realtime.1-draft",
+    "description": "DRAFT domain slice (2026-12-23) for the realtime socket.io transport that Dokk consumes at /ws/socket.io. This slice documents the CONNECT handshake, token rotation, chat-room join/leave, and the structured event envelope that the server emits. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3), backend/open_webui/socket/main.py. Dokk's consumer is crates/dokk-owui/src/realtime.rs (RealtimeTransport trait, EventEnvelope, RealtimeEvent enum).",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet."
+    }
+  ],
+  "x-dokk-transport": {
+    "protocol": "Socket.IO protocol v5 (EIO4)",
+    "transport": "websocket only",
+    "path": "/ws/socket.io",
+    "auth_split_rule": "sk-... API keys work for REST but are REJECTED by /ws/socket.io. Realtime requires native-client PKCE session tokens (CLAUDE.md rule 2). Dokk enforces this structurally: RealtimeTransport::connect takes SessionTokens, not AuthSource (realtime.rs:226-237).",
+    "token_rotation": "In-place via user-join event (socket/main.py:801-805). NEVER use session:refresh — it is browser-cookie-only (socket/main.py:808-819, requires via_cookie=True)."
+  },
+  "x-dokk-events": {
+    "description": "All server→client stream events arrive on Socket.IO event name 'events' (realtime.rs:47: EVENTS_EVENT_NAME). The envelope is {chat_id, message_id, internal?, data: {type, data}} per socket/main.py:1902-1913.",
+    "envelope_shape": {
+      "chat_id": {
+        "type": "string",
+        "description": "Chat the event belongs to.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1906"
+      },
+      "message_id": {
+        "type": "string",
+        "description": "Assistant message the event belongs to.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1907"
+      },
+      "internal": {
+        "type": "boolean",
+        "description": "True for internal/subagent events. Vendor adds {'internal': True} when the event is internal or came from a subagent run; the web UI shows no notifications for these. The key is OMITTED (not false) for ordinary events — Dokk's EventEnvelope uses #[serde(default)] so it deserializes as false when absent. Lane 1.1 uses this to suppress internal events natively (rule 5: subagents are server-side Workspace Models).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1906-1908 (**({'internal': True} if internal or request_info.get('subagent') else {}))"
+      },
+      "data": {
+        "type": "object",
+        "description": "Typed inner payload {type, data}. The type field carries the event kind; data is kind-specific.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1910 ('data': event_data)"
+      }
+    }
+  },
+  "paths": {
+    "/ws/socket.io": {
+      "x-dokk-note": "Socket.IO endpoint, NOT a REST path. Documented here for contract completeness.",
+      "description": "WebSocket upgrade at /ws/socket.io. EIO4 handshake via HTTP GET /ws/socket.io/?EIO=4&transport=polling → sid, then upgrade to websocket. All subsequent frames are Socket.IO protocol v5 binary or text frames.",
+      "connect": {
+        "description": "CONNECT packet with auth dict. Server extracts auth.token, verifies the JWT, and joins the user to room user:{id}.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:742-754 (connect handler: auth dict token extraction at :745-746; _join_user at :751; returns False on failure :754)",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "token": {
+              "type": "string",
+              "description": "Access JWT from native-client PKCE session (SessionCredentials.access_token)."
+            }
+          },
+          "required": ["token"]
+        }
+      },
+      "user-join": {
+        "description": "Client→server in-place token rotation. Emit 'user-join' with {auth: {token: <new>}}; server returns object ack {id, name}. Dokk rotates 15 min before expiry (CLAUDE.md rule 2).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:801-805 (@sio.on('user-join'): extracts token from data.auth.token :803; _join_user :803; returns {id, name} :805)",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "auth": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "type": "string",
+                  "description": "New access JWT after refresh."
+                }
+              },
+              "required": ["token"]
+            }
+          },
+          "required": ["auth"]
+        },
+        "ack": {
+          "type": "object",
+          "properties": {
+            "id": {"type": "string", "description": "User UUID."},
+            "name": {"type": "string", "description": "User display name."}
+          },
+          "required": ["id", "name"]
+        }
+      },
+      "session:refresh": {
+        "description": "Browser-cookie-only token refresh. Dokk MUST NEVER call this — it requires via_cookie=True and fails for native clients.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:808-819 (requires via_cookie; returns False on any failure)",
+        "x-dokk-note": "DO NOT USE. Use user-join for native token rotation."
+      },
+      "events:chat": {
+        "description": "Client→server chat-room join/leave. Emit 'events:chat' with {chat_id, data: {type: 'join'|'leave'}}; server validates access and returns boolean ack (True/False). On join, server enters the sid into room chat:{chat_id} and broadcasts presence.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1064-1113 (@sio.on('events:chat'): join/leave at :1099-1113; boolean ack at :1113; room tracking at :1104/:1110)",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "chat_id": {
+              "type": "string",
+              "description": "Chat UUID to join or leave."
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["join", "leave"],
+                  "description": "Join or leave the chat's event room."
+                }
+              },
+              "required": ["type"]
+            }
+          },
+          "required": ["chat_id", "data"]
+        },
+        "ack": {
+          "type": "boolean",
+          "description": "True if the join/leave succeeded; False if access denied, chat_id invalid, or room tracking failed."
+        }
+      },
+      "events": {
+        "description": "Server→client event stream. Every chat event arrives on Socket.IO event name 'events' with the envelope shape documented above. The data.type discriminator determines the inner payload shape.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1902-1913 (sio.emit('events', {chat_id, message_id, internal?, data: event_data}, room=...))",
+        "event_types": {
+          "response:completion": {
+            "description": "Incremental assistant delta. Inner data.type is one of: response.output_text.delta, response.reasoning_text.delta, response.function_call_arguments.delta. Dokk decodes these as RealtimeEvent::Delta / ReasoningDelta.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1929-1930 (shared event), realtime.rs:55 (KIND_RESPONSE_COMPLETION), realtime.rs:68-72 (delta type constants)"
+          },
+          "chat:completion": {
+            "description": "Snapshot / final-output event. Data carries {done, error?, usage?, finish_reason?, content, output, sequence}. When done is true, Dokk emits RealtimeEvent::Done. When output is present, Dokk emits RealtimeEvent::Snapshot.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1932-1939 (shared event with filtered keys: done, error, usage, finish_reason, content), realtime.rs:57 (KIND_CHAT_COMPLETION)"
+          },
+          "source": {
+            "description": "RAG/knowledge citation. Data carries {source: {name, url}, document[], metadata[]}. Dokk emits RealtimeEvent::Source.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1922 (shared event), realtime.rs:59 (KIND_SOURCE)"
+          },
+          "status": {
+            "description": "Server status update (e.g. tool execution state). Dokk emits RealtimeEvent::Status.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1921 (shared event), realtime.rs:61 (KIND_STATUS)"
+          },
+          "chat:message:error": {
+            "description": "Stream error reported by the server. Data carries {error: {content}}. Dokk emits RealtimeEvent::Error.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1926 (shared event), realtime.rs:63 (KIND_CHAT_MESSAGE_ERROR)"
+          },
+          "chat:title": {
+            "description": "Chat title update generated by the server. Dokk emits RealtimeEvent::Title.",
+            "x-source": "realtime.rs:65 (KIND_CHAT_TITLE)"
+          },
+          "chat:messages": {
+            "description": "Full message list snapshot (not streamed per-token). Shared event; Dokk may decode in Lane 1.1.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1919 (shared event)"
+          },
+          "chat:active": {
+            "description": "Chat active status with pending_approval and folder_unread_counts (non-internal only). Shared event.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1885-1894 (pending_approval + folder_unread_counts enrichment), :1920 (shared event)"
+          },
+          "citation": {
+            "description": "Citation event (distinct from source). Shared event; Dokk may decode in Lane 1.1.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1923 (shared event)"
+          },
+          "files": {
+            "description": "File attachment metadata. Shared event.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1924 (shared event)"
+          },
+          "embeds": {
+            "description": "Embed/link preview metadata. Shared event.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1925 (shared event)"
+          },
+          "chat:runs:cancel": {
+            "description": "Chat run cancellation confirmation. Shared event.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1927 (shared event)"
+          },
+          "chat:message:follow_ups": {
+            "description": "Server-generated follow-up suggestions. Shared event.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1928 (shared event)"
+          },
+          "typing": {
+            "description": "Typing indicator (broadcast to chat room, not user room). Emitted by events:chat handler, not the event emitter.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1073-1097 (typing handler in events:chat)"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Not used by socket.io — the WebSocket CONNECT carries the access JWT in the auth dict, not an HTTP header. Recorded only so `make contract` aggregation can merge the shared scheme."
+      }
+    }
+  }
+}

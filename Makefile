@@ -27,7 +27,13 @@ tokens: ## Regenerate design token outputs (DokkTheme.swift, tokens.css)
 tokens-check: ## Fail if generated token outputs are stale
 	$(PYTHON) scripts/gen-tokens.py --check
 
-check: fmt-check lint test tokens-check ## Full pre-commit gate (what CI runs)
+contract: ## Regenerate the aggregated OpenAPI contract from per-domain slices
+	$(PYTHON) scripts/gen-contract.py
+
+contract-check: ## Fail if the generated contract is stale
+	$(PYTHON) scripts/gen-contract.py --check
+
+check: fmt-check lint test tokens-check contract-check ## Full pre-commit gate (what CI runs)
 
 cli: ## Run the Dokk CLI, e.g. make cli -- -- ARGS="models"
 	$(CARGO) run -p dokk-cli -- $(ARGS)

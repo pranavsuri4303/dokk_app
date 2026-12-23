@@ -1,0 +1,131 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: pins",
+    "version": "0.14.3-slice.pins.1",
+    "description": "HAND-CURATED domain slice mined from the SHA-pinned vendor source (v0.14.3, dd63cdd5). Structure mirrors docs/api/openapi-subset.json. SCOPE (J1 mining, corrected 2026-12-24): the resource_pin table stores ONLY folder/note/canvas/artifact pins — the vendor ResourceType Literal (models/pins.py:10) excludes 'chat', and the router docstring says so plainly: 'What the user pinned and can still open. Pinned chats come with the chats.' (routers/pins.py:37). CHAT PINS ARE NOT FETCHED VIA THIS ROUTER: Dokk synthesizes the unified pinned row from GET /api/v1/chats/pinned (backend/open_webui/routers/chats.py:1150-1155), whose contract lives in the chats slice (/tmp/dokk-contract-drafts/chats.json) and will be mirrored into docs/api/openapi-subset.json, the interim contract. That chats route is intentionally NOT duplicated here. TIMESTAMPS: PinModel.created_at is epoch NANOSECONDS (see unit note on the schema) — the third unit in this contract family alongside chats' seconds and nested chat.timestamp milliseconds.",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet. Router mounted at prefix /api/v1/pins (backend/open_webui/main.py:827)."
+    }
+  ],
+  "paths": {
+    "/api/v1/pins/": {
+      "get": {
+        "operationId": "listPins",
+        "summary": "The user's pins on resources they can still open, oldest first",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/pins.py:31-51 (response_model=list[PinModel] :31; enabled-resource probe :38-44; non-admin visibility filter :47-49); model get_pins models/pins.py:79-116 (sort ascending :116); no pagination params",
+        "security": [{ "bearerAuth": [] }],
+        "description": "NO QUERY PARAMS — the vendor route defines none; tag/user filters are client-side. Only resource types whose feature is enabled for this user appear (per-type probe, routers/pins.py:37-44). Non-admins only see pins on resources they own or can open via groups (:47-51; folder ACLs models/pins.py:95-96). icon is populated ONLY for folder pins (Folder.meta['icon'] selected at models/pins.py:94; note/canvas/artifact queries never select it → None). SORTED BY created_at ASCENDING, oldest first (models/pins.py:82 docstring, :116). TRAILING-SLASH RULE: the canonical mount is '/api/v1/pins/' (main.py:827 + router path '/' at pins.py:31); the slashless GET /api/v1/pins is served only via FastAPI's 307 redirect to the canonical form (precedent documented in docs/api/openapi-subset.json:104-110). Dokk MUST request the trailing-slash form — some HTTP clients drop the request body when following a 307, and it saves a round trip.",
+        "responses": {
+          "200": {
+            "description": "Array of pin rows (see unit warning: created_at is epoch NANOSECONDS).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/PinModel" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "pinResource",
+        "summary": "Pin a folder/note/canvas/artifact (idempotent)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/pins.py:57-59 (PinForm), :62-82 (handler, response_model=bool); insert with on_conflict_do_nothing + time.time_ns() at models/pins.py:44-66 (:60); per-type access check routers/pins.py:70-78",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Body {resource_type, resource_id}. The server first probes the feature enablement for the type (:70), then requires READ access to the resource (:71-78: folder → check_folder_read_access, note → get_readable_note, canvas/artifact → get_*_with_access 'read'). Insert is ON CONFLICT DO NOTHING (models/pins.py:62) — re-pinning is idempotent and the handler STILL returns true; the bool is the insert_new_pin 'was it pinned now' flag (models/pins.py:47 docstring) but the route discards it and returns True unconditionally (routers/pins.py:80-82). resource_type='chat' cannot be pinned here: it fails the ResourceType pydantic Literal (models/pins.py:10) with a 422. Chat pinning goes through POST /api/v1/chats/{id}/pin (chats slice).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["resource_type", "resource_id"],
+                "properties": {
+                  "resource_type": { "$ref": "#/components/schemas/PinResourceType" },
+                  "resource_id": { "type": "string", "description": "UUID of the target row." }
+                },
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/pins.py:57-59"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bare JSON true (response_model=bool, :62).",
+            "content": { "application/json": { "schema": { "type": "boolean" } } }
+          },
+          "403": { "description": "Feature disabled for the type or resource not readable (:70-78 raise via the check helpers)." },
+          "422": { "description": "resource_type outside folder|note|canvas|artifact (Literal, models/pins.py:10) or missing keys." }
+        }
+      }
+    },
+    "/api/v1/pins/{resource_type}/{resource_id}": {
+      "delete": {
+        "operationId": "unpinResource",
+        "summary": "Unpin a resource — always allowed, even without access to the target",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/pins.py:88-99 (response_model=bool :88; 'No access check, so a pin can always be removed' comment :96; delete_pin models/pins.py:68-77)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "resource_type and resource_id are PATH params. The handler deliberately SKIPS access/enablement checks (:96 comment) — a pin on a now-inaccessible resource can always be dropped. Returns true whether or not a pin existed? NO — delete_pin returns 'there was a pin to remove' (models/pins.py:71), but the route returns True UNCONDITIONALLY after calling it (routers/pins.py:97-99), so the bool only signals request success. Dokk must not use the body to detect a no-op unpin. 422 fires on a path resource_type outside the Literal.",
+        "parameters": [
+          { "name": "resource_type", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/PinResourceType" } },
+          { "name": "resource_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bare JSON true.",
+            "content": { "application/json": { "schema": { "type": "boolean" } } }
+          },
+          "422": { "description": "resource_type outside the Literal or missing path key." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "PinResourceType": {
+        "type": "string",
+        "enum": ["folder", "note", "canvas", "artifact", "chat"],
+        "description": "The FOUR TYPES THE SERVER STORES are folder|note|canvas|artifact (models/pins.py:10 ResourceType Literal; routers/pins.py:39; table comment :18). 'chat' is added to this enum because that is the set Dokk RENDERS in one unified pinned view — chat pins exist but come from the chats domain (GET /api/v1/chats/pinned + ChatResponse.pinned, chats slice), never from this router. Sending 'chat' to POST/DELETE /api/v1/pins… is a vendor 422 (Literal models/pins.py:10).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/pins.py:10; backend/open_webui/routers/pins.py:39; router docstring :37",
+        "x-needs-human": "Which rows carry the chat title in Dokk's unified pinned view, and are they synthesized client-side? (Proposed answer from this mining: YES — Dokk synthesizes the chat pin row itself from GET /api/v1/chats/pinned (routers/chats.py:1150-1155, ChatTitleIdResponse rows with title/updated_at seconds) and joins it client-side, sorted against /api/v1/pins/ rows by normalizing nanoseconds→seconds. Confirm before implementing the sidebar merge.)"
+      },
+      "PinModel": {
+        "type": "object",
+        "description": "Vendor PinModel (models/pins.py:28-33). UNIT WARNING: created_at is epoch NANOSECONDS — the pydantic field carries the comment '# timestamp in epoch nanoseconds' (:33) and the writer uses time.time_ns() (:60); it is NEVER overwritten after insert. This is a THIRD unit in the contract family (chats rows/commands: seconds; nested chat.timestamp: milliseconds; pins: nanoseconds) — dokk-owui must convert once, explicitly, with a unit test, exactly like rule 1's seconds/milliseconds split.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/pins.py:28-33,60; row assembly :104-115",
+        "required": ["resource_type", "resource_id", "title", "created_at"],
+        "properties": {
+          "resource_type": {
+            "type": "string",
+            "enum": ["folder", "note", "canvas", "artifact"],
+            "description": "SERVER-STRICT Literal — 'chat' is rejected here (:10).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/pins.py:10"
+          },
+          "resource_id": { "type": "string", "format": "uuid", "description": "Target row id. NOT emitted as 'id' — the builder maps selected row['id'] into resource_id (:113).", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/pins.py:113" },
+          "title": { "type": "string", "description": "From the resource row: Folder.name for folders (:94), .title for note/canvas/artifact (:103); null titles coerce to '' (:113).", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/pins.py:94,103,113" },
+          "icon": { "type": ["string", "null"], "description": "ONLY folder pins — Folder.meta['icon'] (the folder emoji, :32 comment, :94). Always null for note/canvas/artifact.", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/pins.py:32,94" },
+          "created_at": {
+            "type": "integer",
+            "description": "Epoch NANOSECONDS (time.time_ns() at insert; :33 comment). Divide by 1_000_000 for seconds. Sort key of GET (ascending, :116).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/pins.py:33,60,116"
+          }
+        },
+        "x-dokk-note": "undocumented — do not rely: any response key beyond these five; the DB also stores user_id and the composite row id but they are not serialized (PinModel omits them, :28-33 vs ResourcePin :13-25)."
+      }
+    }
+  }
+}

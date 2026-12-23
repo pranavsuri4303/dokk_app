@@ -1,0 +1,813 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: folders",
+    "version": "0.14.3-slice.folders.1",
+    "description": "HAND-CURATED domain slice mined from the SHA-pinned vendor source (v0.14.3, dd63cdd5). Structure mirrors docs/api/openapi-subset.json. SCOPE / OWNERSHIP (J1 mining, resolved 2026-12-24): the folders domain is the SINGLE SOURCE OF TRUTH for folder_id — every folder's own record (identity, parentage, tree, shared state) is defined only in this slice. The two PATCH /{id}/chats/{chat_id}/* routes are vendor-native folder-board endpoints and are kept here in full; their slice ownership is flagged x-needs-human. Chat-side linking routes (POST /api/v1/chats/{id}/folder moves a chat between folders) are EXCLUDED from this slice — they belong to the Chats lane contract; the authoritative mined copy lives in /tmp/dokk-contract-drafts/chats.json (path /api/v1/chats/{id}/folder) and will move into docs/api/openapi-subset.json, the interim contract, which already declares chat.folder_id (subset :536). Folder/board-shaped chats routes (GET /api/v1/chats/folder/{folder_id}, GET /api/v1/chats/folder/{folder_id}/list, POST /api/v1/chats/{id}/unread) are also excluded from this slice. All timestamps in this domain are Unix SECONDS: created_at/updated_at are written by int(time.time()) at models/folders.py:122-123 (insert), :310, :363, :383 (updates).",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet. Router mounted at prefix /api/v1/folders (backend/open_webui/main.py:840). Every route first calls check_folders_permission (routers/folders.py:91-108): 403 when folders.enable is false server-wide, or a non-admin lacks the features.folders user permission."
+    }
+  ],
+  "paths": {
+    "/api/v1/folders/": {
+      "get": {
+        "operationId": "listFolders",
+        "summary": "The user's own folders plus folders shared with them (flat list, client rebuilds the tree)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:131-203; FolderNameIdResponse at models/folders.py:55-69; shared folders at routers/folders.py:114-128; unread rollup :177-186",
+        "security": [{ "bearerAuth": [] }],
+        "description": "No query parameters. FLAT array — parent links via parent_id; Dokk rebuilds the tree. Server repair side effects on read: a folder whose parent is missing or cyclic is re-parented to root (:160-163) and inaccessible data.files entries are pruned and persisted (:165-173). unread_count rolls up the subtree (:179-186). meta is NARROWED to {icon} only (FolderMetadataResponse, models/folders.py:51-53) — full meta requires GET /{id}.",
+        "responses": {
+          "200": {
+            "description": "Flat array of folder rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/FolderNameIdResponse" }
+                }
+              }
+            }
+          },
+          "403": { "description": "folders feature disabled or user lacks features.folders permission (routers/folders.py:91-108)." }
+        }
+      },
+      "post": {
+        "operationId": "createFolder",
+        "summary": "Create a folder",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:299-388; FolderForm (extra='forbid') at models/folders.py:91-96; insert with int(time.time()) at models/folders.py:107-137; case-insensitive duplicate check :239-262 (func.lower)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "NO response_model is declared (:299) — FastAPI serializes the returned FolderModel directly, so `items`/`meta`/`data` come back in full (unlike the list route). Name uniqueness is CASE-INSENSITIVE per (parent_id, user) (:307-315; models/folders.py:252 func.lower). Creating inside a folder shared with the caller (parent owned by someone else): requires folder write access and creates the subfolder UNDER THE PARENT OWNER (:327-364), and non-admins may not set data.share_mode there (:337-341).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/FolderForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The created folder (FolderModel), all timestamps Unix SECONDS.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FolderModel" }
+              }
+            }
+          },
+          "400": { "description": "'Folder already exists' (:311-315) or creation error (:365-370, :382-388)." },
+          "403": { "description": "data.files not readable by caller (:317-325), shared-parent write violation (:332-336), share_mode on shared parent (:337-341), or files not readable by the parent owner (:342-353)." },
+          "404": { "description": "Parent folder owner has no user record (:343-348)." }
+        }
+      }
+    },
+    "/api/v1/folders/active": {
+      "get": {
+        "operationId": "listActiveFolders",
+        "summary": "Up to 3 folders to 'continue in' (running/waiting chats or open tabs)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:222-293; ActiveFolderResponse :209-219; truncation to 3 at :293",
+        "security": [{ "bearerAuth": [] }],
+        "description": "No query parameters. Ordering by (waiting, running, updated_at) desc (:285-292); only folders with updated_at != 0 are returned (:284). updated_at is the max chat/view activity time in Unix SECONDS (chat updated_at is seconds; folder-view saves use int(time.time()), models/folder_views.py:38). ports are scraped from localhost browser-tab URLs (:269-281) — presentation-only.",
+        "responses": {
+          "200": {
+            "description": "Array (max 3) of active folder rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ActiveFolderResponse" }
+                }
+              }
+            }
+          },
+          "403": { "description": "folders feature disabled or permission missing (:228, :91-108)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}": {
+      "get": {
+        "operationId": "getFolder",
+        "summary": "One folder in full (own or shared-with-read)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:399-431; FolderResponse = FolderModel + access_grants + write_access at :394-396; file pruning :407-408, :419-420",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Own folders return write_access=True (:413); shared folders go through _has_folder_access read/write (:416-426). data.files is pruned to what the OWNER can still access (:407-408, :419-420).",
+        "responses": {
+          "200": {
+            "description": "FolderResponse; timestamps Unix SECONDS.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FolderResponse" }
+              }
+            }
+          },
+          "404": { "description": "Unknown id, or shared folder without read access (:428-431). No 403 branch on this route." }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFolder",
+        "summary": "Delete a folder (cascades; body-less, query flag for contents)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1179-1292; delete_contents default :1183; owner/admin gate :1190-1202; chat.delete permission gate when contents exist :1207-1215; cascade :1217-1266; returns bare True :1275",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          {
+            "name": "delete_contents",
+            "in": "query",
+            "schema": { "type": "boolean", "default": true },
+            "description": "Declared Optional[bool]=True at :1183 — a QUERY param. True deletes the folder's chats/notes/canvases/artifacts (:1234-1256); false orphans them to folder_id=None (:1258-1261). Tasks always die with the folder (:1217-1218)."
+          }
+        ],
+        "description": "DESTROYING: deletes the whole subfolder tree (children included, :1222-1226, :1284-1286), its pins (:1227, models/pins.py:36-40), folder views (:1228), memories (:1229-1232), and access grants (:1264); non-admins additionally need the chat.delete user permission when the subtree contains chats (:1207-1215). Response is a bare JSON `true` (:1275) — response_model is undeclared but the handler returns a Python bool, so parse as boolean, not object.",
+        "responses": {
+          "200": {
+            "description": "Bare JSON true.",
+            "content": { "application/json": { "schema": { "type": "boolean" } } }
+          },
+          "400": { "description": "'Error deleting folder' (:1279-1282)." },
+          "403": { "description": "Non-owner/non-admin (:1198-1202), or missing chat.delete permission for a non-empty subtree (:1211-1215)." },
+          "404": { "description": "Unknown folder id (:1193-1197)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/update": {
+      "post": {
+        "operationId": "updateFolder",
+        "summary": "Update folder name/data/meta (POST, no PATCH on this path)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:437-522; FolderUpdateForm (extra='forbid') at models/folders.py:99-103; data/meta are MERGED not replaced at models/folders.py:349-361",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Owner, or shared-folder caller with folder write access (else 404, :447-454). form_data.data and form_data.meta are TOP-LEVEL MERGED into the stored dicts (models/folders.py:349-361) — keys omitted from the request are preserved; machine_id replacement clears the legacy terminal_id key (:354-355). meta.statuses edits trigger task re-mapping (:505-507). Only fields actually sent are applied (model_dump(exclude_unset=True), models/folders.py:334).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/FolderUpdateForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated folder (FolderModel). Returns the folder even when nothing changed. timestamps Unix SECONDS (:363 bumps updated_at).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FolderModel" }
+              }
+            }
+          },
+          "400": { "description": "Duplicate name in same parent (:469-478) or update error (:516-522); a model-level same-name collision also returns None → serializes as null with 200 (models/folders.py:336-346)." },
+          "403": { "description": "share_mode change by a non-owner (:457-467) or unreadable new data.files (:480-500)." },
+          "404": { "description": "Folder not owned and no shared write access (:451-454), or owner user missing (:481-486)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/update/parent": {
+      "post": {
+        "operationId": "updateFolderParent",
+        "summary": "Re-parent a folder within the owner's tree",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:532-592; FolderParentIdForm :528-529; cycle guard :559-565",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "OWNER ONLY — a folder not owned by the caller 404s even with shared access (:541, :588-592). parent_id null/omitted moves to root (FolderParentIdForm default None, :529). Guards: case-insensitive name collision at the new parent → 400 (:543-551); new parent not owned by caller → 403 (:553-557); moving into own subtree → 400 (:559-565). Inheritance changes re-unassign tasks that lost access (:569-572).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "parent_id": { "type": ["string", "null"], "description": "New parent folder UUID; null/absent = root." }
+                },
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:528-529"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated folder (FolderModel), updated_at bumped (seconds, models/folders.py:310).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FolderModel" }
+              }
+            }
+          },
+          "400": { "description": "Duplicate name (:547-551) or cycle/self-containment (:559-565) or update error (:581-587)." },
+          "403": { "description": "parent_id not a folder the caller owns (:553-557)." },
+          "404": { "description": "Folder not owned by caller (:588-592)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/update/expanded": {
+      "post": {
+        "operationId": "updateFolderExpanded",
+        "summary": "Set the tree expansion flag (per-user? NO — shared row)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:602-634; FolderIsExpandedForm :598-599; model update models/folders.py:371-390",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "is_expanded is a COLUMN ON THE FOLDER ROW (models/folders.py:29,44) — owner-scoped update; a non-owner with read access simply gets the untouched folder back, 200 (:612-615). Dokk renders per-device expansion elsewhere; this is the server-shared tree state.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["is_expanded"],
+                "properties": { "is_expanded": { "type": "boolean" } },
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:598-599"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "FolderModel (changed for the owner, unchanged for read-only non-owners).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FolderModel" }
+              }
+            }
+          },
+          "400": { "description": "Update error (:623-629)." },
+          "404": { "description": "Unknown or unreadable folder (:630-634)." }
+        },
+        "x-needs-human": "is_expanded is a single folder-row value with no per-user copy, yet the vendor sidebar treats expansion as personal UI state. Confirm which Dokk surface should write it (shared tree) vs. keeping expansion device-local."
+      }
+    },
+    "/api/v1/folders/{id}/access/update": {
+      "post": {
+        "operationId": "updateFolderAccess",
+        "summary": "Replace the folder's access grants (sharing)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:645-697; FolderAccessGrantsForm :640-642; ChatShareMode = Literal['continue'] | None at models/shared_chats.py:14; grants validation :668-675; response :694-697",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "OWNER/ADMIN ONLY (:662-666 — folder editors cannot manage sharing). access_grants is a FULL REPLACE (AccessGrants.set_access_grants, :677). share_mode is only written when the key is PRESENT in the body (:678-681, model_fields_set) — send share_mode: null explicitly to clear. The dict element shape of access_grants is the access-control domain: validate_access_grants consumes it (:668-675).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["access_grants"],
+                "properties": {
+                  "access_grants": {
+                    "type": "array",
+                    "items": { "type": "object" },
+                    "x-needs-human": "access_grants element keys (principal_type/principal_id/permission per AccessGrant model) belong to the access-control domain — confirm exact allowed principals before Dokk writes sharing UI."
+                  },
+                  "share_mode": { "type": ["string", "null"], "enum": ["continue", null], "description": "ChatShareMode = Literal['continue'] | None (models/shared_chats.py:14)." }
+                },
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:640-642"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "FolderModel fields plus access_grants array (the just-saved grants), :694-697.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FolderResponse" }
+              }
+            }
+          },
+          "403": { "description": "Caller is not owner/admin (:662-666)." },
+          "404": { "description": "Unknown folder (:654-659)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/shared/chats": {
+      "get": {
+        "operationId": "listFolderChats",
+        "summary": "Chats inside a folder across ALL users (list/board view) — the folder chat row of record",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:703-813; params :707-718; workspace guards 422 :745-754; page query models/chats.py:2632-2776 (row build :2753-2776, columns :2726-2734); non-workspace query models/chats.py:2513-2550; router row enrichment folders.py:784-808; envelope :807-813; FOLDER_PAGE_SIZE=50 :64-65",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Rows are folder-scoped chat rows of RECORD for the folders domain (this is the ONLY route that lists other users' chats). Dokk consumes the folder/board lane; per the 2026-12-24 scoping decision the full response here is part of the folders slice (not an x-needs-human stub).",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 }, "description": "1-indexed; skip = (page-1)*limit (:743). Absent page → limit 60 (non-workspace) (:777)." },
+          { "name": "sort_by", "in": "query", "schema": { "type": "string", "default": "unread_updated_at" }, "description": "Default 'unread_updated_at' (:708). In workspace mode ONLY 'title'|'updated_at'|'unread_updated_at'|'priority' are accepted — anything else → 422 'Invalid sort' (:745-746). Non-workspace passes through chat_list_order's silent updated_at fallback (models/chats.py:168-175)." },
+          { "name": "sort_dir", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" }, "description": "Workspace mode rejects anything but asc/desc with 422 (:745-746)." },
+          { "name": "workspace", "in": "query", "schema": { "type": "boolean", "default": false }, "description": "Board view (:710). true → page size 50 and all filters validated (:742-754); false → plain page, size 10 when page is given (:742, :777)." },
+          { "name": "search", "in": "query", "schema": { "type": "string", "maxLength": 256, "default": "" }, "description": "Title- and body-aware; adds search_snippet only when the title misses a term (:772-776)." },
+          { "name": "tag_ids", "in": "query", "schema": { "type": "array", "items": { "type": "string" } }, "description": "Repeatable; >50 → 422 'Too many filters' (:747-748, workspace only)." },
+          { "name": "user_ids", "in": "query", "schema": { "type": "array", "items": { "type": "string" } }, "description": "Repeatable participant filter; >50 → 422 (workspace only, :747-748; matching models/chats.py:2658-2671)." },
+          { "name": "status", "in": "query", "schema": { "type": "array", "items": { "type": "string" } }, "description": "ALIAS of query param 'status' (Python name status_filter, :714-715). Workspace: values must be the folder's meta.statuses ids, or 'none'/'not_started' (:749-752); invalid → 422 'Invalid status'." },
+          { "name": "priority", "in": "query", "schema": { "type": "array", "items": { "type": "string", "enum": ["urgent", "high", "medium", "low", "none"] } }, "description": "ALIAS of 'priority' (:716). Workspace values must be in FOLDER_PRIORITIES + NO_FOLDER_PRIORITY='none' (models/chats.py:61-62, :753-754); invalid → 422 'Invalid priority'." },
+          { "name": "activity", "in": "query", "schema": { "type": "string", "enum": ["unread", "generating", "waiting_for_approval", "idle"] }, "description": "FolderActivity Literal (:66, :717); precedence approval > generating > unread (:2676-2720)." },
+          { "name": "updated_at_gte", "in": "query", "schema": { "type": "integer", "minimum": 0 }, "description": "Unix SECONDS lower bound on Chat.updated_at (:718, models/chats.py:2673-2674)." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Envelope {chats: [...], folder_permission: 'write'|'read'}; total/has_more keys present ONLY when page was sent (:807-813). Every row also carries readonly: chat.user_id != caller (:808).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["chats", "folder_permission"],
+                  "properties": {
+                    "chats": { "type": "array", "items": { "$ref": "#/components/schemas/FolderChatRow" } },
+                    "folder_permission": { "type": "string", "enum": ["read", "write"], "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:809" },
+                    "total": { "type": "integer", "description": "Present iff page param was sent (:811-812)." },
+                    "has_more": { "type": "boolean", "description": "skip + limit < total (:812)." }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "No read access to the folder (:736-740)." },
+          "404": { "description": "Unknown folder (:725-729)." },
+          "422": { "description": "Workspace-mode filter violations (:745-754)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/read": {
+      "post": {
+        "operationId": "markFolderRead",
+        "summary": "Mark the folder subtree read; returns the recomputed unread map",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:816-851; unread map :73-88; no body",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "No request body. Owner/admin marks the whole subtree (:839-843); other readers mark only this folder. Response: {folder_id, folder_ids, updated_count, folder_unread_counts: {folder_id→int}} (:846-851) — a board receipt, not a folder row.",
+        "responses": {
+          "200": {
+            "description": "Unread receipt. last_read_at side effects are Unix SECONDS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["folder_id", "folder_ids", "updated_count", "folder_unread_counts"],
+                  "properties": {
+                    "folder_id": { "type": "string" },
+                    "folder_ids": { "type": "array", "items": { "type": "string" } },
+                    "updated_count": { "type": "integer" },
+                    "folder_unread_counts": { "type": "object", "additionalProperties": { "type": "integer" }, "description": "folder UUID → unread chat count, subtree-rolled." }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "No read access (:833-837)." },
+          "404": { "description": "Unknown folder (:825-829)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/view": {
+      "get": {
+        "operationId": "getFolderView",
+        "summary": "The caller's private folder board/list view state",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:872-877; FolderViewStates.get returns {state, revision} at models/folder_views.py:28 ('A view is private to its authenticated viewer, even for shared folders', :871)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "{state: object|null, revision: int} — fresh viewers get {state: null, revision: 0}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state", "revision"],
+                  "properties": {
+                    "state": { "type": ["object", "null"], "x-needs-human": "ChatViewData is a free-form frontend panel/tab layout (models/folder_views.py:11-12 via chat_views.ViewModel) — pin the exact keys Dokk persists with a live observation before round-tripping it." },
+                    "revision": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Folder not readable (check_folder_read_access, :854-868)." },
+          "404": { "description": "Unknown folder (:858-862)." }
+        }
+      },
+      "post": {
+        "operationId": "updateFolderView",
+        "summary": "Save the caller's private view state with optimistic revision control",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:888-900; FolderViewStateForm at models/folder_views.py:11-13 (revision required); conflict → current view with 409 (:897-899); body size bound read_bounded_view (models/chat_views.py:60); updated_at = int(time.time()) seconds (models/folder_views.py:38)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Body {state, revision} (FolderViewStateForm; state is ChatViewData, revision int; parse failure → 422 'Invalid folder view', bounded read → 413 :53-55). Save is compare-and-swap on revision: stale revision → 409 with the CURRENT {state, revision} body so the client can rebase; on success the new row {state, revision+1} is returned (:897-900; models/folder_views.py:36-43).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["state", "revision"],
+                "properties": {
+                  "state": { "type": "object", "x-needs-human": "ChatViewData keys — see GET view; round-trip verbatim and do not interpret." },
+                  "revision": { "type": "integer", "minimum": 0 }
+                },
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/folder_views.py:11-13"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Saved view {state, revision (incremented)}." },
+          "409": { "description": "Revision conflict; body is the server's current view (:897-899)." },
+          "413": { "description": "View body exceeded the byte bound (:880-886 → read_bounded_view)." },
+          "422": { "description": "Unparseable FolderViewStateForm (:883-885)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/automations": {
+      "get": {
+        "operationId": "listFolderAutomations",
+        "summary": "Automations bound to the folder (read-only listing; mutations belong to the automations domain)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:903-947; AutomationResponse from models/automations.py; webhook token hidden for non-creators :936; can_edit/can_manage :942-944",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Response is list of {**AutomationResponse, user_name, can_edit, can_manage}. AutomationResponse itself is the automations domain's contract — cross-domain reference only.",
+        "responses": {
+          "200": {
+            "description": "Array of automation rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "x-needs-human": "AutomationResponse field list lives in models/automations.py (automations domain slice) — confirm its shape before Dokk renders timers; 'data' is token-scrubbed for non-creators (:936)."
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Folder not readable (:909)." },
+          "404": { "description": "Unknown folder (:909 via check_folder_read_access :858-862)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/notes": {
+      "get": {
+        "operationId": "listFolderNotes",
+        "summary": "Notes inside the folder, whoever made them (paginated, 50/page)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:958-1003; FolderNoteListResponse/FolderNoteResponse :950-955 over models/notes.py:655-658 (NoteUserResponse=NoteModel+user+tags), :671-673 (NoteListResponse={items,total}); FOLDER_PAGE_SIZE 65",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 }, "description": "Query(ge=1) default 1; fixed page size 50 (:973-974)." },
+          { "name": "query", "in": "query", "schema": { "type": "string", "maxLength": 256 }, "description": "Optional search text (:963)." }
+        ],
+        "description": "Envelope {items: [...], total} with write_access per item (:991-1003). Note item keys are the notes domain's NoteModel contract — cross-domain reference only. 403 also possible from check_notes_access (:969) when notes feature disabled.",
+        "responses": {
+          "200": {
+            "description": "{items: FolderNoteResponse[], total: int}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items", "total"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "x-needs-human": "NoteModel field list lives in models/notes.py (notes domain slice) — confirm before rendering folder note cards; 'data' here is TRUNCATED (truncate_note_data, :996)."
+                      }
+                    },
+                    "total": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Folder unreadable (:968) or notes access denied (:969)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/library": {
+      "get": {
+        "operationId": "listFolderLibrary",
+        "summary": "Folder's notes+canvases+artifacts in one last-changed-first list",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1026-1083; FolderLibraryItem :1006-1018; FolderLibraryResponse :1021-1023; per-type enable/permission gates :1043-1052; note data truncated :1076",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 50 }, "description": "Query(ge=1) default FOLDER_PAGE_SIZE=50 (:1030)." },
+          { "name": "query", "in": "query", "schema": { "type": "string", "maxLength": 256 }, "description": "Optional search text (:1031)." }
+        ],
+        "description": "types present depend on feature flags + user permissions — a disabled type contributes nothing (:1043-1052). items sorted by updated_at desc and cut to limit; total is the SUM of per-type totals (:1082-1083). FolderLibraryItem is fully vendor-declared (:1006-1018): type/id/user_id/title/data/meta/folder_id/tags/user/write_access/created_at/updated_at; created_at/updated_at are the source resources' epoch values (SECONDS per their models).",
+        "responses": {
+          "200": {
+            "description": "{items: FolderLibraryItem[], total: int}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items", "total"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "x-needs-human": "The item-level 'data'/'meta' sub-schemas for canvas/artifact sources are the canvases/artifacts domain contracts — confirm which keys Dokk's library cell needs."
+                      }
+                    },
+                    "total": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Folder unreadable (:1036)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/users": {
+      "get": {
+        "operationId": "listFolderParticipants",
+        "summary": "Chat participants in the folder with counts (filter chips)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1086-1097; get_participant_counts_by_folder_id models/chats.py (participant aggregation)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of {id, name, count} — caller's own row first, then case-folded name (:1094-1097). No response_model: parse defensively.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "name", "count"],
+                    "properties": {
+                      "id": { "type": "string", "format": "uuid" },
+                      "name": { "type": "string" },
+                      "count": { "type": "integer" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Folder unreadable (:1090)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/tags": {
+      "get": {
+        "operationId": "listFolderTagCounts",
+        "summary": "Tags used in the folder's chats with counts",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1100-1105; models/chats.py:2798-2805 (get_tag_counts_by_folder_id → Tags.get_tag_counts over non-archived, non-internal folder chats)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "list[dict] — counts aggregated in SQL (:2799 docstring).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "x-needs-human": "Tags.get_tag_counts row keys (id/name/count/color?) are not pinned by a response_model here — confirm from models/tags.py or live traffic before rendering tag chips."
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Folder unreadable (:1104)." }
+        }
+      }
+    },
+    "/api/v1/folders/{id}/chats/{chat_id}/status": {
+      "patch": {
+        "operationId": "setFolderChatStatus",
+        "summary": "Set/clear a chat's folder-board status",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1113-1140; FolderChatStatusForm :1108-1110 (status null clears, 1..64 chars); valid ids from meta.statuses via folder_status_ids models/folders.py:75-88; editor-vs-owner gate :1126-1131; write model models/chats.py:2807+",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "chat_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Body {status: str|null}: null CLEARS (:1109 comment); a non-null value must be one of the folder's meta.statuses ids → else 422 'Invalid status' (:1123-1124). Folder editors may set status on ANY chat in the folder; non-editors only on their own chats (else 403, :1125-1132). Returns {id, status} — NOT a full chat row (:1140).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": ["string", "null"], "minLength": 1, "maxLength": 64, "description": "Null clears the status." }
+                },
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1108-1110"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{id: chat_id, status} echo.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["id", "status"], "properties": { "id": { "type": "string" }, "status": { "type": ["string", "null"] } } }
+              }
+            }
+          },
+          "403": { "description": "Chat not updatable by this caller (not editor, not own chat, or not in folder) (:1132)." },
+          "422": { "description": "status id not among the folder's meta.statuses (:1123-1124)." }
+        },
+        "x-needs-human": "Lane-ownership question (2026-12-24): should these two PATCH /{id}/chats/{chat_id}/* rows live in this folders slice (vendor route is on the folders router) or be mirrored in the Chats lane contract? Mined here in full; confirm before splitting."
+      }
+    },
+    "/api/v1/folders/{id}/chats/{chat_id}/priority": {
+      "patch": {
+        "operationId": "setFolderChatPriority",
+        "summary": "Set/clear a chat's folder-board priority",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1148-1173; FolderChatPriorityForm :1143-1145 (Literal urgent|high|medium|low|null); FOLDER_PRIORITIES models/chats.py:61-62; editor-vs-owner gate :1158-1165; echo :1173",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "chat_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Body {priority: 'urgent'|'high'|'medium'|'low'|null}; null clears (:1144 comment). Same editor/owner gating as status; wrong-ownership update returns 403 (:1165). Echo response {id, priority} (:1173). No 422 — the Literal is pydantic-enforced at parse → malformed enum is a FastAPI 422 body-validation, distinct from the status route's 422-after-parse.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "priority": { "type": ["string", "null"], "enum": ["urgent", "high", "medium", "low", null] }
+                },
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:1143-1145"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{id, priority} echo.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["id", "priority"], "properties": { "id": { "type": "string" }, "priority": { "type": ["string", "null"] } } }
+              }
+            }
+          },
+          "403": { "description": "Caller is not a folder editor and not the chat's owner (:1162-1165)." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "FolderModel": {
+        "type": "object",
+        "description": "Vendor FolderModel (models/folders.py:36-48). Full DB row; all timestamps Unix SECONDS (int(time.time()) at models/folders.py:122-123,:310,:363,:383). Returned verbatim by POST /, POST /{id}/update, /update/parent, /update/expanded.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/folders.py:36-48; columns :20-31",
+        "required": ["id", "user_id", "name", "created_at", "updated_at"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "parent_id": { "type": ["string", "null"], "format": "uuid", "description": "Tree edge; null = root. Missing/cyclic parents are repaired to null by GET /." },
+          "user_id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "items": { "type": ["object", "null"], "description": "Legacy JSON blob (DB column :26) — presence only is contracted; x-dokk-note undocumented — do not rely.", "x-dokk-note": "undocumented — do not rely: any keys; the vendor board no longer reads it." },
+          "meta": { "type": ["object", "null"], "description": "Server-visible keys used by folders: statuses (board status definitions, folder_status_ids models/folders.py:75-88), icon (folder emoji — surfaced in list rows and pins via meta['icon'], models/pins.py:94), and per-chat board fields live inside META OF THE CHAT, not the folder (meta.folder_status/folder_priority/folder_status_at/folder_status_durations, models/chats.py:2757-2769)." },
+          "data": { "type": ["object", "null"], "description": "Keys the folders router itself reads/writes: files (knowledge entries), share_mode ('continue'|null), working_directory, machine_id (machine_id_of, routers/folders.py:196; legacy terminal_id purged models/folders.py:354-355). MERGED on update, never replaced (models/folders.py:349-361)." },
+          "is_expanded": { "type": "boolean", "default": false },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." }
+        }
+      },
+      "FolderNameIdResponse": {
+        "type": "object",
+        "description": "GET / row: FolderModel fields narrowed — meta only {icon}, no items/data — plus four computed keys.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/folders.py:51-69; computed keys at routers/folders.py:194-201",
+        "required": ["id", "user_id", "name", "created_at", "updated_at"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "user_id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "meta": { "type": ["object", "null"], "description": "FolderMetadataResponse — ONLY {icon: string|null} in this view (models/folders.py:51-53).", "properties": { "icon": { "type": ["string", "null"] } } },
+          "parent_id": { "type": ["string", "null"] },
+          "machine_id": { "type": ["string", "null"], "description": "Extracted from data via machine_id_of (:196)." },
+          "directory": { "type": ["string", "null"], "description": "data.working_directory (:197)." },
+          "is_expanded": { "type": "boolean", "default": false },
+          "unread_count": { "type": "integer", "default": 0, "description": "Subtree-rolled unread chats for the caller (:177-186)." },
+          "owner_name": { "type": ["string", "null"], "description": "Only set on folders shared with/by the user; 'Unknown' if the owner row is gone (:189-199)." },
+          "write_access": { "type": "boolean", "default": false, "description": "Owner, or shared-permission 'write' (:200)." },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." }
+        }
+      },
+      "FolderResponse": {
+        "type": "object",
+        "description": "GET /{id} view: FolderModel + access_grants + write_access. Same shape is returned by POST /{id}/access/update (:694-697).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:394-396",
+        "allOf": [
+          { "$ref": "#/components/schemas/FolderModel" },
+          {
+            "type": "object",
+            "required": ["write_access"],
+            "properties": {
+              "access_grants": { "type": "array", "items": { "type": "object" }, "description": "AccessGrant dumps; element keys owned by the access-control domain.", "x-needs-human": "AccessGrant row keys — see access/update body question." },
+              "write_access": { "type": "boolean" }
+            }
+          }
+        ]
+      },
+      "ActiveFolderResponse": {
+        "type": "object",
+        "description": "GET /active row.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:209-219",
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "machine_id": { "type": ["string", "null"] },
+          "directory": { "type": ["string", "null"] },
+          "waiting": { "type": "boolean", "default": false, "description": "A chat awaits approval/answer (:247-248)." },
+          "running": { "type": "boolean", "default": false, "description": "A chat has live redis runs (:249-250)." },
+          "terminals": { "type": "integer", "default": 0, "description": "Count of open terminal tabs (:268)." },
+          "ports": { "type": "array", "items": { "type": "integer" }, "description": "localhost ports scraped from browser-tab URLs (:269-281) — presentation only." },
+          "tabs": { "type": "array", "items": { "type": "string" }, "description": "Up to 2 chat/file tab labels (:263-267)." },
+          "updated_at": { "type": "integer", "default": 0, "description": "Unix SECONDS; 0 means filtered out (:284)." }
+        }
+      },
+      "FolderChatRow": {
+        "type": "object",
+        "description": "One row of GET /{id}/shared/chats. Two build paths: workspace=true selects 6 columns + meta-derived keys (models/chats.py:2726-2776); workspace=false selects the 6 columns only (models/chats.py:2540-2549). Router then appends enrichment to BOTH (routers/folders.py:790-808). All timestamps Unix SECONDS.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:2540-2549,2726-2776; backend/open_webui/routers/folders.py:790-808",
+        "required": ["id", "title", "user_id", "updated_at", "created_at", "owner_name", "participants", "pending_approval", "active", "readonly"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "title": { "type": "string" },
+          "user_id": { "type": "string", "format": "uuid", "description": "Chat OWNER — may differ from the caller; drives readonly (:808)." },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "last_read_at": { "type": ["integer", "null"], "description": "Unix SECONDS; FORCED to updated_at for chats owned by other users (:803-804) — i.e. others' chats never show unread to the caller." },
+          "tags": { "type": "array", "items": { "type": "object" }, "description": "workspace mode only (:2756; Tags rows {id,name,color} — tags domain).", "x-dokk-note": "undocumented — do not rely: absent on the non-workspace path." },
+          "status": { "type": ["string", "null"], "description": "workspace only; meta.folder_status if still defined by the folder (:2757-2758)." },
+          "status_since": { "description": "workspace only (:2759).", "x-needs-human": "folder_status_since unit/shape not pinned by pydantic — seconds or duration? Verify with live traffic before rendering time-in-status." },
+          "status_entered_at": { "type": ["integer", "null"], "description": "workspace only; _as_seconds(meta.folder_status_at) (:2762) — Unix SECONDS." },
+          "status_durations": { "type": "object", "description": "workspace only; status id → accumulated SECONDS (:2763-2767)." },
+          "priority": { "type": ["string", "null"], "enum": ["urgent", "high", "medium", "low", null], "description": "workspace only; meta.folder_priority if in FOLDER_PRIORITIES (:2768-2769; models/chats.py:61-62)." },
+          "automation_id": { "type": ["string", "null"], "description": "workspace only (:2770)." },
+          "search_snippet": { "type": ["string", "null"], "description": "workspace only; present when the title misses search terms (:2772-2776)." },
+          "owner_name": { "type": "string", "description": "'Unknown' fallback (:792)." },
+          "participants": { "type": "array", "items": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string" }, "name": { "type": ["string", "null"] } } }, "description": "Sorted owner-first (:793-801)." },
+          "pending_approval": { "type": "boolean" },
+          "active": { "type": "boolean", "description": "In-progress AND live runs (:805)." },
+          "readonly": { "type": "boolean", "description": "user_id != caller (:808)." }
+        }
+      },
+      "FolderForm": {
+        "type": "object",
+        "description": "Create body. extra='forbid' — any unknown key is a 422. name REQUIRED.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/folders.py:91-96",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "data": { "type": ["object", "null"], "description": "Keys honored by routers: files, share_mode, working_directory, machine_id." },
+          "meta": { "type": ["object", "null"] },
+          "parent_id": { "type": ["string", "null"] }
+        }
+      },
+      "FolderUpdateForm": {
+        "type": "object",
+        "description": "Update body (POST /{id}/update). extra='forbid' (:103). All optional; only SENT fields apply (exclude_unset, models/folders.py:334). NOTE: no parent_id here — re-parenting is POST /{id}/update/parent.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/folders.py:99-103",
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": ["string", "null"] },
+          "data": { "type": ["object", "null"] },
+          "meta": { "type": ["object", "null"] }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,577 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: chats",
+    "version": "0.14.3-slice.chats.1",
+    "description": "HAND-CURATED domain slice mined from the SHA-pinned vendor source (v0.14.3, dd63cdd5). Structure mirrors docs/api/openapi-subset.json. Rules: (1) never read, write, or assume any field not listed here; (2) x-dokk-note 'undocumented — do not rely' marks observed-but-out-of-contract keys; (3) every endpoint and field cites vendor file:line; (4) x-needs-human marks nodes a human must resolve before implementation. Scope note (J1 mining, 2026-12-24): folder/board-shaped surfaces (GET /chats/folder/{folder_id}, GET /chats/folder/{folder_id}/list, POST /chats/{id}/unread) live on the chats router but are NOT in this slice — see folders.json. POST /{id}/folder (chat→folder move) stays here, fully mined. Message-level endpoints (/{id}/messages*, /{id}/compact, /{id}/params, /{id}/tags, view) are out of scope for this slice.",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)",
+    "x-dokk-units": "UNIT RULE, verified in vendor: (a) top-level chat row updated_at/created_at/last_read_at = Unix SECONDS — int(time.time()) at models/chats.py:749-751 (insert_new_chat) and :973 (update_chat_by_id touch), declared at models/chats.py:203-204, :258-259, :345-346; (b) NESTED chat.timestamp = Unix MILLISECONDS — set by the frontend payload Date.now() at src/lib/components/chat/Chat.svelte:6268 and :6338 (createNewChat bodies); the backend stores chat.blob verbatim and never rewrites this key; (c) history MESSAGE timestamp = Unix SECONDS — frontend Math.floor(Date.now()/1000) at Chat.svelte:3084, :4425, :4446, :4495, :4516, :4762, :5491, :6098, and the backend normalizes on read: recorded_timestamp() treats values > 10_000_000_000 as ms and divides by 1000 (utils/session_records.py:24-31), applied at models/chat_messages.py:406, surfaced back as 'timestamp' via DB_TO_JSON_KEY_MAP created_at→timestamp (models/chat_messages.py:543)."
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet. Router mounted at prefix /api/v1/chats (backend/open_webui/main.py:822)."
+    }
+  ],
+  "paths": {
+    "/api/v1/chats/": {
+      "get": {
+        "operationId": "listChats",
+        "summary": "List the user's chats (page/limit pagination, 1-indexed, no cursors)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:392-437 (get_session_user_chat_list); query params at :397-403; clamping at :409-410; model list[ChatTitleIdResponse] at :392; ordering/paging at models/chats.py:1743-1794; active/pending_approval fill at routers/chats.py:433,249-257",
+        "security": [{ "bearerAuth": [] }],
+        "description": "GET /api/v1/chats/ and GET /api/v1/chats/list are the SAME handler (stacked decorators, routers/chats.py:392-393). Internal chats (meta.internal=true) are always excluded (models/chats.py:1759). No before/after cursors exist (audit §1).",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1 },
+            "description": "1-indexed page, nullable (routers/chats.py:397). When present, skip = (page - 1) * limit (:410). When absent the list is unpaginated (:423-432)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 60 },
+            "description": "Query(ge=1) at :398; server clamps limit = min(limit or 60, 60) (:409) — a caller may ask for fewer, never more. Only applied when page is present."
+          },
+          {
+            "name": "include_pinned",
+            "in": "query",
+            "schema": { "type": "boolean", "default": false },
+            "description": "Default False (:399). When false, pinned chats are EXCLUDED (models/chats.py:1764-1765)."
+          },
+          {
+            "name": "include_folders",
+            "in": "query",
+            "schema": { "type": "boolean", "default": false },
+            "description": "Default False (:400). When false, only chats with folder_id IS NULL are returned (models/chats.py:1761-1762)."
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "schema": { "type": "string", "default": "updated_at" },
+            "description": "Free-form string (:401), resolved by chat_list_order (models/chats.py:168-175): 'title' and 'created_at' sort on those columns, 'priority' uses folder priority rank (:169-171), 'unread_updated_at' uses the unread-aware case (:177+); ANY OTHER VALUE SILENTLY SORTS BY updated_at (:173 .get fallback) — no 422."
+          },
+          {
+            "name": "sort_dir",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" },
+            "description": "Only the literal 'asc' flips direction (models/chats.py:174); anything else behaves as desc. Chat.id is always the tiebreaker (:171, :175)."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["active", "archived", "all"], "default": "active" },
+            "description": "Literal-typed (:403): 'archived' → archived=True; 'active' or anything else → archived=False; 'all' → no filter (models/chats.py:1767-1770)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of chat summaries (ChatTitleIdResponse). updated_at/created_at/last_read_at are Unix SECONDS. snippet is NEVER populated by this query (the row dict passes only 6 fields, models/chats.py:1783-1793) — always null on this endpoint. active/pending_approval are computed post-query (routers/chats.py:249-257).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ChatListItem" }
+                }
+              }
+            }
+          },
+          "400": { "description": "Any unhandled exception in the handler → 400 DEFAULT (routers/chats.py:434-437)." }
+        }
+      }
+    },
+    "/api/v1/chats/list": {
+      "get": {
+        "operationId": "listChatsAlias",
+        "summary": "Alias of GET /api/v1/chats/ — identical handler and contract",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:393 (second @router.get('/list', response_model=list[ChatTitleIdResponse]) decorator on get_session_user_chat_list at :392-394)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "See /api/v1/chats/ — same parameters, same response. Note the path has NO trailing slash.",
+        "responses": {
+          "200": {
+            "description": "Identical to GET /api/v1/chats/.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ChatListItem" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chats/pinned": {
+      "get": {
+        "operationId": "listPinnedChats",
+        "summary": "The user's pinned, non-archived chats (no pagination params)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:1150-1155; models/chats.py:2264-2285 (get_pinned_chats_by_user_id); active fill at routers/chats.py:249-257",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Query is filter_by(user_id, pinned=True, archived=False) plus internal-exclusion, ORDER BY updated_at DESC (models/chats.py:2268-2272). Owner's chats only — shared chats with a pin are NOT listed here. No query parameters. snippet always null (:2275-2283 passes 5 fields).",
+        "responses": {
+          "200": {
+            "description": "Array of ChatTitleIdResponse, timestamps Unix SECONDS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ChatListItem" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chats/new": {
+      "post": {
+        "operationId": "createChat",
+        "summary": "Create a chat from a ChatForm",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:926-971; ChatForm at models/chats.py:316-320; insert at models/chats.py:723-757 (seconds at :749-751, current_message_id at :748, server uuid4 at routers/chats.py:958)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "The chat id is SERVER-GENERATED: uuid4() at routers/chats.py:958 — any chat.id in the body is ignored. Dokk MUST adopt the returned id. created_at/updated_at/last_read_at = int(time.time()) seconds (models/chats.py:749-751).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ChatForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The created chat as ChatResponse (NOT ChatAccessResponse — no write_access/run_ids on this route, routers/chats.py:966).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Chat" }
+              }
+            }
+          },
+          "404": { "description": "folder_id given without folder write access (:933-937), or task_id mismatched/unauthorized (:938-949)." },
+          "400": { "description": "Creation failed (:969-971)." }
+        }
+      }
+    },
+    "/api/v1/chats/{id}": {
+      "get": {
+        "operationId": "getChat",
+        "summary": "Fetch a chat including its full DAG history",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:1612-1645; history rebuilt from message rows at models/chats.py:504-521; write_access at :1630; run_ids gated on write_access at :1636-1642; stream_sequences merged at :1631 (apply_response_streams :108); non-owner key-stripping at :200-236",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "description": "The DAG lives at chat.chat.history — history is REBUILT server-side from chat_message rows: messages map + currentId from the Chat.current_message_id column (models/chats.py:516), so it is authoritative even if the stored blob lacks it. Non-owners get params/tool_servers/tool_ids/filter_ids/variables stripped from chat and message.meta scrubbed (routers/chats.py:204-228).",
+        "responses": {
+          "200": {
+            "description": "Full chat (ChatAccessResponse). Top-level updated_at/created_at SECONDS; nested chat.timestamp MILLISECONDS; message timestamps SECONDS (see info.x-dokk-units).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Chat" }
+              }
+            }
+          },
+          "401": { "description": "NOT 404 — a missing or inaccessible chat raises HTTP_401_UNAUTHORIZED with NOT_FOUND detail (routers/chats.py:1645). Dokk must not treat 401 here as 'session expired' without checking the detail; the exemplar's 404 claim for this route was wrong against vendor." }
+        }
+      },
+      "post": {
+        "operationId": "updateChat",
+        "summary": "Update a chat (POST, not PATCH)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:1651-1722; ChatForm models/chats.py:316-320; cross-owner gates :1661-1679; 409 directory conflict :1686-1690; touch flag :1692; merge semantics models/chats.py:918-983 (docstring :926, merge_history :1131-1151); response assembly :1715-1717",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Vendor exposes POST /api/v1/chats/{id} (update_chat_by_id). There is NO PATCH /api/v1/chats/{id} in v0.14.3 — PATCH exists only on sub-paths /{id}/params (:1728) and /{id}/tags (:2699). Body is ChatForm; the `chat` dict is merged TOP-LEVEL into the stored blob, and chat.history is merged PER-MESSAGE so stale writers do not drop messages (models/chats.py:918-983): incoming history is unioned with stored messages, childrenIds are rebuilt from parentId, currentId falls back if it references a gone node (merge_history :1131-1151), and the row-level current_message_id is updated from the merged history (:970). Sending 'history' or 'messages' in chat sets touch=True → updated_at bumped to int(time.time()) (:973, routers :1692). A non-persisted chat (unknown id) → 401 ACCESS_PROHIBITED (:1718-1722), NOT 404. Title lives nested at chat.title, never top-level.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ChatForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated chat as ChatAccessResponse but only `write_access` is added on this route — run_ids/stream_sequences are NOT populated here (routers/chats.py:1715-1717), unlike GET /{id}. If the stored chat lacks history the response re-fetches the full chat (:1704-1706).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Chat" }
+              }
+            }
+          },
+          "400": { "description": "Cross-owner title update that is blank/non-string → 'Invalid title' (routers/chats.py:1675-1678)." },
+          "401": { "description": "Cross-owner write outside the allowed key sets {models, machine_id, working_directory} (with write access) or {title} (in a shared folder), or chat does not exist (:1661-1673, :1718-1722)." },
+          "409": { "description": "working_directory conflicts with the owning folder's directory (:1686-1690)." }
+        },
+        "x-dokk-note": "undocumented — do not rely: mutable chat keys beyond title/history/messages/models/machine_id/working_directory/system/params/files. ChatForm has NO extra='forbid' (models/chats.py:316-320) — unknown top-level form keys are ignored by pydantic."
+      },
+      "delete": {
+        "operationId": "deleteChat",
+        "summary": "Delete a chat",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:1976-2026; response_model=bool at :1976; permission gate :1990-1994; admin gate :1985-1988; 404 :1997-2001; children cascade :2013-2016",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "description": "response_model=bool → the body is a bare JSON `true`/`false`, NOT an object; the exemplar's observed {\"response\": true} claim is not what vendor v0.14.3 declares and MUST NOT be parsed as an object. Unknown/forbidden chat → 404 (:1997-2001). Non-owner deletion requires the chat.delete user permission, else 401 (:1990-1994). Deleting cancels in-flight runs (:2005) and cascades to internal child chats (:2013-2016).",
+        "responses": {
+          "200": {
+            "description": "Bare boolean success flag.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "boolean" }
+              }
+            }
+          },
+          "401": { "description": "chat.delete permission missing (non-admin, non-owner path)." },
+          "404": { "description": "Unknown chat id (or admin access to others' chats disabled, ENABLE_ADMIN_CHAT_ACCESS)." }
+        }
+      }
+    },
+    "/api/v1/chats/{id}/pinned": {
+      "get": {
+        "operationId": "getChatPinnedStatus",
+        "summary": "Is this chat pinned? (owner-visible row only)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:2032-2043; models/chats.py:2094 (get_chat_pinned_by_id_and_user_id)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bare JSON boolean (response_model=bool | None).",
+            "content": { "application/json": { "schema": { "type": ["boolean", "null"] } } }
+          },
+          "401": { "description": "Chat not visible to this user (routers/chats.py:2040-2043) — user-scoped lookup, so this is 'not yours/not there', not auth failure." }
+        }
+      }
+    },
+    "/api/v1/chats/{id}/pin": {
+      "post": {
+        "operationId": "toggleChatPin",
+        "summary": "Toggle the pin on a chat (owner-only; NO body, NO separate unpin route)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:2046-2066; models/chats.py:1577 (toggle_chat_pinned_by_id); is_chat_owner gate :2049",
+        "security": [{ "bearerAuth": [] }],
+        "description": "This is a TOGGLE: one POST both pins and unpins (chat_response reflects the new state; CHAT_PINNED vs CHAT_UNPINNED event chosen from the post-toggle value, :2052-2055). There is no DELETE route for chat pins — chat pinning does NOT go through /api/v1/pins (see pins.json). Dokk must read the returned `pinned` field, not assume the flip direction.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chat after toggling (ChatResponse; pinned reflects the new state, models/chats.py:349).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Chat" }
+              }
+            }
+          },
+          "401": { "description": "Caller is not the chat owner (routers/chats.py:2065-2066)." }
+        }
+      }
+    },
+    "/api/v1/chats/{id}/children": {
+      "get": {
+        "operationId": "listChatChildren",
+        "summary": "A chat's subagents, background processes, and scheduled timers",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:1532-1575; ChatChildResponse :1523-1529; subagent/timer mapping :1540-1561; process append (owner-only) :1562-1574; parent lookup models/chats.py:790 (get_children_by_parent_id)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "description": "Supports rendering subagent (Workspace Model) activity natively (CLAUDE.md rule 5). due_at is EPOCH SECONDS — the server converts from ns-stored timer_at: `meta['timer_at'] // 1_000_000_000` (:1559). created_at is the child chat row timestamp (SECONDS). Non-owner callers simply do not see process entries (:1562).",
+        "responses": {
+          "200": {
+            "description": "Array of child activity rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ChatChild" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chats/{id}/folder": {
+      "post": {
+        "operationId": "moveChatToFolder",
+        "summary": "Move a chat into (or out of, with folder_id=null) a folder",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:2559-2591; ChatFolderIdForm :2533-2534; cross-owner move gate :2568-2570; target write check :2573-2577; null clears comment :2572",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Body {folder_id}: a string, or null/omitted to move the chat OUT of any folder (ChatFolderIdForm.folder_id default None, :2534; comment at :2572). Cross-owner moves require has_folder_move_access on BOTH endpoints, else 401 (:2568-2570). A target folder the caller cannot write → 404 (:2573-2577). Missing chat → 401 (:2590-2591).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folder_id": {
+                    "type": ["string", "null"],
+                    "description": "Target folder UUID, or null/absent to un-folder the chat."
+                  }
+                },
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:2533-2534"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The chat after the move (ChatResponse; access-stripped shared_chat_response form when the caller is not the owner, :2587-2589).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Chat" }
+              }
+            }
+          },
+          "401": { "description": "Move without folder-move access, or chat does not exist (:2568-2570, :2590-2591)." },
+          "404": { "description": "Target folder not writable by caller (:2573-2577)." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "ChatForm": {
+        "type": "object",
+        "description": "Vendor ChatForm — body of POST /chats/new and POST /chats/{id}. Only `chat` is required. No extra='forbid' (models/chats.py:316-320): unknown top-level keys are ignored. NOTE: `folder_id` on this form is applied on create only — update_chat_by_id does NOT process form_data.folder_id (routers/chats.py:1680-1706); moves go through POST /{id}/folder.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:316-320",
+        "required": ["chat"],
+        "properties": {
+          "chat": {
+            "type": "object",
+            "description": "The chat payload dict (free-form JSON blob server-side). Keys Dokk v1 relies on: title, history (ChatHistory), messages (legacy list, chained server-side by _history_messages models/chats.py:528-553), models, timestamp (frontend milliseconds), machine_id, working_directory, system, params, files."
+          },
+          "variables": { "type": ["object", "null"] },
+          "folder_id": { "type": ["string", "null"] },
+          "task_id": { "type": ["string", "null"] }
+        }
+      },
+      "ChatHistory": {
+        "type": "object",
+        "description": "chat.chat.history — a DAG, not a list. Built server-side from chat_message rows as {messages: UUID-keyed map, currentId} with camelCase currentId taken from Chat.current_message_id. x-source: vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:516 (_with_histories), :950 (merge rebuild), :1131-1151 (merge_history: childrenIds rebuilt from parentId, currentId fallback chain incoming→existing→None).",
+        "required": ["currentId", "messages"],
+        "properties": {
+          "currentId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Pointer to the active leaf message. camelCase — NOT current_id. Flatten currentId → root via parentId to build the visible thread (CLAUDE.md rule 1).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:516,950,1145-1151"
+          },
+          "messages": {
+            "type": "object",
+            "description": "UUID-keyed map of history nodes. Never assume insertion order or array indexing; map keys are message UUIDs (the composite DB id {chat_id}-{message_id} is stripped on read, models/chat_messages.py:422).",
+            "additionalProperties": false,
+            "propertyNames": { "type": "string", "format": "uuid" },
+            "patternProperties": {
+              "^[0-9a-fA-F-]{36}$": { "$ref": "#/components/schemas/ChatHistoryMessage" }
+            },
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:1131-1138; backend/open_webui/models/chat_messages.py:422-431"
+          }
+        },
+        "x-dokk-note": "undocumented — do not rely: any sibling keys of messages/currentId (e.g. hidden or server-internal fields)."
+      },
+      "ChatHistoryMessage": {
+        "type": "object",
+        "description": "One DAG node. The canonical key set is the DB row reconstruction: _message_to_dict emits columns except {id, chat_id, updated_at, data}, renamed via DB_TO_JSON_KEY_MAP {parent_id→parentId, model_id→model, status_history→statusHistory, context_summary→contextSummary, created_at→timestamp}. x-source: vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:538-546 (map + exclusions), :420-431 (reconstruction), :272-312 (columns).",
+        "required": ["id", "role", "content"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:422 (composite prefix removed)" },
+          "parentId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Parent node; null/absent for the root. camelCase.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:282,539; backend/open_webui/models/chats.py:543,1140-1143"
+          },
+          "childrenIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "description": "Child nodes — length > 1 means the thread branches here. The server REBUILDS this list from parentId edges on every merge; writers must not hand-maintain it.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:1134-1143 (merge_history resets then re-adds), :626-634 (_add_child_id_to_parent)"
+          },
+          "role": {
+            "type": "string",
+            "enum": ["user", "assistant", "system"],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:281"
+          },
+          "content": {
+            "type": ["string", "array", "null"],
+            "description": "Column comment: 'Can be str or list of blocks'; defaults to '' when unset on read. Dokk v1 contract: string content only; array-block content is x-dokk-note undocumented.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:285,431"
+          },
+          "timestamp": {
+            "type": ["integer", "null"],
+            "description": "Unix SECONDS — the row's created_at (int(time.time()) or recorded_timestamp of the client's seconds value, models/chat_messages.py:406,444). Client-sent ms values are normalized down by session_records.py:24-31. Contrast: NESTED chat.timestamp is MILLISECONDS.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:543 (created_at→timestamp), :406; backend/open_webui/utils/session_records.py:24-31; src/lib/components/chat/Chat.svelte:3084,4762 (seconds writers)"
+          },
+          "model": {
+            "type": ["string", "null"],
+            "description": "Model id that produced an assistant node (column model_id, renamed on read).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:289,540"
+          },
+          "done": {
+            "type": ["boolean", "null"],
+            "description": "Assistant generation completed flag; drives in-progress/pending-approval state.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:298,402; backend/open_webui/routers/chats.py:252-255"
+          },
+          "error": { "type": ["object", "null"], "description": "Error payload for failed nodes.", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:300" },
+          "files": { "type": ["array", "object", "null"], "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:292" },
+          "sources": { "type": ["array", "object", "null"], "description": "RAG/citation sources.", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:293" },
+          "user_id": {
+            "type": ["string", "null"],
+            "description": "Author attribution: client-sent user_id is REWRITTEN to the authenticated user on every write (set_message_authors, routers/chats.py:239-246, :1691).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:278; backend/open_webui/routers/chats.py:244"
+          },
+          "user": {
+            "type": ["object", "null"],
+            "description": "Server-injected author summary {id, name} for user-role messages on read.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:233-235,246"
+          },
+          "statusHistory": { "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:299,541", "x-needs-human": "Dynamic JSON status history — is a Dokk renderer needed, and which keys does v0.14.3 emit? Pin from live traffic before consuming." },
+          "contextSummary": { "type": ["string", "null"], "description": "Context-compaction checkpoint text on the summary node.", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chat_messages.py:306,542" }
+        },
+        "x-dokk-note": "undocumented — do not rely: output, sources/embeds internal structure, meta.* (beyond meta.internal visibility), usage, annotation, and any other key. Dokk must ignore unknown fields rather than fail parsing."
+      },
+      "Chat": {
+        "type": "object",
+        "description": "Vendor ChatResponse; GET/POST /{id} return the ChatAccessResponse subclass (adds write_access, optional run_ids/stream_sequences — GET only populates all three, POST only write_access). UNIT RULE (verified, see info.x-dokk-units): top-level updated_at/created_at SECONDS; nested chat.timestamp MILLISECONDS; history message timestamp SECONDS. There is NO top-level `timestamp` field.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:340-363 (ChatResponse), :366-369 (ChatAccessResponse); seconds per :973 and :749-751; ms nested per src/lib/components/chat/Chat.svelte:6268",
+        "required": ["id", "chat", "updated_at", "created_at", "archived"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:341" },
+          "user_id": { "type": "string", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:342" },
+          "title": { "type": "string", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:343" },
+          "chat": {
+            "type": "object",
+            "description": "Nested frontend payload holding the history DAG (contract keys history, timestamp, models, title; see ChatForm.chat).",
+            "properties": {
+              "history": { "$ref": "#/components/schemas/ChatHistory" },
+              "timestamp": {
+                "type": "integer",
+                "description": "Unix MILLISECONDS — frontend Date.now(). The ONLY millisecond chat timestamp; it is nested here, not top-level.",
+                "x-source": "vendor/open-webui@dd63cdd5 src/lib/components/chat/Chat.svelte:6268,6338"
+              },
+              "models": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Model ids associated with the chat."
+              }
+            }
+          },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS.", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:345,973" },
+          "created_at": { "type": "integer", "description": "Unix SECONDS.", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:346,749" },
+          "share_id": { "type": ["string", "null"], "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:347" },
+          "archived": { "type": "boolean", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:348" },
+          "pinned": { "type": ["boolean", "null"], "default": false, "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:349" },
+          "meta": { "type": "object", "description": "Server-internal bag; meta.tags carries tag ids on responses built by chat_responses (routers/chats.py:190-191); meta.internal=true rows are hidden from lists.", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:350; backend/open_webui/routers/chats.py:191" },
+          "variables": { "type": "object", "description": "Normalized to {} when not a dict (:360-363); stripped for non-owners (routers/chats.py:205).", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:351,360-363" },
+          "folder_id": { "type": ["string", "null"], "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:352" },
+          "task_id": { "type": ["string", "null"], "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:353" },
+          "todos": {
+            "type": ["array", "null"],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:355",
+            "x-needs-human": "todos is `list | None` with no declared element shape in v0.14.3 pydantic — item structure must be pinned from live rocket-server traffic before Dokk renders it."
+          },
+          "summary": { "type": ["string", "null"], "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:356" },
+          "current_message_id": {
+            "type": ["string", "null"],
+            "description": "Row-level mirror of chat.history.currentId; the authoritative pointer after every merge (models/chats.py:970 sets it from get_current_message_id, :516 feeds it back into history).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:357,748,970,516"
+          },
+          "context_usage": {
+            "type": ["object", "null"],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:358; recomputed on GET at routers/chats.py:1635",
+            "x-needs-human": "context_usage dict keys are computed server-side (get_chat_context_usage) and unpinned — confirm token-accounting fields with a live observation before Dokk renders them."
+          },
+          "write_access": { "type": "boolean", "description": "ChatAccessResponse field present on GET/POST /{id} responses.", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:367" },
+          "run_ids": { "type": ["array", "null"], "items": { "type": "string" }, "description": "GET /{id} only; [] when no write access (routers/chats.py:1636-1642).", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:368" },
+          "stream_sequences": { "type": ["object", "null"], "description": "GET /{id} only; merged in from redis response streams (apply_response_streams, routers/chats.py:108,1631).", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:369" }
+        },
+        "x-dokk-note": "undocumented — do not rely: moderation fields and any chat payload keys beyond history/timestamp/models/title. last_read_at exists on the DB row (models/chats.py Chat table + ChatModel :251-281) but is NOT in ChatResponse — it appears on list rows only."
+      },
+      "ChatListItem": {
+        "type": "object",
+        "description": "Vendor ChatTitleIdResponse (models/chats.py:372-381). All timestamps Unix SECONDS. NO `timestamp` field and NO camelCase `updatedAt` — those were contract inventions, already deleted from the interim contract on 2026-12-23.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:372-381; seconds per :749-751/:973; field fill per :1783-1793 and routers/chats.py:249-257",
+        "required": ["id", "title", "updated_at", "created_at"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "title": { "type": "string" },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "last_read_at": { "type": ["integer", "null"], "description": "Unix SECONDS." },
+          "snippet": { "type": ["string", "null"], "description": "Always null on GET /api/v1/chats/(list) and GET /pinned — those queries never populate it (models/chats.py:1783-1793, :2275-2283)." },
+          "active": { "type": "boolean", "default": false, "description": "In-progress with live redis runs (routers/chats.py:252-255)." },
+          "pending_approval": { "type": "boolean", "default": false, "description": "Reply waiting on an approval (routers/chats.py:254)." },
+          "archived": { "type": "boolean", "default": false, "description": "Populated by the main list query (models/chats.py:1790); NOT selected by the pinned query (:2268-2270 filters archived=False instead)." }
+        },
+        "x-dokk-note": "undocumented — do not rely: pin/folder fields on list rows (ChatTitleIdResponse does not carry them)."
+      },
+      "ChatChild": {
+        "type": "object",
+        "description": "Vendor ChatChildResponse (routers/chats.py:1523-1529).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/chats.py:1523-1529,1552-1560,1566-1574",
+        "required": ["id", "title", "type", "status", "created_at"],
+        "properties": {
+          "id": { "type": "string", "description": "Child chat id, or process id for background commands." },
+          "title": { "type": "string" },
+          "type": { "type": "string", "enum": ["subagent", "process", "timer"] },
+          "status": { "type": "string", "enum": ["waiting", "running", "scheduled", "done"] },
+          "created_at": { "type": "integer", "description": "Unix SECONDS (child chat row, or process record)." },
+          "due_at": { "type": ["integer", "null"], "description": "Timer due time in Unix SECONDS — server converts from ns storage: timer_at // 1_000_000_000 (routers/chats.py:1559)." }
+        }
+      }
+    }
+  }
+}

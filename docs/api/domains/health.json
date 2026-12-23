@@ -1,0 +1,124 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: health",
+    "version": "0.14.3-slice.health.1-draft",
+    "description": "DRAFT per-domain slice (J1 contract-miner output, 2026-12-23), not yet merged into docs/api/domains/. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3). All three endpoints are app-level routes in backend/open_webui/main.py registered at the SERVER ROOT — they carry NO /api/v1 prefix and no router prefix (audit A12: '/health as operational probe contract'). All are UNAUTHENTICATED (no get_verified_user/get_admin_user dependency on any of them). Context: ENV=prod disables /docs and /openapi.json (main.py:613-614), so these fixed-shape probes are the only runtime health surface. The AppHTTPMiddleware deliberately skips the healthcheck paths so no ScopedSession is opened on healthcheck worker threads (main.py:3209-3224, _sync_db_ping docstring).",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet."
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "healthcheck",
+        "summary": "Liveness probe — process up, no dependency checks",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:3233-3235 (@app.get('/health'); return {'status': True} at :3235)",
+        "security": [],
+        "description": "Always 200 while the ASGI process serves. Does NOT touch the DB (contrast /health/db). Dokk uses it as the operational probe (audit A12); it does NOT certify readiness to accept chat traffic — use /ready semantics for that.",
+        "responses": {
+          "200": {
+            "description": "Fixed shape.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthStatusResponse" }
+              }
+            }
+          }
+        },
+        "x-needs-human": "A12 health double-slash: Dokk's current code reaches this via a joined path (crates/dokk-owui/src/resources.rs:16-20 area was the offender per the audit). Vendor registers the EXACT route '/health' (main.py:3233); '/health/' and '//health' are NOT registered. Inference from Starlette defaults (redirect_slashes on, main.py:611-619 does not disable it): '/health/' would 307→'/health', while a leaked '//health' (double leading slash from base+suffix joins) does not match any candidate rewrite → 404. Whether the tailnet exposure (Tailscale serve / rocket-server proxy at :8443) normalizes or collapses duplicate slashes BEFORE FastAPI sees them is not vendor-asserted. Lane 1.6 must verify: GET /health (expect 200 {'status': true}), GET /health/ (expect 307), and whatever path variant Dokk's URL join actually produces."
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "readinessCheck",
+        "summary": "Readiness probe — startup, DB, and Redis (if configured)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:3238-3276 (readiness_check): startup_complete gate :3245-3250 → 503 'Startup not complete'; DB ping :3252-3260 → 503 'Database not ready'; Redis ping only when app.state.redis is not None :3262-3274 → 503 'Redis not ready'; success {'status': True} :3276",
+        "security": [],
+        "description": "DB ping runs SELECT 1 on a raw pooled connection (main.py:3209-3230, _sync_db_ping/async_db_ping). A 200 here is the strongest positive signal v0.14.3 exposes.",
+        "responses": {
+          "200": {
+            "description": "Ready.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthStatusResponse" }
+              }
+            }
+          },
+          "503": {
+            "description": "Not ready.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/db": {
+      "get": {
+        "operationId": "checkDbHealth",
+        "summary": "Database-only ping probe",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:3279-3290 (check_db_health): async_db_ping :3282-3283; failure → 503 detail 'Database not ready' :3284-3289; success {'status': True} :3290; ping implementation :3209-3230",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Database reachable.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthStatusResponse" }
+              }
+            }
+          },
+          "503": {
+            "description": "DB unreachable (detail 'Database not ready').",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Not used by any endpoint in this slice — all health routes are unauthenticated in the vendor source. Recorded only so `make contract` aggregation can merge the shared scheme."
+      }
+    },
+    "schemas": {
+      "HealthStatusResponse": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "enum": [true],
+            "description": "Literal true on every success path (main.py:3235, :3276, :3290). NOTE: boolean, NOT the string 'ok' some stacks use."
+          }
+        }
+      },
+      "HealthErrorResponse": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "enum": ["Startup not complete", "Database not ready", "Redis not ready"],
+            "description": "FastAPI wraps HTTPException as {'detail': <str>} — the three literals are the only values this slice's endpoints produce (main.py:3247-3250, :3257-3260, :3271-3274, :3286-3289)."
+          }
+        },
+        "x-dokk-note": "undocumented — do not rely: the {'detail': ...} envelope is Starlette/FastAPI convention rather than an explicit vendor response model; vendor code only raises HTTPException(status_code=503, detail=...). Lane 1.6 confirms the body shape live."
+      }
+    }
+  }
+}

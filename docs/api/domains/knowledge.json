@@ -1,0 +1,1383 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: knowledge",
+    "version": "0.14.3-slice.knowledge.1-draft",
+    "description": "DRAFT per-domain slice (J1 contract-miner output, 2026-12-23), not yet merged into docs/api/domains/. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3); every endpoint and field cites x-source vendor/open-webui@dd63cdd5 <path>:<lines>. Unresolved questions carry x-needs-human (live verification is Lane 1.6; see docs/plans/audit-2026-12-23.md finding A12). Covers backend/open_webui/routers/knowledge.py mounted in main.py:833 at prefix '/api/v1/knowledge' (prefix itself has NO trailing slash; the list route is registered as '/' so the canonical list path IS '/api/v1/knowledge/' WITH one).",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet."
+    }
+  ],
+  "paths": {
+    "/api/v1/knowledge/": {
+      "get": {
+        "operationId": "listKnowledgeBases",
+        "summary": "List knowledge bases visible to the user (page of 30)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:176-225 (get_knowledge_bases, @router.get('/')); PAGE_ITEM_COUNT=30 at :65; response_model=KnowledgeAccessListResponse at :176; group/user scoping :190-194; write_access computation :213-220",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Route literal is '/' (routers/knowledge.py:176) under prefix '/api/v1/knowledge' (main.py:833) → registered path '/api/v1/knowledge/' WITH trailing slash. Page size fixed at 30; no client limit parameter (:183-184).",
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 }, "description": "1-indexed, clamped with max(page, 1) (routers/knowledge.py:178, :182)." }
+        ],
+        "responses": {
+          "200": {
+            "description": "KnowledgeAccessListResponse: {items: [KnowledgeAccessResponse], total}. Includes external virtual KBs prepended to the first page under filter conditions (models/knowledge.py:377-391).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeAccessListResponse" }
+              }
+            }
+          },
+          "401": { "description": "Session invalid (get_verified_user, routers/knowledge.py:179)." }
+        },
+        "x-needs-human": "A12 knowledge-double-slash: Dokk sets KNOWLEDGE_PATH = '/api/v1/knowledge/' (crates/dokk-owui/src/resources.rs:18-20) and the transport joins it onto a base URL that ends in '/'. Vendor registers exactly '/api/v1/knowledge/' (prefix + '/' route) — no route exists for '/api/v1/knowledge' (no-slash) or '/api/v1/knowledge//' (double-slash); both depend on Starlette redirect_slashes (on by default; main.py:611-619 does not disable it) or on Tailscale-serve path normalization, neither of which is asserted by vendor source. Verify LIVE in Lane 1.6: (1) GET /api/v1/knowledge → expect 307→'/api/v1/knowledge/'; (2) GET /api/v1/knowledge// → expect 404, confirm the proxy does not silently rewrite; (3) reqwest preserves Authorization across the 307. Until then Dokk MUST request the exact registered '/api/v1/knowledge/' form."
+      }
+    },
+    "/api/v1/knowledge/search": {
+      "get": {
+        "operationId": "searchKnowledgeBases",
+        "summary": "Search/filter knowledge bases (page of 30)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:243-317 (search_knowledge_bases); owner_ids >50 → 422 at :256-257; source whitelist :268-269; permission whitelist :272-273; order_by whitelist KNOWLEDGE_SORTABLE_FIELDS {name, created_at, updated_at} at models/knowledge.py:42 (used at routers/knowledge.py:274-275)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "query", "in": "query", "schema": { "type": "string" }, "description": "Matches KB name/description and owner name/email/username (routers/knowledge.py:245, models/knowledge.py:285-295)." },
+          { "name": "view_option", "in": "query", "schema": { "type": "string", "enum": ["created", "shared"] }, "description": "Server ignores other values (models/knowledge.py:297-301; router passes through at :266-267)." },
+          { "name": "source", "in": "query", "schema": { "type": "string", "enum": ["local", "external"] }, "description": "Anything else is dropped (routers/knowledge.py:268-269)." },
+          { "name": "owner_ids", "in": "query", "schema": { "type": "array", "items": { "type": "string" } }, "description": "Repeatable; >50 → 422 (routers/knowledge.py:248, :256-257)." },
+          { "name": "permission", "in": "query", "schema": { "type": "string", "enum": ["write", "read_only"] }, "description": "Dropped otherwise (:272-273)." },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 }, "description": "Clamped at :259; limit fixed 30 (:260)." },
+          { "name": "order_by", "in": "query", "schema": { "type": "string", "enum": ["name", "created_at", "updated_at"] }, "description": "Only whitelist values apply (:274-275; models/knowledge.py:42)." },
+          { "name": "direction", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"] }, "description": "Dropped otherwise (:276-277)." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Same envelope as GET /api/v1/knowledge/.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeAccessListResponse" }
+              }
+            }
+          },
+          "422": { "description": ">50 owner_ids filters (routers/knowledge.py:256-257)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/owners": {
+      "get": {
+        "operationId": "getKnowledgeBaseOwners",
+        "summary": "Owners of KBs visible to the user, caller first",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:228-240 (get_knowledge_base_owners); owner dicts from models/knowledge.py:1257-1273 (get_owners — select(User.id, User.name))",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Array of {id, name}; the requesting user is sorted first (routers/knowledge.py:240).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "name"],
+                    "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge/search/files": {
+      "get": {
+        "operationId": "searchKnowledgeFiles",
+        "summary": "Search files across all KBs the caller can read (page of 30)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:320-344 (search_knowledge_files); Knowledges.search_knowledge_files models/knowledge.py:398-505; items are FileUserResponse carrying `collection` (models/knowledge.py:479-499)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "query", "in": "query", "schema": { "type": "string" }, "description": "Filename substring; with include_content also extracted text (routers/knowledge.py:322; models/knowledge.py:426-442)." },
+          { "name": "include_content", "in": "query", "schema": { "type": "boolean", "default": false }, "description": "Expensive content search (routers/knowledge.py:323)." },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 }, "description": "Clamped (:328); limit fixed 30 (:329)." }
+        ],
+        "responses": {
+          "200": {
+            "description": "KnowledgeFileListResponse (directories/breadcrumbs empty here — populated only by /{id}/files, models/knowledge.py:501).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeFileListResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}": {
+      "get": {
+        "operationId": "getKnowledgeById",
+        "summary": "Fetch one knowledge base",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1138-1180 (get_knowledge_by_id); response_model=KnowledgeFilesResponse | None at :1138; read gate :1143-1153; 401 wrong access :1171-1175; 404 unknown :1176-1180",
+        "security": [{ "bearerAuth": [] }],
+        "description": "`id` is a path param (percent-encode it, audit A17/A18). IDs are UUID strings (str(uuid.uuid4()), models/knowledge.py:219) BUT external virtual KBs use the format 'ext:<connection_id>:<store_id>' (retrieval/external.py:482-488, :522) — Dokk must NOT UUID-validate knowledge ids. Quirk: `files` is null here because the constructor is passed no files argument (:1154-1170) — use /{id}/files for the file list.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "KnowledgeFilesResponse — KnowledgeModel fields (no user/file_count — it extends KnowledgeResponse, not KnowledgeUserResponse, routers/knowledge.py:1133-1135) + write_access; files is null (see description).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeFilesResponse" }
+              }
+            }
+          },
+          "401": { "description": "No read access (routers/knowledge.py:1171-1175)." },
+          "404": { "description": "Unknown id (:1176-1180)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/files": {
+      "get": {
+        "operationId": "getKnowledgeFiles",
+        "summary": "List a KB's files with directory tree (page 30; admin may override limit)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1433-1494 (get_knowledge_files_by_id); admin-only limit :1472-1476; directory_id tri-state :1490-1492; Knowledges.search_files_by_id models/knowledge.py:574-704",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "query", "in": "query", "schema": { "type": "string" }, "description": "Filename substring (+ content when include_content)." },
+          { "name": "include_content", "in": "query", "schema": { "type": "boolean", "default": false } },
+          { "name": "view_option", "in": "query", "schema": { "type": "string", "enum": ["created", "shared"] }, "description": "Filter by link user vs others (models/knowledge.py:621-625)." },
+          { "name": "order_by", "in": "query", "schema": { "type": "string", "enum": ["name", "created_at", "updated_at"] }, "description": "Non-whitelist values fall back to updated_at desc (models/knowledge.py:627-639)." },
+          { "name": "direction", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"] } },
+          { "name": "directory_id", "in": "query", "schema": { "type": "string" }, "description": "Omit = all directories; present-and-empty-string = root only; non-empty = that directory (routers/knowledge.py:1441, :1490-1492; models/knowledge.py:592-598)." },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1 }, "description": "IGNORED for non-admins, forced to 30 (routers/knowledge.py:1443, :1472-1476)." }
+        ],
+        "responses": {
+          "200": {
+            "description": "KnowledgeFileListResponse with directories + breadcrumbs populated for the current scope.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeFileListResponse" }
+              }
+            }
+          },
+          "400": { "description": "Unknown id (routers/knowledge.py:1448-1452 — NOTE: 400, not 404, on this route) or no read access (:1466-1468)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/files/pending": {
+      "get": {
+        "operationId": "getPendingKnowledgeFiles",
+        "summary": "In-flight uploads for a KB (JSON list or SSE stream)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1319-1391 (get_pending_knowledge_files; stream query :1322; SSE StreamingResponse :1388-1391); Items=list[FileModelResponse] (get_pending_files_for_knowledge return annotation, models/files.py:459-461); status filter pending|processing (models/knowledge.py:744-748)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "stream", "in": "query", "schema": { "type": "boolean", "default": false }, "description": "true → text/event-stream, frames 'data: [FileModelResponse…]' polled every 3 s, closes when empty (routers/knowledge.py:1362-1391)." }
+        ],
+        "responses": {
+          "200": {
+            "description": "stream=false: JSON array of FileModelResponse. stream=true: SSE frames (no response_model declared — shape inferred from f.model_dump() at routers/knowledge.py:1366).",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FileModelResponse" } }
+              },
+              "text/event-stream": {
+                "schema": { "type": "string", "description": "Each frame: `data: <json array of FileModelResponse>\\n\\n` (routers/knowledge.py:1367)." }
+              }
+            }
+          },
+          "404": { "description": "Unknown KB id (routers/knowledge.py:1338-1342)." },
+          "400": { "description": "No read access (:1344-1357 — ACCESS_PROHIBITED surfaces as 400 on this route)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/files/failed": {
+      "get": {
+        "operationId": "getFailedKnowledgeFiles",
+        "summary": "The caller's failed uploads to a KB",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1397-1427 (get_failed_knowledge_files, response_model=list[FileModelResponse] at :1397; Files.get_failed_files_for_knowledge models/files.py:497-499)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of FileModelResponse.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FileModelResponse" } }
+              }
+            }
+          },
+          "404": { "description": "Unknown id (routers/knowledge.py:1405-1409)." },
+          "400": { "description": "No read access (:1411-1425)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/create": {
+      "post": {
+        "operationId": "createKnowledgeBase",
+        "summary": "Create a knowledge base",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:350-395 (create_new_knowledge); permission gate workspace.knowledge :357-363; KnowledgeForm models/knowledge.py:169-173",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/KnowledgeForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeResponse (files null; create returns the KnowledgeModel payload — routers/knowledge.py:373, :390).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeResponse" }
+              }
+            }
+          },
+          "400": { "description": "Insert failed (routers/knowledge.py:392-395)." },
+          "401": { "description": "Missing workspace.knowledge permission (:357-363)." }
+        },
+        "x-dokk-note": "NOT USED by Dokk v1 read flows (KB management is server-side); recorded as ground truth."
+      }
+    },
+    "/api/v1/knowledge/{id}/update": {
+      "post": {
+        "operationId": "updateKnowledgeBase",
+        "summary": "Update a KB (POST, not PATCH)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1186-1249 (update_knowledge_by_id); meta requires ownership (:1218-1222); response built with files=[] (:1233-1236)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/KnowledgeForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeFilesResponse with files=[] and NO write_access key set (constructor call passes only files — routers/knowledge.py:1233-1236; write_access defaults False per :1135).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeFilesResponse" }
+              }
+            }
+          },
+          "400": { "description": "Unknown id (:1197-1201), no write access (:1203-1216), virtual id (:1193-1194 + :151-155), or update failure (:1245-1249)." },
+          "403": { "description": "Non-owner sending meta (:1218-1220)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/access/update": {
+      "post": {
+        "operationId": "updateKnowledgeAccessGrants",
+        "summary": "Replace a KB's access grants",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1259-1313 (update_knowledge_access_by_id); KnowledgeAccessGrantsForm {access_grants: list[dict]} at :1255-1256",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["access_grants"],
+                "properties": {
+                  "access_grants": { "type": "array", "items": { "type": "object" }, "description": "Validated via validate_access_grants (:1292-1298); dict shape outside contract." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeFilesResponse with access_grants replaced on the returned copy (:1300-1305).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeFilesResponse" }
+              }
+            }
+          },
+          "400": { "description": "Unknown id (:1269-1274) or no write access (:1276-1290)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/file/add": {
+      "post": {
+        "operationId": "addFileToKnowledge",
+        "summary": "Link an already-uploaded file into a KB and index it",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1564-1670 (add_file_to_knowledge_by_id); KnowledgeFileIdForm {file_id, directory_id?} at :1559-1561",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/KnowledgeFileIdForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeFilesResponse with files=[FileMetadataResponse of the added file] (:1654-1657).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeFilesResponse" }
+              }
+            }
+          },
+          "400": { "description": "Unknown KB (:1573-1577), external KB (:1578-1579), no write access (:1581-1595), unknown directory (:1597), unknown/unprocessed file (:1599-1609), capacity (:1621-1623), indexing failure (:1644-1651)." },
+          "403": { "description": "Caller cannot read the file (:1611-1617)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/file/update": {
+      "post": {
+        "operationId": "updateFileInKnowledge",
+        "summary": "Re-index a KB file (delete vectors, reprocess)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1673-1754 (update_file_from_knowledge_by_id)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/KnowledgeFileIdForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeFilesResponse with files=[that file] (:1738-1741).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeFilesResponse" }
+              }
+            }
+          },
+          "400": { "description": "Unknown KB/external/no-write/unknown file/file-not-in-KB (:1681-1718), reindex failure (:1731-1735)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/file/remove": {
+      "post": {
+        "operationId": "removeFileFromKnowledge",
+        "summary": "Unlink a file from a KB (optionally deleting the underlying file)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1760-1839 (remove_file_from_knowledge_by_id); delete_file query default = not ENABLE_KNOWLEDGE_FILE_RETENTION at :1765",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "delete_file", "in": "query", "schema": { "type": "boolean", "default": true }, "description": "Server default depends on ENABLE_KNOWLEDGE_FILE_RETENTION (routers/knowledge.py:1765) — do not hard-code; send explicitly if the choice matters." }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/KnowledgeFileIdForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeFilesResponse with files=[] (:1822-1826).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeFilesResponse" }
+              }
+            }
+          },
+          "400": { "description": "Unknown KB/external/no-write/unknown file/not linked (:1769-1806)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/files/batch/add": {
+      "post": {
+        "operationId": "addFilesToKnowledgeBatch",
+        "summary": "Link multiple files into a KB (body is a bare ARRAY)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:2199-2336 (add_files_to_knowledge_batch; form_data: list[KnowledgeFileIdForm] at :2203)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/KnowledgeFileIdForm" }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeFilesResponse; files lists successfully processed FileMetadataResponses (:2317-2336). Partial failure is NOT an error status — it is a 200 with a `warnings` key ({message, errors[str]}) assembled at :2322-2331.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeFilesResponse" }
+              }
+            }
+          },
+          "400": { "description": "Unknown KB, external, no write access, missing file ids, or over batch limit (:2210-2254, :2282-2288, :2311-2315)." },
+          "403": { "description": "Caller cannot read one of the files (:2256-2263)." }
+        },
+        "x-dokk-note": "undocumented — do not rely: `warnings` on KnowledgeFilesResponse is not a declared field (built via constructor kwarg at routers/knowledge.py:2327-2331 on a pydantic model without extra=allow — see x-needs-human)."
+      }
+    },
+    "/api/v1/knowledge/{id}/files/validate": {
+      "post": {
+        "operationId": "validateKnowledgeUpload",
+        "summary": "Preflight capacity check for an upload batch",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1539-1556 (validate_knowledge_upload); KnowledgeUploadValidationForm at :1533-1536; returns {'status': True} at :1556",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["count"],
+                "properties": {
+                  "count": { "type": "integer", "minimum": 0, "description": "routers/knowledge.py:1534." },
+                  "file_size": { "type": "integer", "minimum": 0, "nullable": true, "description": "Bytes; checked against rag.file.max_size + KB meta limit as MiB (routers/knowledge.py:1519-1522)." },
+                  "removed_file_ids": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Capacity credit for files being replaced (:1536, :1552-1553)." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "{'status': true} (:1556)." },
+          "400": { "description": "Batch/file/KB limits exceeded (:1509-1530)." },
+          "404": { "description": "Unknown KB (:1514-1516)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/delete": {
+      "delete": {
+        "operationId": "deleteKnowledgeBase",
+        "summary": "Delete a KB (also strips it from referencing models' meta.knowledge)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1845-1929 (delete_knowledge_by_id)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "bool (:1920-1929)." },
+          "400": { "description": "Unknown id (:1852-1857), virtual id (:1858-1859), no write access (:1861-1875)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/reset": {
+      "post": {
+        "operationId": "resetKnowledgeBase",
+        "summary": "Unlink all files (and optionally directories) from a KB, re-embedding vectors",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1935-1989 (reset_knowledge_by_id); include_directories query :1939; KnowledgeResponse at :1935",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "include_directories", "in": "query", "schema": { "type": "boolean", "default": true } }
+        ],
+        "responses": {
+          "200": {
+            "description": "KnowledgeResponse.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeResponse" }
+              }
+            }
+          },
+          "400": { "description": "Unknown id / external KB / no write access (:1943-1966)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/export": {
+      "get": {
+        "operationId": "exportKnowledgeBase",
+        "summary": "Download the KB's extracted text as a zip (admin only)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:2342-2384 (export_knowledge_by_id, get_admin_user); Response(media_type='application/zip', Content-Disposition attachment) at :2380-2384",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "application/zip bytes.",
+            "content": { "application/zip": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "404": { "description": "Unknown id (:2350-2354)." },
+          "400": { "description": "External KB (:2355-2356)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/reindex": {
+      "post": {
+        "operationId": "reindexAllKnowledgeFiles",
+        "summary": "Rebuild every KB's file vectors (admin only, synchronous)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:483-486 (reindex_knowledge_files, get_admin_user); helper :401-480",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "bool true." }
+        }
+      }
+    },
+    "/api/v1/knowledge/metadata/reindex": {
+      "post": {
+        "operationId": "reindexKnowledgeMetadata",
+        "summary": "Rebuild the KB-search embeddings (admin only)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:516-519 (reindex_knowledge_base_metadata_embeddings, get_admin_user); return dict at :492-513 — keys total, success",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "{'total': int, 'success': int} (routers/knowledge.py:513).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["total", "success"],
+                  "properties": { "total": { "type": "integer" }, "success": { "type": "integer" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/sync/diff": {
+      "post": {
+        "operationId": "syncKnowledgeDiff",
+        "summary": "Diff a local manifest against the KB (incremental-sync support)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:2016-2136 (sync_knowledge_diff); FileManifestEntry :1995-1999; SyncDiffForm :2002-2003; SyncDiffResponse :2006-2013",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["manifest"],
+                "properties": {
+                  "manifest": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["filename", "path", "checksum", "size"],
+                      "properties": {
+                        "filename": { "type": "string", "description": "Basename (routers/knowledge.py:1996)." },
+                        "path": { "type": "string", "description": "Relative dir, '' for root (:1997)." },
+                        "checksum": { "type": "string", "description": "SHA-256 of raw bytes (:1998)." },
+                        "size": { "type": "integer", "description": "Bytes (:1999)." }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "SyncDiffResponse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["added", "modified", "deleted", "mkdir", "rmdir", "unmodified_count", "directory_map"],
+                  "properties": {
+                    "added": { "type": "array", "items": { "type": "object", "properties": { "filename": { "type": "string" }, "path": { "type": "string" } } } },
+                    "modified": { "type": "array", "items": { "type": "object", "properties": { "filename": { "type": "string" }, "path": { "type": "string" }, "stale_file_id": { "type": "string" } } } },
+                    "deleted": { "type": "array", "items": { "type": "object", "properties": { "file_id": { "type": "string" }, "filename": { "type": "string" } } } },
+                    "mkdir": { "type": "array", "items": { "type": "string" } },
+                    "rmdir": { "type": "array", "items": { "type": "string" } },
+                    "unmodified_count": { "type": "integer" },
+                    "directory_map": { "type": "object", "additionalProperties": { "type": "string" }, "description": "existing path → directory id (:2013)." }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Capacity exceeded after diff (:2104-2113)." },
+          "403": { "description": "No write access (:2027 via :2405-2430)." },
+          "404": { "description": "Unknown KB or external KB (:2408-2414)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/sync/cleanup": {
+      "post": {
+        "operationId": "syncKnowledgeCleanup",
+        "summary": "Remove stale files/dirs after an incremental sync",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:2147-2193 (sync_knowledge_cleanup); SyncCleanupForm :2142-2144; returns {'status': True} at :2193",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["file_ids"],
+                "properties": {
+                  "file_ids": { "type": "array", "items": { "type": "string" } },
+                  "dir_ids": { "type": "array", "items": { "type": "string" }, "default": [] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "{'status': true}." },
+          "403": { "description": "No write access (:2158)." },
+          "404": { "description": "Unknown KB (:2158 via :2408-2412)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/dirs/create": {
+      "post": {
+        "operationId": "createKnowledgeDirectory",
+        "summary": "Create a KB directory",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:2433-2464 (create_knowledge_directory); KnowledgeDirectoryCreateForm {name, parent_id?} at :2390-2392; KnowledgeDirectoryModel at models/knowledge.py:132-142",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "parent_id": { "type": "string", "nullable": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeDirectoryModel.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeDirectoryModel" }
+              }
+            }
+          },
+          "400": { "description": "Name collision at level (:2452-2456) or parent not in KB (:2443)." },
+          "403": { "description": "No write access (:2441)." },
+          "404": { "description": "Unknown KB id (:2441 via :2408-2412)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/dirs/{dir_id}/update": {
+      "post": {
+        "operationId": "updateKnowledgeDirectory",
+        "summary": "Rename and/or move a KB directory (parent_id '__unset__' sentinel means leave alone)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:2467-2501 (update_knowledge_directory); KnowledgeDirectoryUpdateForm :2395-2397; sentinel semantics :2479-2481; model update_directory models/knowledge.py:1128-1145",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "dir_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "nullable": true },
+                  "parent_id": { "type": "string", "nullable": true, "default": "__unset__", "description": "null → move to root; '__unset__' → leave parent; other → move under it (routers/knowledge.py:2397, :2479-2481)." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeDirectoryModel after update.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeDirectoryModel" }
+              }
+            }
+          },
+          "400": { "description": "Naming conflict or circular move (:2489-2493); dir/parent not in KB (:2477, :2480-2481)." },
+          "403": { "description": "No write access (:2476)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/dirs/{dir_id}/delete": {
+      "delete": {
+        "operationId": "deleteKnowledgeDirectory",
+        "summary": "Delete a KB directory (move or delete contained files)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:2504-2551 (delete_knowledge_directory); move_files query :2509; return {'status', 'file_ids'} at :2551",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "dir_id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "move_files", "in": "query", "schema": { "type": "boolean", "default": true }, "description": "true → contained files move to parent; false → they are deleted (:2509, :2517)." }
+        ],
+        "responses": {
+          "200": {
+            "description": "{'status': true, 'file_ids': [...deleted file ids...]}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status", "file_ids"],
+                  "properties": { "status": { "type": "boolean" }, "file_ids": { "type": "array", "items": { "type": "string" } } }
+                }
+              }
+            }
+          },
+          "403": { "description": "No write access (:2513)." },
+          "500": { "description": "Delete failed (:2524-2528)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/{id}/file/move": {
+      "post": {
+        "operationId": "moveKnowledgeFile",
+        "summary": "Move a KB file between directories",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:2554-2591 (move_file_in_knowledge); KnowledgeFileMoveForm :2400-2402; returns {'status': True} at :2591",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/KnowledgeFileIdForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "{'status': true}." },
+          "404": { "description": "File not in KB (:2565-2569) or target dir not in KB (:2571)." },
+          "500": { "description": "Move failed (:2579-2583)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/external/connections": {
+      "get": {
+        "operationId": "listExternalKnowledgeConnections",
+        "summary": "Admin list of external vector-store connections (auth_config stripped)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:739-742 (get_external_knowledge_connections, get_admin_user); ExternalKnowledgeConnectionListResponse {items,total} at :577-579; sanitization :670-674 (auth_config removed, auth_configured added)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "{'items': [sanitized connection dicts], 'total': int}. Item keys set by _get_external_connection_from_form (:685-703): id, name, provider, endpoint, config, capabilities, health, enabled, created_by, created_at, updated_at, plus auth_configured.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ExternalConnectionListResponse" }
+              }
+            }
+          }
+        },
+        "x-dokk-note": "NOT USED by Dokk v1; admin-scope surface recorded as ground truth."
+      },
+      "post": {
+        "operationId": "createExternalKnowledgeConnection",
+        "summary": "Create an external connection (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:745-763 (create_external_knowledge_connection); ExternalKnowledgeConnectionForm :567-574; provider whitelist {qdrant, milvus, pgvector, openai} :588",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExternalKnowledgeConnectionForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Sanitized connection dict." },
+          "400": { "description": "Unsupported provider / empty name / empty endpoint (:593-605)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/external/connections/{id}": {
+      "get": {
+        "operationId": "getExternalKnowledgeConnection",
+        "summary": "Fetch one connection (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:766-774",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Sanitized connection dict." },
+          "404": { "description": "Unknown connection (:772-773)." }
+        }
+      },
+      "patch": {
+        "operationId": "updateExternalKnowledgeConnection",
+        "summary": "Update a connection (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:777-800",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExternalKnowledgeConnectionForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Sanitized connection dict." },
+          "404": { "description": "Unknown connection (:786-787)." }
+        }
+      },
+      "delete": {
+        "operationId": "deleteExternalKnowledgeConnection",
+        "summary": "Delete a connection unless KBs still reference it (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:803-829",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "bool true." },
+          "400": { "description": "Still referenced by knowledge bases (:814-818)." },
+          "404": { "description": "Unknown connection (:811-812)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/external/connections/{id}/test": {
+      "post": {
+        "operationId": "testExternalKnowledgeConnection",
+        "summary": "Shallow connection health probe (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:832-853; health dict {ok, provider, checked_at} at :841-845 (checked_at int(time.time()) — epoch SECONDS)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "{'ok': bool, 'provider': str, 'checked_at': int}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ok", "provider", "checked_at"],
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "provider": { "type": "string" },
+                    "checked_at": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "Unknown connection (:838-839)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/external/connections/{id}/retrieve-test": {
+      "post": {
+        "operationId": "testExternalRetrieval",
+        "summary": "Live retrieval probe against a connection (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:917-929 (test_external_knowledge_retrieval); ExternalKnowledgeRetrieveTestForm :561-564; result keys documents/metadatas/distances at :886-890",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                  "query": { "type": "string" },
+                  "source": { "type": "object", "nullable": true, "description": "Optional ExternalKnowledgeSourceForm override (:563)." },
+                  "count": { "type": "integer", "default": 5 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{'documents': [...], 'metadatas': [...], 'distances': [...]} — first row of the vector-store result (:886-890).",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          },
+          "404": { "description": "Unknown connection (:925-926)." },
+          "400": { "description": "Empty query (:864-865) or normalization failure (:631-667)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/external/source/test": {
+      "post": {
+        "operationId": "testExternalSource",
+        "summary": "Test an unsaved external source config (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:893-914 (test_external_knowledge_source); ExternalKnowledgeSourceTestForm :553-558",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["connection", "source", "query"],
+                "properties": {
+                  "connection_id": { "type": "string", "nullable": true },
+                  "connection": { "$ref": "#/components/schemas/ExternalKnowledgeConnectionForm" },
+                  "source": { "$ref": "#/components/schemas/ExternalKnowledgeSourceForm" },
+                  "query": { "type": "string" },
+                  "count": { "type": "integer", "default": 5 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "documents/metadatas/distances dict (:886-890)." },
+          "404": { "description": "Unknown connection_id (:899-902)." },
+          "400": { "description": "Validation failures in connection/source normalization (:593-667)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/external/source/stores": {
+      "post": {
+        "operationId": "listExternalStores",
+        "summary": "List vector stores on an OpenAI-compatible connection (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:932-954 (list_external_knowledge_stores); returns {'items': [...]} at :952",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["connection"],
+                "properties": {
+                  "connection_id": { "type": "string", "nullable": true },
+                  "connection": { "$ref": "#/components/schemas/ExternalKnowledgeConnectionForm" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "{'items': [store dicts]} — item keys x-dokk-note: 'undocumented — do not rely' (passthrough from list_openai_vector_stores, retrieval/external.py)." },
+          "400": { "description": "Provider not OpenAI-compatible (:945-949) or RuntimeError from the store listing (:953-954)." },
+          "404": { "description": "Unknown connection_id (:938-940)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/external/knowledge/create": {
+      "post": {
+        "operationId": "createExternalKnowledge",
+        "summary": "Register an existing connection's store as a read-only external KB (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:971-1008 (create_external_knowledge); ExternalKnowledgeCreateForm :531-536; meta stamped by _get_external_knowledge_meta :957-968",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "connection_id", "source"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "description": { "type": "string", "default": "" },
+                  "connection_id": { "type": "string" },
+                  "source": { "$ref": "#/components/schemas/ExternalKnowledgeSourceForm" },
+                  "access_grants": { "type": "array", "items": { "type": "object" }, "nullable": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeResponse with meta.source='external', meta.read_only=true (routers/knowledge.py:957-968).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeResponse" }
+              }
+            }
+          },
+          "404": { "description": "Unknown connection (:979-980)." },
+          "400": { "description": "Empty name (:981-982) or insert failure (:1002-1003)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/external/source/create": {
+      "post": {
+        "operationId": "createExternalKnowledgeSource",
+        "summary": "Atomically create connection + external KB after a passing test query (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1011-1063 (create_external_knowledge_source); ExternalKnowledgeSourceCreateForm :539-546",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "connection", "source", "test_query"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "description": { "type": "string", "default": "" },
+                  "connection": { "$ref": "#/components/schemas/ExternalKnowledgeConnectionForm" },
+                  "source": { "$ref": "#/components/schemas/ExternalKnowledgeSourceForm" },
+                  "access_grants": { "type": "array", "items": { "type": "object" }, "nullable": true },
+                  "test_query": { "type": "string" },
+                  "test_count": { "type": "integer", "default": 5 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeResponse (external meta).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeResponse" }
+              }
+            }
+          },
+          "400": { "description": "Empty name (:1018-1019), test returned no documents (:1031-1032), insert failure with connection rollback (:1055-1058)." }
+        }
+      }
+    },
+    "/api/v1/knowledge/external/source/{id}": {
+      "patch": {
+        "operationId": "updateExternalKnowledgeSource",
+        "summary": "Update an external KB's connection/source (admin; rolls back connection on failure)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1066-1127 (update_external_knowledge_source); ExternalKnowledgeSourceUpdateForm = create form (:549-550)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "connection", "source", "test_query"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "description": { "type": "string", "default": "" },
+                  "connection": { "$ref": "#/components/schemas/ExternalKnowledgeConnectionForm" },
+                  "source": { "$ref": "#/components/schemas/ExternalKnowledgeSourceForm" },
+                  "access_grants": { "type": "array", "items": { "type": "object" }, "nullable": true },
+                  "test_query": { "type": "string" },
+                  "test_count": { "type": "integer", "default": 5 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KnowledgeResponse.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KnowledgeResponse" }
+              }
+            }
+          },
+          "400": { "description": "Virtual id (:1074-1075), empty name (:1079-1080), no test documents (:1099-1100), update failure (:1114-1124)." },
+          "404": { "description": "Not an external KB (:1076-1078) or its connection vanished (:1085-1086)." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io)."
+      }
+    },
+    "schemas": {
+      "KnowledgeModel": {
+        "type": "object",
+        "description": "Vendor KnowledgeModel. Timestamps are Unix SECONDS — DB columns created_at/updated_at are BigInteger 'timestamp in epoch' (models/knowledge.py:96-97) written with int(time.time()) (:221-222, :846).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/knowledge.py:83-97 (KnowledgeModel), :49-61 (Knowledge table)",
+        "required": ["id", "user_id", "name", "description", "created_at", "updated_at"],
+        "properties": {
+          "id": { "type": "string", "description": "UUID str for local KBs (models/knowledge.py:219); 'ext:<connection_id>:<store_id>' for virtual external KBs (retrieval/external.py:482-488, :522)." },
+          "user_id": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "meta": {
+            "type": "object",
+            "nullable": true,
+            "description": "Free-form dict (models/knowledge.py:92). Observed shapes: KnowledgeMeta {max_file_count?, max_file_size?} for local KBs (:164-166, written at :218) and {source:'external', read_only:true, external:{connection_id, source, provider, auth_mode, capabilities}} for external KBs (routers/knowledge.py:957-968).",
+            "x-dokk-note": "undocumented — do not rely: any other meta keys."
+          },
+          "access_grants": { "type": "array", "items": { "$ref": "#/components/schemas/AccessGrant" } },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." }
+        }
+      },
+      "KnowledgeUserModel": {
+        "allOf": [
+          { "$ref": "#/components/schemas/KnowledgeModel" },
+          {
+            "type": "object",
+            "properties": {
+              "user": { "allOf": [{ "$ref": "#/components/schemas/User" }], "nullable": true },
+              "file_count": { "type": "integer", "nullable": true, "description": "Populated by search (models/knowledge.py:372); 0 for virtual KBs (:389)." }
+            }
+          }
+        ],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/knowledge.py:151-153"
+      },
+      "KnowledgeUserResponse": {
+        "allOf": [{ "$ref": "#/components/schemas/KnowledgeUserModel" }],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/knowledge.py:160-161"
+      },
+      "KnowledgeAccessResponse": {
+        "allOf": [
+          { "$ref": "#/components/schemas/KnowledgeUserResponse" },
+          {
+            "type": "object",
+            "properties": {
+              "write_access": { "type": "boolean", "nullable": true, "default": false, "description": "False for virtual KB ids (routers/knowledge.py:213-220)." }
+            }
+          }
+        ],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:138-139"
+      },
+      "KnowledgeAccessListResponse": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/KnowledgeAccessResponse" } },
+          "total": { "type": "integer", "description": "Includes the count of appended virtual KBs on page 1 (models/knowledge.py:391)." }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:142-144"
+      },
+      "KnowledgeResponse": {
+        "allOf": [
+          { "$ref": "#/components/schemas/KnowledgeModel" },
+          {
+            "type": "object",
+            "properties": {
+              "files": {
+                "type": "array",
+                "nullable": true,
+                "items": { "type": "object" },
+                "description": "list[FileMetadataResponse | dict] (models/knowledge.py:157) — always None in responses produced by routers/knowledge.py (never populated on create/update paths)."
+              }
+            }
+          }
+        ],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/knowledge.py:156-157"
+      },
+      "KnowledgeFilesResponse": {
+        "allOf": [
+          { "$ref": "#/components/schemas/KnowledgeResponse" },
+          {
+            "type": "object",
+            "properties": {
+              "files": {
+                "type": "array",
+                "nullable": true,
+                "items": { "$ref": "#/components/schemas/FileMetadataResponse" }
+              },
+              "write_access": { "type": "boolean", "nullable": true, "default": false }
+            }
+          }
+        ],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1133-1135 (class KnowledgeFilesResponse(KnowledgeResponse) {files, write_access})",
+        "x-needs-human": "The batch-add error path constructs KnowledgeFilesResponse(warnings=...) (routers/knowledge.py:2327-2331) on a model without extra='allow' — pydantic v2 would reject the kwarg (TypeError → 500) unless KnowledgeFilesResponse inherits extra behavior from a config we did not verify. Confirm live in Lane 1.6 whether a partial batch failure returns 200-with-warnings or 500 before Dokk relies on the warnings key."
+      },
+      "KnowledgeFileListResponse": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/FileUserResponse" } },
+          "directories": { "type": "array", "items": { "$ref": "#/components/schemas/KnowledgeDirectoryModel" }, "default": [] },
+          "breadcrumbs": { "type": "array", "items": { "$ref": "#/components/schemas/KnowledgeDirectoryModel" }, "default": [] },
+          "total": { "type": "integer" }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/knowledge.py:188-192"
+      },
+      "FileUserResponse": {
+        "allOf": [
+          { "$ref": "#/components/schemas/FileModelResponse" },
+          {
+            "type": "object",
+            "properties": {
+              "directory_id": { "type": "string", "nullable": true },
+              "directory_path": { "type": "string", "default": "" },
+              "has_original": { "type": "boolean", "default": true },
+              "user": { "allOf": [{ "$ref": "#/components/schemas/User" }], "nullable": true }
+            }
+          }
+        ],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/knowledge.py:176-181; `collection` (the owning KB dump) is also populated on the cross-KB search route (models/knowledge.py:491-497) via FileModelResponse's extra='allow' — x-dokk-note: 'undocumented — do not rely'."
+      },
+      "FileModelResponse": {
+        "type": "object",
+        "description": "Timestamps epoch SECONDS per :86-87 comments.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/files.py:77-89 (FileModelResponse; extra='allow' at :88)",
+        "required": ["id", "user_id", "filename", "created_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "user_id": { "type": "string" },
+          "hash": { "type": "string", "nullable": true },
+          "filename": { "type": "string" },
+          "data": { "type": "object", "nullable": true, "x-dokk-note": "undocumented — do not rely: extraction payload." },
+          "meta": {
+            "type": "object",
+            "nullable": true,
+            "description": "FileMeta: {name?, content_type?, size?} + extra='allow' (models/files.py:52-57)."
+          },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "updated_at": { "type": "integer", "nullable": true, "description": "Unix SECONDS; optional for legacy files (models/files.py:87)." }
+        }
+      },
+      "FileMetadataResponse": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/files.py:92-97",
+        "required": ["id", "created_at", "updated_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "hash": { "type": "string", "nullable": true },
+          "meta": { "type": "object", "nullable": true, "x-dokk-note": "undocumented — do not rely: plain dict here (files.py:95)." },
+          "created_at": { "type": "integer", "description": "Unix SECONDS (files.py:96 'timestamp in epoch')." },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS (files.py:97)." }
+        }
+      },
+      "KnowledgeForm": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/knowledge.py:169-173 (KnowledgeForm; KnowledgeMeta :164-166)",
+        "required": ["name", "description"],
+        "properties": {
+          "name": { "type": "string" },
+          "description": { "type": "string", "description": "Required by pydantic (no default) even though it reads optional in UI flows (models/knowledge.py:171)." },
+          "access_grants": { "type": "array", "items": { "type": "object" }, "nullable": true },
+          "meta": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "max_file_count": { "type": "integer", "exclusiveMinimum": 0, "nullable": true },
+              "max_file_size": { "type": "integer", "exclusiveMinimum": 0, "nullable": true, "description": "MiB (enforced × 1024 × 1024 at routers/knowledge.py:1520-1522)." }
+            }
+          }
+        }
+      },
+      "KnowledgeFileIdForm": {
+        "type": "object",
+        "required": ["file_id"],
+        "properties": {
+          "file_id": { "type": "string" },
+          "directory_id": { "type": "string", "nullable": true, "description": "routers/knowledge.py:1559-1561." }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:1559-1561"
+      },
+      "KnowledgeDirectoryModel": {
+        "type": "object",
+        "required": ["id", "knowledge_id", "name", "user_id", "created_at", "updated_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "knowledge_id": { "type": "string" },
+          "parent_id": { "type": "string", "nullable": true },
+          "name": { "type": "string" },
+          "user_id": { "type": "string" },
+          "created_at": { "type": "integer", "description": "Unix SECONDS (int(time.time()) at models/knowledge.py:940, :948-949)." },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/knowledge.py:132-142"
+      },
+      "ExternalKnowledgeConnectionForm": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:567-574",
+        "required": ["name", "provider", "endpoint"],
+        "properties": {
+          "name": { "type": "string" },
+          "provider": { "type": "string", "enum": ["qdrant", "milvus", "pgvector", "openai"], "description": "Whitelist enforced case-insensitively (routers/knowledge.py:588, :593-599)." },
+          "endpoint": { "type": "string" },
+          "auth_config": { "type": "object", "nullable": true, "description": "SECRET — never logged; stripped from all responses (routers/knowledge.py:670-674)." },
+          "config": { "type": "object", "nullable": true, "description": "Keys outside {timeout, db_name(milvus), rerank, store_ids/access_grants(openai)} are dropped (routers/knowledge.py:607-621)." },
+          "capabilities": { "type": "object", "nullable": true },
+          "enabled": { "type": "boolean", "default": true }
+        }
+      },
+      "ExternalKnowledgeSourceForm": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:525-528; collection-only + per-provider config whitelist at :631-667",
+        "required": ["name"],
+        "properties": {
+          "type": { "type": "string", "default": "collection", "description": "Anything but 'collection' → 400 (routers/knowledge.py:635-636)." },
+          "name": { "type": "string" },
+          "config": { "type": "object", "nullable": true, "description": "Allowed keys: content_field, metadata_field, document_id_field (+vector_field for qdrant/milvus; +table_name, collection_field, vector_field for pgvector) (routers/knowledge.py:648-653). content_field required; vector_field required for milvus/pgvector (:661-664)." }
+        }
+      },
+      "ExternalConnectionListResponse": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "type": "object" } },
+          "total": { "type": "integer" }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:577-579"
+      },
+      "User": {
+        "type": "object",
+        "required": ["id", "name", "role", "email"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "role": { "type": "string" },
+          "email": { "type": "string" }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:364-371 (UserNameResponse → UserResponse adds email)"
+      },
+      "AccessGrant": {
+        "type": "object",
+        "required": ["id", "resource_type", "resource_id", "principal_type", "principal_id", "permission", "created_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "resource_type": { "type": "string" },
+          "resource_id": { "type": "string" },
+          "principal_type": { "type": "string" },
+          "principal_id": { "type": "string" },
+          "permission": { "type": "string" },
+          "created_at": { "type": "integer", "description": "Unix SECONDS (int(time.time()) at models/access_grants.py:371, :446, :510)." }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/access_grants.py:47-56"
+      }
+    }
+  }
+}

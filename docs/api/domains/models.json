@@ -1,0 +1,906 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: models",
+    "version": "0.14.3-slice.models.1-draft",
+    "description": "DRAFT per-domain slice (J1 contract-miner output, 2026-12-23), not yet merged into docs/api/domains/. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3); every endpoint and field cites x-source vendor/open-webui@dd63cdd5 <path>:<lines>. Unresolved questions carry x-needs-human (live verification is Lane 1.6; see docs/plans/audit-2026-12-23.md finding A12). Covers backend/open_webui/routers/models.py (mounted in main.py:831 at prefix '/api/v1/models', prefix has NO trailing slash) plus the app-level model routes in main.py.",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet."
+    }
+  ],
+  "paths": {
+    "/api/v1/models": {
+      "get": {
+        "operationId": "listAvailableModels",
+        "summary": "List models available to the session (OpenAI-compatible; includes Workspace Models used as subagents)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:870-943 (get_models, @app.get('/api/v1/models') at :871 and @app.get('/api/models') at :870); return JSONResponse({'data': models}) at :941-943; user dep get_verified_user at :879",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Returns a JSON OBJECT envelope {'data': [...]} — never a bare array (main.py:941). Filter-type pipelines are excluded (:884-886); duplicate ids collapse to the last model, mirroring app.state.MODELS (:888-890); models are access-filtered (:894); the user's Tether connections are appended on id-miss (:896-900). meta.profile_image_url is stripped from every item's info.meta (:902-907) and tags are normalized (:909-913). Items are HETEROGENEOUS provider/workspace dicts — see ModelListItem.",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "schema": { "type": "boolean", "default": false },
+            "description": "Clears provider model caches before assembling the list (main.py:874, :897-898, utils/models.py:128-134)."
+          },
+          {
+            "name": "machine_id",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "Append agent-discovery models reachable from this machine (main.py:875, :930-939). Dokk v1: do not send."
+          },
+          {
+            "name": "terminal_id",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "Deprecated alias of machine_id; machine_id = machine_id or terminal_id (main.py:876, :930). Dokk v1: do not send."
+          },
+          {
+            "name": "chat_id",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "Scoped to agent discovery only (main.py:877, :936)."
+          },
+          {
+            "name": "cwd",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "Scoped to agent discovery only (main.py:878, :936)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Object envelope carrying the model array under `data`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/ModelListItem" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Session invalid (get_verified_user)." }
+        },
+        "x-needs-human": "A12 models-trailing-slash: the interim contract (docs/api/openapi-subset.json) documented GET /api/v1/models/ WITH trailing slash. Vendor registers '/api/v1/models' and '/api/models' WITHOUT one (main.py:870-871); grep of main.py shows no app-level trailing-slash models route. Inference from Starlette default redirect_slashes (not asserted by vendor source): a request to '/api/v1/models/' would 307-redirect to '/api/v1/models'. Verify LIVE in Lane 1.6: (1) does /api/v1/models/ 307 or 404 through the rocket-server tailnet exposure, (2) does Dokk's reqwest client preserve the Authorization header across that same-origin 307. Dokk currently requests the no-slash path (crates/dokk-owui/src/resources.rs:13-16).",
+        "x-dokk-note": "Subagents (qwen3.8-flash, deepseek-v4.1-flash, qwen3.6-flash) and heavy models (qwen4-max, qwen3.8-max, deepseek-v4-pro, glm-5.4) appear here as ordinary models; Dokk selects them by id only (CLAUDE.md rule 5)."
+      }
+    },
+    "/api/models": {
+      "get": {
+        "operationId": "listAvailableModelsOpenAIAlias",
+        "summary": "Exact alias of GET /api/v1/models (same handler, double-decorated)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:870-943 — both @app.get('/api/models') (:870) and @app.get('/api/v1/models') (:871) decorate one function",
+        "description": "OpenAI-compat surface. Dokk uses /api/v1/models; this alias is recorded for completeness. Same query params, envelope, and slash caveats as /api/v1/models."
+      }
+    },
+    "/api/v1/models/list": {
+      "get": {
+        "operationId": "listWorkspaceModels",
+        "summary": "Workspace model catalog, paginated (the route literal is '/list' — routers/models.py:275 comment forbids using '/' because it conflicts with main.py)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:271-355 (get_models); PAGE_ITEM_COUNT = 30 at :268; response_model=ModelAccessListResponse at :273; profile_image_url exclusion at :274 and :339-340; read-only params strip at :346-349",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Page size is FIXED at 30 — limit is not a client parameter (routers/models.py:291). page is clamped to >=1 (:293) and skip=(page-1)*30 (:294). More than 50 tag or owner_ids values → 422 (:288-289). Non-admin / non-BYPASS_ADMIN_ACCESS_CONTROL callers are scoped to their own groups + user id (:316-320).",
+        "parameters": [
+          { "name": "query", "in": "query", "schema": { "type": "string" }, "description": "Substring filter (routers/models.py:277, :297-298)." },
+          { "name": "view_option", "in": "query", "schema": { "type": "string" }, "description": "Vendor passes it through to Models.search_models; recognized values are enforced in the model layer, not here (routers/models.py:278, :299-300)." },
+          { "name": "tag", "in": "query", "required": false, "schema": { "type": "array", "items": { "type": "string" }, "maxItems": 50 }, "description": "Repeatable (?tag=a&tag=b). >50 → 422 (routers/models.py:279, :288-289, :301-302)." },
+          { "name": "owner_ids", "in": "query", "schema": { "type": "array", "items": { "type": "string" } }, "description": "Repeatable. >50 → 422 (routers/models.py:280, :288-289, :303-304)." },
+          { "name": "permission", "in": "query", "schema": { "type": "string", "enum": ["write", "read_only"] }, "description": "Anything else is silently dropped (routers/models.py:281, :305-306)." },
+          { "name": "order_by", "in": "query", "schema": { "type": "string" }, "description": "Passed to search_models; whitelist enforced in model layer (routers/models.py:282, :307-308)." },
+          { "name": "direction", "in": "query", "schema": { "type": "string" }, "description": "Passed to search_models (routers/models.py:283, :309-310)." },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 }, "description": "1-indexed; values <1 are clamped to 1 (routers/models.py:284, :293)." }
+        ],
+        "responses": {
+          "200": {
+            "description": "ModelAccessListResponse: {items: [ModelAccessResponse], total}. Items have meta.profile_image_url removed and params={} when the caller lacks write access.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModelAccessListResponse" }
+              }
+            }
+          },
+          "401": { "description": "Session invalid (get_verified_user, routers/models.py:285)." },
+          "422": { "description": "More than 50 tag or owner_ids filters (routers/models.py:288-289)." }
+        }
+      }
+    },
+    "/api/v1/models/model": {
+      "get": {
+        "operationId": "getModelById",
+        "summary": "Fetch one workspace model by id via QUERY param (not a path param — ids may contain '/')",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:866-912 (get_model_by_id; comment at :865: 'using a query parameter to allow / in the id'); response_model=ModelAccessResponse | None at :866; write_access at :870-880; read gate at :882-888; params strip at :891-898",
+        "security": [{ "bearerAuth": [] }],
+        "description": "URL is /api/v1/models/model?id=<id>; the id must be query-encoded, never interpolated into the path. 404 for unknown id (:909-912); 401 ACCESS_PROHIBITED when the caller has neither write nor read grant (:904-907).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Model id; may contain '/' (routers/models.py:865-867)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full workspace model with write_access flag; params={} for read-only callers.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModelAccessResponse" }
+              }
+            }
+          },
+          "401": { "description": "No read or write access to the model (routers/models.py:904-907)." },
+          "404": { "description": "Unknown model id (routers/models.py:909-912)." }
+        }
+      }
+    },
+    "/api/v1/models/tags": {
+      "get": {
+        "operationId": "getModelTags",
+        "summary": "Sorted tag names across models visible to the user",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:384-391 (get_model_tags)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Sorted array of tag strings.",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "type": "string" } } } }
+          }
+        }
+      }
+    },
+    "/api/v1/models/owners": {
+      "get": {
+        "operationId": "getModelOwners",
+        "summary": "Owners of models visible in the workspace list, caller first",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:394-406 (get_model_owners); owner dicts from models/models.py:703-713 (get_owners — select(User.id, User.name) → rows {'id','name'})",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Array of {id, name} dicts, the requesting user sorted first (routers/models.py:406).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "name"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "name": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/all": {
+      "get": {
+        "operationId": "getAllModelRecords",
+        "summary": "Every workspace model record (admin only)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:361-363 (get_all_model_records, get_admin_user)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Array of ModelResponse.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ModelResponse" } }
+              }
+            }
+          },
+          "401": { "description": "Not an admin." }
+        }
+      }
+    },
+    "/api/v1/models/base": {
+      "get": {
+        "operationId": "getBaseModelRecords",
+        "summary": "Base-model records from the DB (admin only; distinct from app-level GET /api/models/base)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:372-378 (get_base_models, get_admin_user); Models.get_base_models in models/models.py",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "tag", "in": "query", "schema": { "type": "string" }, "description": "Optional tag filter (routers/models.py:374, :378)." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of ModelResponse.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ModelResponse" } }
+              }
+            }
+          },
+          "401": { "description": "Not an admin." }
+        }
+      }
+    },
+    "/api/v1/models/base/tags": {
+      "get": {
+        "operationId": "getBaseModelTags",
+        "summary": "Sorted tags across base models (admin only)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:366-369 (get_base_model_tags, get_admin_user)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Array of tag strings, sorted.",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "type": "string" } } } }
+          },
+          "401": { "description": "Not an admin." }
+        }
+      }
+    },
+    "/api/v1/models/create": {
+      "post": {
+        "operationId": "createModel",
+        "summary": "Create a workspace model entry",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:412-498 (create_new_model); validation: is_valid_model_id (:138-139, ≤256 chars, no whitespace), id-taken (:437-442), base-model collision for non-admins (:451-464); permission gate (:420-426)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Non-admins need the workspace.models permission (:420-426) and MUST supply base_model_id (:444-449). base_model_id == id is coerced to None (:433-435). NOT USED by Dokk v1 (server is the source of truth for Workspace Models; CLAUDE.md rule 5).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ModelForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created ModelModel.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModelModel" }
+              }
+            }
+          },
+          "400": { "description": "Invalid model id (too long / whitespace) (routers/models.py:428-432)." },
+          "401": { "description": "Missing permission (:420-426), id taken (:437-442, :458-464), non-admin without base_model_id (:444-449), or insert failure (:485-489)." }
+        }
+      }
+    },
+    "/api/v1/models/model/update": {
+      "post": {
+        "operationId": "updateModelById",
+        "summary": "Update a workspace model (POST body ModelForm; id lives in the body)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:1277-1347 (update_model_by_id)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Quirk: an unknown model id returns 401 (ERROR_MESSAGES.NOT_FOUND under an UNAUTHORIZED status), not 404 (:1286-1290). Cross-owner write requires write grant or admin → else 400 ACCESS_PROHIBITED (:1292-1306). Clearing base_model_id without ownership/admin → 401 (:1321-1325). NOT USED by Dokk v1.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ModelForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated ModelModel.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModelModel" }
+              }
+            }
+          },
+          "400": { "description": "Access prohibited for a foreign model (:1292-1306); background-image validation (:189-190)." },
+          "401": { "description": "Unknown id (:1286-1290), base-model clearing without ownership (:1321-1325), image/voice validation." }
+        }
+      }
+    },
+    "/api/v1/models/model/toggle": {
+      "post": {
+        "operationId": "toggleModelById",
+        "summary": "Flip a model's is_active soft-disable flag",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:1228-1271 (toggle_model_by_id); id is a QUERY param (unannotated str, :1230)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Toggled ModelResponse.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModelResponse" }
+              }
+            }
+          },
+          "400": { "description": "Toggle failed (:1258-1261)." },
+          "401": { "description": "No write access (:1263-1266) or unknown id (:1268-1271) — both UNAUTHORIZED." }
+        },
+        "x-dokk-note": "NOT USED by Dokk v1."
+      }
+    },
+    "/api/v1/models/model/access/update": {
+      "post": {
+        "operationId": "updateModelAccessGrants",
+        "summary": "Replace a model's access grants (creates a DB row for grant-less provider models when admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:1359-1427 (update_model_access_by_id); ModelAccessGrantsForm at :1353-1356 (id pattern ^\\S+$)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "NOT USED by Dokk v1.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["id", "access_grants"],
+                "properties": {
+                  "id": { "type": "string", "pattern": "^\\S+$", "description": "routers/models.py:1354." },
+                  "name": { "type": "string", "nullable": true, "description": "Used only when auto-creating a row for a grant-less model (routers/models.py:1376-1385)." },
+                  "access_grants": {
+                    "type": "array",
+                    "items": { "type": "object" },
+                    "description": "Validated via validate_access_grants (routers/models.py:1408-1414); grant dict shape enforced in utils/access_control, outside this contract — do not rely on internal keys beyond AccessGrant response fields."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The model row after grant update.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModelModel" }
+              }
+            }
+          },
+          "400": { "description": "Not owner / no write grant / not admin (routers/models.py:1392-1406)." },
+          "403": { "description": "Non-admin granting access to a model with no DB row (routers/models.py:1370-1375)." },
+          "500": { "description": "Auto-create of the model row failed (routers/models.py:1386-1390)." }
+        }
+      }
+    },
+    "/api/v1/models/model/delete": {
+      "post": {
+        "operationId": "deleteModelById",
+        "summary": "Delete a workspace model (POST + body, not DELETE)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:1433-1472 (delete_model_by_id); ModelIdForm at :861-862",
+        "security": [{ "bearerAuth": [] }],
+        "description": "NOT USED by Dokk v1.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ModelIdForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "bool — result of Models.delete_model_by_id (:1463-1472)." },
+          "401": { "description": "Unknown id (:1442-1445) or no ownership/write grant (:1447-1461)." }
+        }
+      }
+    },
+    "/api/v1/models/delete/all": {
+      "delete": {
+        "operationId": "deleteAllModels",
+        "summary": "Delete every workspace model record (admin only)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:1475-1482 (delete_all_models, get_admin_user)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "NOT USED by Dokk v1.",
+        "responses": {
+          "200": { "description": "bool." },
+          "401": { "description": "Not an admin." }
+        }
+      }
+    },
+    "/api/v1/models/model/history": {
+      "get": {
+        "operationId": "getModelHistory",
+        "summary": "Version-history list for a model (write access required)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:933-941 (get_model_history); authorization via authorized_model_history :918-930 (404 unknown id :921, 403 no write access :922-929); response_model=list[ModelHistoryResponse] with ModelHistoryResponse defined at models/model_history.py:39-47",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "query", "required": true, "schema": { "type": "string" }, "description": "Model id (query param — routers/models.py:935)." },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 }, "description": "routers/models.py:936." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of ModelHistoryResponse. created_at is epoch seconds (model_history.py:36 BigInteger column written from int(time.time()) callers).",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ModelHistoryResponse" } }
+              }
+            }
+          },
+          "403": { "description": "Caller lacks write access (routers/models.py:928-929)." },
+          "404": { "description": "Unknown model id (routers/models.py:920-921)." }
+        },
+        "x-dokk-note": "NOT USED by Dokk v1 (read-only client); recorded as domain ground truth."
+      }
+    },
+    "/api/v1/models/model/history/{history_id}": {
+      "get": {
+        "operationId": "getModelHistoryEntry",
+        "summary": "Fetch one version snapshot",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:944-955 (get_model_history_entry — path param history_id, QUERY param id); response_model=ModelHistoryModel (models/model_history.py:50-51: ModelHistoryResponse + snapshot dict)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "history_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "ModelHistoryModel — history entry with full snapshot dict.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModelHistoryModel" }
+              }
+            }
+          },
+          "403": { "description": "No write access (routers/models.py:928-929)." },
+          "404": { "description": "Unknown model id (:920-921) or unknown version (:953-954)." }
+        }
+      },
+      "delete": {
+        "operationId": "deleteModelHistoryEntry",
+        "summary": "Delete one version entry (cannot delete the current production version)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:958-968 (delete_model_history_entry); current-version guard at models/model_history.py:65-66",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "history_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "bool true." },
+          "400": { "description": "Attempted deletion of the current version (models/model_history.py:65-66)." },
+          "403": { "description": "No write access (routers/models.py:928-929)." },
+          "404": { "description": "Unknown model id or entry (routers/models.py:920-921, :966-967)." }
+        }
+      }
+    },
+    "/api/v1/models/model/update/version": {
+      "post": {
+        "operationId": "setModelVersion",
+        "summary": "Roll a model to a historical version snapshot",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:1033-1064 (set_model_version; QUERY id at :1036, body ModelVersionForm {version_id} at :1029-1030); dependency validation at :971-1026",
+        "security": [{ "bearerAuth": [] }],
+        "description": "NOT USED by Dokk v1.",
+        "parameters": [
+          { "name": "id", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["version_id"],
+                "properties": {
+                  "version_id": { "type": "string", "description": "routers/models.py:1029-1030." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rewound ModelModel (production_version_id recorded).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModelModel" }
+              }
+            }
+          },
+          "400": { "description": "Referenced base model / knowledge file / note / skill / tool / function / machine unavailable (:979-1026)." },
+          "403": { "description": "No write access (:1041 via :918-930) or base-model clear without ownership (:1048-1049)." },
+          "404": { "description": "Unknown model or version (:920-921, :1043-1044, :1055-1056)." }
+        }
+      }
+    },
+    "/api/v1/models/model/profile/image": {
+      "get": {
+        "operationId": "getModelProfileImage",
+        "summary": "Serve a model's profile image (binary / 302 / 304)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:1095-1222 (get_model_profile_image); data-URI inline path :1152-1187; /api/v1/files/ path :1188-1207; static redirect :1208-1214; favicon fallback 302 :1216-1222",
+        "security": [{ "bearerAuth": [] }],
+        "description": "No JSON body: 200 returns image bytes (Content-Type from the stored data URI / file), ETag + Cache-Control private,no-cache on the data and file paths (:1167, :1192-1198); 302 to /static/favicon.png for unknown or disallowed images (denied callers also get the favicon so model ids stay unprobeable, :1112-1113).",
+        "parameters": [
+          { "name": "id", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Image bytes; media type varies.", "content": { "image/*": { "schema": { "type": "string", "format": "binary" } } } },
+          "302": { "description": "Redirect to a static path, external URL (only when ENABLE_PROFILE_IMAGE_URL_FORWARDING, :1143-1148), or /static/favicon.png." },
+          "304": { "description": "If-None-Match hit (:1169-1173, :1194-1198)." }
+        },
+        "x-dokk-note": "undocumented — do not rely: exact image media types beyond the allowed set PROFILE_IMAGE_ALLOWED_MIME_TYPES (env.py)."
+      }
+    },
+    "/api/v1/models/export": {
+      "get": {
+        "operationId": "exportModels",
+        "summary": "Export workspace models as JSON with inline base64 images",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:508-568 (export_models); ModelExportResponse = ModelModel + background_image_data at :504-505; permission gate :515-524; ids mismatch → 403 :530-533",
+        "security": [{ "bearerAuth": [] }],
+        "description": "NOT USED by Dokk v1.",
+        "parameters": [
+          { "name": "ids", "in": "query", "schema": { "type": "array", "items": { "type": "string" } }, "description": "Repeatable; when supplied, any id the caller cannot read → 403 (routers/models.py:511, :530-533)." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of ModelExportResponse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "allOf": [
+                      { "$ref": "#/components/schemas/ModelModel" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "background_image_data": { "type": "string", "nullable": true, "description": "data:{mime};base64,… (routers/models.py:547)." }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Background image failed validation (:551-554)." },
+          "401": { "description": "Missing workspace.models_export permission (:515-524)." },
+          "403": { "description": "Requested ids outside readable models (:530-533)." }
+        }
+      }
+    },
+    "/api/v1/models/import": {
+      "post": {
+        "operationId": "importModels",
+        "summary": "Import an array of model dicts (upsert)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:578-812 (import_models); ModelsImportForm {models: list[dict]} at :574-575",
+        "security": [{ "bearerAuth": [] }],
+        "description": "NOT USED by Dokk v1. Body models[] entries are free-form dicts validated as ModelForm internally (:683, :689) — hence list[dict] at the schema level, per vendor.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["models"],
+                "properties": {
+                  "models": { "type": "array", "items": { "type": "object" }, "description": "routers/models.py:575." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "bool true when the array processed; invalid JSON shape → 400 (:804-805)." },
+          "400": { "description": "Invalid JSON format (:804-805) or ValueError (:808-809)." },
+          "401": { "description": "Missing workspace.models_import permission (:585-594) or collision (:653-662, :713-717)." },
+          "500": { "description": "Unexpected import failure (:810-812)." }
+        }
+      }
+    },
+    "/api/v1/models/sync": {
+      "post": {
+        "operationId": "syncModels",
+        "summary": "Bulk upsert models from the client (admin only)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:822-855 (sync_models, get_admin_user); SyncModelsForm {models: list[ModelModel]} at :818-819",
+        "security": [{ "bearerAuth": [] }],
+        "description": "NOT USED by Dokk v1.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["models"],
+                "properties": {
+                  "models": { "type": "array", "items": { "$ref": "#/components/schemas/ModelModel" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Array of synced ModelModel.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ModelModel" } }
+              }
+            }
+          },
+          "401": { "description": "Not admin (:826) or cross-owner base-model clear (:832-836)." }
+        }
+      }
+    },
+    "/api/models/base": {
+      "get": {
+        "operationId": "listBaseModelsAppLevel",
+        "summary": "App-level base-model list ({'data': [...]}, admin only)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:946-949 (get_base_models, get_admin_user); get_all_base_models at utils/models.py:82-89 (function + openai + ollama provider dicts)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Registered WITHOUT '/api/v1' prefix — note the sibling GET /api/v1/models/base (routers) is a different, DB-backed endpoint. NOT USED by Dokk v1.",
+        "responses": {
+          "200": {
+            "description": "Object envelope {'data': [...]} of provider base-model dicts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": { "type": "array", "items": { "type": "object" }, "x-dokk-note": "undocumented — do not rely: provider dict keys; heterogeneous by source (utils/models.py:82-89)." }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Not an admin." }
+        }
+      }
+    },
+    "/api/models/unload": {
+      "post": {
+        "operationId": "unloadModel",
+        "summary": "Unload a resident model from its provider (admin only)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:952-1066 (unload_model, get_admin_user); ModelUnloadForm {model: str} at :952-953; ollama path returns {'status': true} at :1020; llama.cpp passthrough returns upstream JSON at :1052, :1059; provider-unsupported 400 at :1060-1064; unknown model 404 at :1066",
+        "security": [{ "bearerAuth": [] }],
+        "description": "NOT USED by Dokk v1.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model"],
+                "properties": {
+                  "model": { "type": "string", "description": "Model id; resolved through base_model_id chains (:968-974)." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Provider-dependent: {'status': true} on the Ollama path (main.py:1020); raw upstream JSON on llama.cpp (main.py:1059).",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" },
+                "x-needs-human": "llama.cpp branch returns the upstream body verbatim (main.py:1052-1059) — shape not asserted by vendor source. Lane 1.6 may skip: Dokk never calls this endpoint; record as opaque."
+              }
+            }
+          },
+          "400": { "description": "Provider does not support unloading (main.py:1060-1064)." },
+          "404": { "description": "Model not found in provider state (main.py:1066)." },
+          "500": { "description": "Per-node unload failures collected (main.py:1015-1019)." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Admin-only routes additionally require the admin role (get_admin_user, utils/auth.py)."
+      }
+    },
+    "schemas": {
+      "ModelListItem": {
+        "type": "object",
+        "description": "One entry of GET /api/v1/models `data`. Items are HETEROGENEOUS plain dicts assembled per source: OpenAI-compatible provider models, Ollama models, router models, and workspace presets/overrides. Vendor guarantees only id and name across sources; everything else varies by branch.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/models.py:82-89 (get_all_base_models = function + openai + ollama dicts), :171-184 (router models: {id, name, info:{meta}, object, created, owned_by:'router', router:true}), :214-246 (override merge: model['name']=custom name, model['info']=custom_model.model_dump() at :224 — base_model_id lives INSIDE info), :253-293 (preset models: {id, name, object:'model', created, owned_by, connection_type, preset:true, [pipe, provider, loaded], info, action_ids, filter_ids})",
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string", "description": "Stable selection key — Dokk identifies heavy and subagent Workspace Models strictly by this id." },
+          "name": { "type": "string" },
+          "info": {
+            "type": "object",
+            "nullable": true,
+            "description": "Workspace-model payload (a ModelModel dump with meta.profile_image_url excluded, utils/models.py:224, :279/:288). Present on presets/overrides; provider-only models may lack it. Contains base_model_id for Workspace Models — NOT at the item's top level.",
+            "x-dokk-note": "undocumented — do not rely: keys inside info beyond base_model_id; Dokk v1 reads only id/name (+ info.base_model_id if the UI needs it)."
+          },
+          "owned_by": { "type": "string", "description": "Provider tag ('openai', 'ollama', 'router', …). Observed on all built branches (utils/models.py:180, :271) — but treat as advisory, not contract." },
+          "tags": { "type": "array", "items": { "type": "object" }, "description": "Normalized tag objects attached for every item (main.py:909-913). Key set is x-dokk-note: 'undocumented — do not rely'." }
+        },
+        "x-needs-human": "A12 models-shape: the interim contract (docs/api/openapi-subset.json components.Model) lists base_model_id as a TOP-LEVEL field of /api/v1/models items. Vendor source places it under `info` (utils/models.py:224, :279/:288; top-level base_model_id only exists on /api/v1/models/list & /model ModelAccessResponse items, models/models.py:228). Dokk code already reads info.base_model_id (crates/dokk-owui/src/resources.rs:22-31). Integrator must reconcile before Phase 0.6 merge.",
+        "x-dokk-note": "undocumented — do not rely: object, created, connection_type, preset, pipe, provider, loaded, router, action_ids, filter_ids — they exist on some branches (cited ranges) but are outside the contract."
+      },
+      "ModelForm": {
+        "type": "object",
+        "description": "Vendor ModelForm — request body for create/update; extra keys are IGNORED (not rejected).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/models.py:267-285 (ModelForm; commit_message :268, ConfigDict extra='ignore' :270, id pattern :272, agent:-prefix validator :280-285)",
+        "required": ["id", "name", "meta", "params"],
+        "properties": {
+          "commit_message": { "type": "string", "nullable": true, "description": "models/models.py:268." },
+          "id": { "type": "string", "pattern": "^\\S+$", "description": "models/models.py:272. Must not start with 'agent:' (:280-285); ≤256 chars without whitespace enforced at router level (routers/models.py:138-139)." },
+          "base_model_id": { "type": "string", "nullable": true, "description": "models/models.py:273; agent: prefix rejected (:280-285)." },
+          "name": { "type": "string" },
+          "meta": { "$ref": "#/components/schemas/ModelMeta" },
+          "params": { "$ref": "#/components/schemas/ModelParams" },
+          "access_grants": { "type": "array", "items": { "type": "object" }, "nullable": true, "description": "models/models.py:277; dict shape validated server-side (utils/access_control), not contracted." },
+          "is_active": { "type": "boolean", "default": true, "description": "models/models.py:278." }
+        }
+      },
+      "ModelMeta": {
+        "type": "object",
+        "description": "Workspace-model metadata. extra='allow' — server preserves unknown keys, but Dokk MUST NOT rely on any key not listed here.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/models.py:165-204 (ModelMeta; declared fields :168-176, ConfigDict extra='allow' :178, image-url validator :180-192, knowledge strip :194-197, tag normalization :199-204)",
+        "properties": {
+          "profile_image_url": { "type": "string", "nullable": true },
+          "background_image_url": { "type": "string", "nullable": true },
+          "description": { "type": "string", "nullable": true },
+          "i18n": { "type": "object", "nullable": true },
+          "capabilities": { "type": "object", "nullable": true, "x-dokk-note": "undocumented — do not rely: keys; subagent-ness is a server Workspace property (CLAUDE.md rule 5)." },
+          "knowledge": { "type": "array", "items": { "type": "object" }, "nullable": true, "x-dokk-note": "undocumented — do not rely: item dict keys ({id, type, …} only inferred from access checks at routers/models.py:235-262)." },
+          "subagents": {
+            "type": "object",
+            "nullable": true,
+            "properties": { "model_ids": { "type": "array", "items": { "type": "string" } } },
+            "description": "ModelSubagents, models/models.py:129-130."
+          },
+          "voice": { "type": "object", "nullable": true, "description": "ModelVoice {voice: str|None}, models/models.py:125-126." },
+          "voice_avatar": { "type": "object", "nullable": true, "description": "ModelVoiceAvatar (extra='forbid'), models/models.py:143-162. Out of Dokk scope — do not rely." },
+          "tags": { "type": "array", "items": { "type": "object" }, "description": "Normalized via normalize_model_tags (models/models.py:199-204); tag object key set is x-dokk-note: 'undocumented — do not rely'." }
+        }
+      },
+      "ModelParams": {
+        "type": "object",
+        "description": "Inference params (temperature, top_p, system, …). extra='allow' — unknown keys pass through but are outside the contract. Only model_controls is vendor-typed.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/models.py:115-122 (ModelParams; extra='allow' :118, model_controls :120-122); ModelControl :99-112; ModelControlKey pattern :89; ModelControlOption :92-96",
+        "properties": {
+          "model_controls": {
+            "type": "object",
+            "description": "Map of control key → ModelControl.",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "display": { "type": "string", "enum": ["menu", "slider"], "default": "menu" },
+                "label": { "type": "string" },
+                "description": { "type": "string", "nullable": true },
+                "default": { "type": "string", "nullable": true },
+                "options": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": {
+                    "type": "object",
+                    "required": ["label", "params"],
+                    "properties": {
+                      "label": { "type": "string" },
+                      "params": { "type": "object" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ModelModel": {
+        "type": "object",
+        "description": "Vendor ModelModel — the persisted workspace model row. Timestamps are epoch SECONDS (int(time.time()) writers; models/models.py:220-221 column comment 'epoch seconds').",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/models.py:224-242 (ModelModel), :207-221 (Model table; epoch-seconds comment :220-221)",
+        "required": ["id", "user_id", "name", "params", "meta", "is_active", "updated_at", "created_at"],
+        "properties": {
+          "version_id": { "type": "string", "nullable": true, "description": "Currently-selected history version, models/models.py:225." },
+          "id": { "type": "string" },
+          "user_id": { "type": "string" },
+          "base_model_id": { "type": "string", "nullable": true, "description": "Actual upstream model for proxied requests (models/models.py:228, :214)." },
+          "name": { "type": "string" },
+          "params": { "$ref": "#/components/schemas/ModelParams" },
+          "meta": { "$ref": "#/components/schemas/ModelMeta" },
+          "access_grants": { "type": "array", "items": { "$ref": "#/components/schemas/AccessGrant" } },
+          "is_active": { "type": "boolean" },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." }
+        }
+      },
+      "ModelUserResponse": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ModelModel" },
+          {
+            "type": "object",
+            "properties": {
+              "user": { "allOf": [{ "$ref": "#/components/schemas/User" }], "nullable": true }
+            }
+          }
+        ],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/models.py:245-246"
+      },
+      "ModelAccessResponse": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ModelUserResponse" },
+          {
+            "type": "object",
+            "properties": {
+              "write_access": { "type": "boolean", "nullable": true, "default": false }
+            }
+          }
+        ],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/models.py:249-250 (write_access)"
+      },
+      "ModelResponse": {
+        "allOf": [{ "$ref": "#/components/schemas/ModelModel" }],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/models.py:253-254"
+      },
+      "ModelAccessListResponse": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/ModelAccessResponse" } },
+          "total": { "type": "integer" }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/models.py:262-264"
+      },
+      "ModelIdForm": {
+        "type": "object",
+        "required": ["id"],
+        "properties": { "id": { "type": "string" } },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/models.py:861-862"
+      },
+      "ModelHistoryResponse": {
+        "type": "object",
+        "required": ["id", "model_id", "user_id", "created_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "model_id": { "type": "string" },
+          "parent_id": { "type": "string", "nullable": true },
+          "user_id": { "type": "string" },
+          "commit_message": { "type": "string", "nullable": true },
+          "created_at": { "type": "integer", "description": "Unix SECONDS (BigInteger epoch column, models/model_history.py:36, :46)." },
+          "user": { "type": "object", "nullable": true, "x-dokk-note": "undocumented — do not rely: free-form dict (models/model_history.py:47)." }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/model_history.py:39-47"
+      },
+      "ModelHistoryModel": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ModelHistoryResponse" },
+          {
+            "type": "object",
+            "required": ["snapshot"],
+            "properties": {
+              "snapshot": { "type": "object", "x-dokk-note": "undocumented — do not rely: ModelForm-ish dict stored at write time (models/model_history.py:33, :51)." }
+            }
+          }
+        ],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/model_history.py:50-51"
+      },
+      "User": {
+        "type": "object",
+        "required": ["id", "name", "role", "email"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "role": { "type": "string" },
+          "email": { "type": "string" }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:364-371 (UserNameResponse → UserResponse adds email)"
+      },
+      "AccessGrant": {
+        "type": "object",
+        "required": ["id", "resource_type", "resource_id", "principal_type", "principal_id", "permission", "created_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "resource_type": { "type": "string" },
+          "resource_id": { "type": "string" },
+          "principal_type": { "type": "string" },
+          "principal_id": { "type": "string" },
+          "permission": { "type": "string" },
+          "created_at": { "type": "integer", "description": "Unix SECONDS (int(time.time()) at models/access_grants.py:371, :446, :510)." }
+        },
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/access_grants.py:47-56"
+      }
+    }
+  }
+}
