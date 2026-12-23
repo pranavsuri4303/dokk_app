@@ -42,14 +42,28 @@ def code_lines(path: Path) -> list[tuple[int, str]]:
     return out
 
 
+def module_lines(root: Path) -> list[tuple[int, str]]:
+    """Parent file + child-directory modules (Phase R splits keep the parent
+    as mod/pub-use root; rule-2/3 patterns live in children). Scanning the
+    whole module also catches violations hidden in a child."""
+    files = [root] if root.is_file() else []
+    child_dir = root.with_suffix("")
+    if child_dir.is_dir():
+        files += sorted(child_dir.rglob("*.rs"))
+    out: list[tuple[int, str]] = []
+    for f in files:
+        out += code_lines(f)
+    return out
+
+
 def main() -> None:
     results: list[tuple[str, bool, str]] = []
 
     def check(name: str, ok: bool, evidence: str) -> None:
         results.append((name, ok, evidence))
 
-    sock = code_lines(SOCKETIO)
-    comp = code_lines(COMPLETIONS)
+    sock = module_lines(SOCKETIO)
+    comp = module_lines(COMPLETIONS)
     ffi = code_lines(FFI_COMPLETIONS)
 
     markers = [(i, ln.strip()) for i, ln in sock

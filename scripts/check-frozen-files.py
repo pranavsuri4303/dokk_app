@@ -52,6 +52,7 @@ def owned(domain: str) -> list[str]:
 
 def matches(path: str, pats: list[str]) -> bool:
     p = path.lower()
+    pats = [pat.lower() for pat in pats]
     return any(fnmatch.fnmatch(p, pat) or fnmatch.fnmatch(p, pat.replace("/**", "/*"))
                or (pat.endswith("/**") and p.startswith(pat[:-3] + "/")) for pat in pats)
 
