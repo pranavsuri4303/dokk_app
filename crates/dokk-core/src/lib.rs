@@ -38,4 +38,8 @@ uniffi::setup_scaffolding!();
 
 mod ffi;
 
-pub use ffi::{DokkChat, DokkController, DokkError, DokkMessage, DokkModel};
+pub use ffi::{
+    classify_auth_detail, AuthReaction, DokkChat, DokkController, DokkError, DokkMessage,
+    DokkModel, DETAIL_ACCESS_PROHIBITED, DETAIL_DEFAULT, DETAIL_INVALID_TOKEN,
+    DETAIL_INVALID_TOKEN_SESSION, DETAIL_NOT_AUTHENTICATED, DETAIL_NOT_FOUND, DETAIL_UNAUTHORIZED,
+};

@@ -66,7 +66,11 @@ mod models;
 mod records;
 
 pub use controller::DokkController;
-pub use error::DokkError;
+pub use error::{
+    classify_auth_detail, AuthReaction, DokkError, DETAIL_ACCESS_PROHIBITED, DETAIL_DEFAULT,
+    DETAIL_INVALID_TOKEN, DETAIL_INVALID_TOKEN_SESSION, DETAIL_NOT_AUTHENTICATED, DETAIL_NOT_FOUND,
+    DETAIL_UNAUTHORIZED,
+};
 pub use records::{DokkChat, DokkMessage, DokkModel};
 
 #[cfg(test)]
