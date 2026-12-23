@@ -26,7 +26,7 @@
 //! `Sec-Fetch-*`, `X-WebUI-Client`, cookies) — the server rejects them for
 //! native sessions.
 //!
-//! The split is enforced at the type level: [`crate::realtime::Realtime::connect`]
+//! The split is enforced at the type level: [`crate::realtime::RealtimeTransport::connect`]
 //! accepts `&SessionTokens` — there is no way to hand it an [`AuthSource::ApiKey`].
 
 use std::time::Duration;

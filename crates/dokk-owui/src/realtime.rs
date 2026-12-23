@@ -79,6 +79,14 @@ pub struct EventEnvelope {
     pub chat_id: String,
     /// Assistant message the event belongs to.
     pub message_id: String,
+    /// `true` for internal/subagent events. Vendor adds `'internal': True`
+    /// when the event is internal or came from a subagent run, and the web
+    /// UI shows no notifications for these (`socket/main.py:1906-1908`); the
+    /// key is omitted otherwise, hence the default. Lane 1.1 uses it to
+    /// suppress internal events natively (rule 5: subagents are server-side
+    /// Workspace Models, and their bookkeeping events are not user-facing).
+    #[serde(default)]
+    pub internal: bool,
     /// Typed inner payload.
     pub data: EventData,
 }
@@ -265,9 +273,6 @@ pub trait RealtimeTransport: Send + Sync {
     fn events(&self) -> RealtimeEventReceiver;
 }
 
-/// Compatibility alias for the pre-0.3 trait name.
-pub use self::RealtimeTransport as Realtime;
-
 /// Placeholder implementation used until the socket.io client lands.
 #[derive(Debug, Default)]
 pub struct UnimplementedRealtime;
@@ -394,6 +399,19 @@ mod tests {
         assert_eq!(envelope.data.data["type"], DELTA_OUTPUT_TEXT);
         assert_eq!(envelope.data.data["delta"], "He");
         assert_eq!(envelope.data.data["sequence"], 7);
+        // `internal` is omitted on ordinary events → defaults to false.
+        assert!(!envelope.internal);
+        // Internal/subagent events carry `'internal': True`
+        // (socket/main.py:1906-1908) so Lane 1.1 can suppress them (rule 5).
+        let internal: EventEnvelope = serde_json::from_value(json!({
+            "chat_id": "chat-1",
+            "message_id": "msg-1",
+            "internal": true,
+            "data": { "type": "status", "data": { "state": "running" } }
+        }))
+        .unwrap();
+        assert!(internal.internal);
+        assert_eq!(internal.data.kind, KIND_STATUS);
         // camelCase impostors are not part of the envelope.
         let bad = serde_json::from_value::<EventEnvelope>(json!({
             "chatId": "chat-1", "messageId": "msg-1", "data": {"type": "status"}
