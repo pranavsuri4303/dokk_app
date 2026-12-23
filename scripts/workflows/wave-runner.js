@@ -95,9 +95,9 @@ for (const k of Object.keys(journal)) log(`resume: journal hit ${k}`)
 const gateBundlePrompt = (l, impl, head) => `Deterministic gate runner for Dokk lane ${l.key} (wave ${wave}). ${FIX_RULES(impl.worktree)}
 Run each gate; capture exit status and the LAST 15 lines of output (never the full log):
 1. scripts/gate.sh make check
-2. python3 scripts/check-frozen-files.py --base main --domain ${l.ownership.join(' ')}
+2. python3 scripts/check-frozen-files.py --base main --domain ${l.ownership.join(' ')}${(l.allow || []).length ? ' --allow ' + l.allow.join(' ') : ''}
 3. scripts/gate.sh cargo check -p dokk-owui --target wasm32-unknown-unknown   (owui/ffi lanes only)
-${l.layer === 'ui' ? '4. swift build && swift test (in apple/) + ./scripts/swift-lint.sh\n' : ''}sha = git rev-parse HEAD (report the ACTUAL sha even if it differs from ${head}).
+${l.layer === 'ffi' ? '4. scripts/gate.sh make ffi   (bindgen smoke)\n5. cd apple && swift build && swift test\n' : ''}${l.layer === 'ui' ? '4. swift build && swift test (in apple/) + ./scripts/swift-lint.sh\n' : ''}sha = git rev-parse HEAD (report the ACTUAL sha even if it differs from ${head}).
 all_green = every applicable gate passed. Record with the key '${l.key}:gates:<sha>' REPLACING <sha> with the actual sha you measured: python3 ${ROOT}/scripts/wave-journal.py put ${wave} '<key>' --file <json>. Return structured output.`
 
 const results = await pipeline(
@@ -109,7 +109,7 @@ const results = await pipeline(
       log(`${l.key}: impl cached (${hit.branch}) — skipping`)
       return { impl: hit, head: heads[hit.branch] || (hit.commits || []).slice(-1)[0] }
     }
-    const impl = await agent(`You are a Dokk port lane worker (lane ${l.key}, wave ${wave}). Read FIRST: docs/agents/_invariants.md, your crate's AGENTS.md, .claude/commands/port-domain.md, and your pre-cut pack docs/agents/${l.key}.md + contract slice docs/api/domains/${l.key}.json. Context is pulled, not pushed — no repo tours.
+    const impl = await agent(`You are a Dokk port lane worker (lane ${l.key}, wave ${wave}). Read FIRST: docs/agents/_invariants.md, your crate's AGENTS.md, .claude/commands/port-domain.md, and your pre-cut pack docs/agents/${l.key}.md — the pack lists your contract slices, exemplars, owned files, and traps. Context is pulled, not pushed — no repo tours.
 ${WORKTREE_RULES}
 Your lane: ${l.job}
 R1 owned files only; frozen files → STOP and escalate. R3 contract-first (slice exists; cite vendor file:line for anything you add). R4 wire-shape test per endpoint. R6 NotImplemented stubs. R7 wasm cfg. R9 zero secrets. Lean comments (why over what; new files ≤0.30 comment ratio — scripts/check-comment-density.py gates it).
@@ -154,7 +154,7 @@ These deterministic gates failed:\n${JSON.stringify(failed, null, 1)}\nFix each 
     if (v) log(`${l.key}: verify cached @${head.slice(0, 8)}`)
     const verifyPrompt = `You are an adversarial wire-shape verifier (J6) for Dokk lane ${l.key} (wave ${wave}). READ-ONLY. In ${ROOT}: git diff main..${impl.branch} — NEVER git checkout the lane branch (a worktree holds it); read lane files under ${impl.worktree} or via git show ${impl.branch}:<path>. Vendor submodule is initialized in the root checkout.
 The deterministic gate bundle ALREADY passed (do not re-run these checks): ${JSON.stringify((gates.results || []).map(x => ({ gate: x.gate, status: x.status })))}
-Your judgment is ONLY what scripts cannot encode: serde structs vs vendor/open-webui pydantic semantics — OR-shaped outputs, optional vs nullable, defaults, unit conversions (chat ms / message s), camelCase DAG keys, AuthKind routing, x-needs-human items in docs/api/domains/${l.key}.json. Try to REFUTE; a mismatch you cannot support with vendor file:line evidence is not a finding. For large contract files use jq, never Read the aggregate openapi-subset.json whole.
+Your judgment is ONLY what scripts cannot encode: serde structs vs vendor/open-webui pydantic semantics — OR-shaped outputs, optional vs nullable, defaults, unit conversions (chat ms / message s), camelCase DAG keys, AuthKind routing, x-needs-human items in the contract slices listed in docs/agents/${l.key}.md. For FFI/streaming lanes also: callback thread-safety (off-lock/off-main), flat-type discipline, sid-vs-session-id intent, cancellation. Try to REFUTE; a mismatch you cannot support with vendor file:line evidence is not a finding. For large contract files use jq, never Read the aggregate openapi-subset.json whole.
 Return verdict pass/fail + mismatches[] (file, issue, vendor_evidence). ${JOURNAL_PUT(vkey)}`
     if (!v) v = await agent(verifyPrompt, { label: `verify:${l.key}`, phase: 'Verify', schema: VERIFY_SCHEMA, model: 'sonnet', effort: 'low' })
     let rounds = 0

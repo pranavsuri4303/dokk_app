@@ -61,6 +61,7 @@ def main() -> None:
     ap.add_argument("--base", default="main", help="diff base (default main)")
     ap.add_argument("--head", default="HEAD", help="diff head (default HEAD)")
     ap.add_argument("--domain", nargs="*", default=[], help="lane's owned domain(s) for R1 check")
+    ap.add_argument("--allow", nargs="*", default=[], help="lane-declared additional globs (pack/integrator-approved)")
     ap.add_argument("--integrator", action="store_true", help="shared-file edits are authorized")
     args = ap.parse_args()
 
@@ -74,7 +75,7 @@ def main() -> None:
     frozen_hits = [p for p in changed if matches(p, FROZEN)]
     stray = []
     if args.domain and not args.integrator:
-        allow = [pat for d in args.domain for pat in owned(d)]
+        allow = [pat for d in args.domain for pat in owned(d)] + args.allow
         stray = [p for p in changed if not matches(p, allow) and p not in frozen_hits]
 
     if args.integrator:

@@ -61,7 +61,7 @@ def collect() -> dict[str, float]:
             if rel in EXCLUDE or "/target/" in rel or "/Bindings/" in rel or "/.build/" in rel:
                 continue
             comm, code = density(f)
-            if comm + code:
+            if code:  # doc-only pointer modules have no ratio to measure
                 out[rel] = round(comm / (comm + code), 3)
     return out
 
