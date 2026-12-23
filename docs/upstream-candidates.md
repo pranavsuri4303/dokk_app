@@ -125,6 +125,21 @@ to open-webui), combinations allowed.
   `{"response": true}` shape must not be assumed.
 - Dokk resolution: wire tests assert bare bool (R4). Status: `normalized`.
 
+## UC-7 — `access_control = None` is public-read by default
+
+- Evidence: `vendor/open-webui/backend/open_webui/models/access_grants.py:88-110`
+  (`access_control_to_grants`: `None` → a `user:*` read grant for every
+  resource_type except `file`; `{}` → owner-only, no grants).
+- Why it's odd: a NULL/missing `access_control` silently makes a resource
+  readable by EVERY authenticated user. For Dokk's multi-user "spaces" this
+  is a privacy hole — a chat/folder/knowledge base created without an explicit
+  `access_control` is world-readable within the instance.
+- Dokk resolution: never rely on the NULL default for user-owned resources.
+  Every create/update in a multi-user lane MUST set an explicit
+  `access_control` (owner-only `{}` or scoped grants); normalize at the owui
+  layer and surface a privacy affordance natively (P1). **Blocking review
+  rule for multi-user lanes.** Status: `upstream-candidate` (private-by-default).
+
 > Provenance: head-start J1 mining drafts (2026-12-23; 302/302 draft
 > file:line refs machine-verified). Register citations re-verified against
 > the pinned submodule in lane review. Slices land in `docs/api/domains/`
