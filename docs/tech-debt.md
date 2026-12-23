@@ -42,3 +42,15 @@ land here instead of inflating code comments or review prose (user directive
   scope later.
 - **Trigger:** Phase 1 merge train complete (1.4 + 1.5b landed).
 - **Owner:** integrator demo pass, not a code lane.
+
+## TD-4 — REST SSE delta visibility (live finding 2026-12-23)
+
+- **What:** `dokk ask` new-chat path: server persisted the exact reply
+  (`chats show` → `assistant: DOKK-LIVE-OK`) but the CLI printed no text
+  deltas ("tool-only or empty response"). Either REST chunks carry a shape
+  `delta_text()` doesn't read, or the server routes deltas elsewhere on the
+  new-chat path. Relates to completions.json x-needs-human item 2 (REST vs
+  socket duplication, unverified).
+- **Trigger:** Lane 1.1 realtime merged — verify socket path first (primary),
+  then REST fallback with live capture; fix in the owning layer.
+- **Owner:** realtime/completions lane + Lane 1.6 live evidence.
