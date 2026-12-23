@@ -82,7 +82,7 @@ PKCE primitives, chats list/get + DAG, models list, SSE completions).
 | 2b-2 media | images, audio, videos, artifacts, canvases (render-only) |
 | 2c-1 agentic surface | tools, mcp, skills, functions, evaluations, apps — **read/list/detail/render only** |
 | 2c-2 agentic tail | automations, calendars, pipelines, system_model, templates, sessions — read-only |
-| 2c-3 admin/assess | configs (read), activity, mfa, machines, runtimes, tether; analytics/scim/saml stub-only |
+| 2c-3 admin/assess | configs (read), activity, mfa, machines, runtimes, tether, health (read); analytics/scim/saml stub-only |
 | **Phase 3 macOS-native (M3/M4)** | dokk-local FFI wiring, git browser UI, PTY terminal UI, Ollama fallback, `repo-context`, patch-along diff-review UX, token audit, branch-policy CI |
 
 **R8 (new): Wave 2c and all agentic-surface domains never expose execute-tool /

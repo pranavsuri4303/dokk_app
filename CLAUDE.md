@@ -168,8 +168,8 @@ make ffi          # ./scripts/build-xcframework.sh → Swift XCFramework
 - **Never commit directly to `main`** after the initial bootstrap commits.
 - Always work on branches from an up-to-date `main`: `feat/<slug>`, `fix/<slug>`,
   `chore/<slug>`, `docs/<slug>` (slug = kebab-case).
-- Conventional Commits only: `feat|fix|chore|docs|refactor|test(scope): imperative
-  summary`. Keep commits atomic — one logical change each.
+- Conventional Commits only: `feat|fix|chore|docs|refactor|test|build(scope):
+  imperative summary`. Keep commits atomic — one logical change each.
 - Checkpoint commits only after `make check` is green. A failing gate means no commit.
 - Never `--force` push `main`.
 - Never commit secrets: `.env`, API keys (`sk-...`), PKCE tokens, Tailscale keys.
