@@ -1,5 +1,5 @@
 {
-  "crates/dokk-owui/src/realtime.rs": [
+  "crates/dokk-owui/src/realtime/rt_trait.rs": [
     "auth-module"
   ]
 }
