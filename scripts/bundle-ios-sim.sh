@@ -68,7 +68,11 @@ cat > "$OUT/Info.plist" <<EOF
 EOF
 plutil -lint "$OUT/Info.plist" >/dev/null
 
-# Ad-hoc codesign (simulator accepts unsigned/ad-hoc; codesign for consistency)
+# Ad-hoc codesign, NO entitlements: fake-team application-identifier /
+# keychain-access-groups make SpringBoard deny launch (FBSOpenApplication
+# error 1), and the sim keychain needs a real dev-team signature anyway
+# (-34018 ad-hoc). DEBUG sim builds use FileSessionStore behind the
+# DokkSessionStore seam instead of the Keychain.
 codesign --force --sign - --timestamp=none "$OUT"
 
 echo "==> ${OUT}"
