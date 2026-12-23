@@ -12,6 +12,16 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 - CI: wasm32 readiness, Swift build/test, secret scan, branch policy, token grep
 - Worker kit: invariants pack, per-crate AGENTS.md, coverage matrix, lane skills
 - `socketio-next =0.2.1` pinned behind native-only `realtime` feature (MSRV 1.85)
+- Chats/folders/pins clients: pagination, merge update, params/tags, pinned list
+- Models detail endpoint (`GET /api/v1/models/model`) with access-grant types
+- Socket.IO realtime: auth rotation, chat join/rejoin, envelope variants,
+  sequence gap→resync; env-gated python-socketio fixture test
+- App packaging: `make app` / `make ios-sim` → launchable DokkMac.app + iOS sim
+  app over generated UniFFI bindings; `@Observable` migration
+
+### Fixed
+- `dokk ask` new conversations use the vendor-native new-chat path
+  (`parent_id: null`, no fabricated chat_id) — live-verified vs rocket-server
 
 ## [0.1.0] - unreleased
 

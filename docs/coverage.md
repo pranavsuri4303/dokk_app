@@ -12,12 +12,12 @@ NotImplemented/Unimplemented (stub), **not started** = no file exists or empty s
 | Domain | Wave | Contract | OWUI Client | FFI | CLI | Native UI |
 |---|---|---|---|---|---|---|
 | auths | Spine | ✅ | ✅ (PKCE flow in auth.rs: SessionTokens, PkceFlow, ensure_fresh_session, exchange, refresh) | stub (auths.rs: Unimplemented) | ✅ (login.rs: PKCE + --api-key-stdin; status.rs: whoami probe) | -- |
-| chats | Spine | ✅ | ✅ (ChatsResource: list + paginated list + get; ChatListEntry, ChatDoc, History, flatten_thread) | ✅ (chats.rs: list_chats + chat_messages with DAG flattening) | ✅ (chats.rs: list + show thread) | stub (ChatListView, ChatListModel with MockDokkBridge; lane 1.5) |
-| models | Spine | ✅ | ✅ (ModelsResource: list; OwuiModel) | ✅ (models.rs: list_models) | ✅ (models.rs: list) | stub (mirror types in DokkBridge.swift; lane 1.5) |
-| completions | Spine | ✅ | ✅ (completions.rs: stream_sse, CompletionRequest, ChatChunk; rule-3 quad enforced) | ✅ (completions.rs: send_message + send_message_with_socket_sid) | ✅ (ask.rs: streaming with real DAG context) | -- |
-| realtime | Spine | ✅ | ✅ (realtime.rs trait + EventEnvelope/RealtimeEvent; socketio.rs R6 stub) | stub (realtime.rs: Unimplemented) | -- | -- |
-| folders | Spine | ✅ | stub | stub | -- | -- |
-| pins | Spine | ✅ | stub | stub | -- | -- |
+| chats | Spine | ✅ | ✅ (ChatsResource: list + page/limit pagination + get + POST /{id} merge update + DELETE→bool + /params /tags PATCH + pinned list; DAG flatten_thread) | ✅ (chats.rs: list_chats + chat_messages with DAG flattening) | ✅ (chats.rs: list + show thread) | skeleton (ChatListView/@Observable over generated bindings + MockDokkBridge; streaming = lane 1.5b) |
+| models | Spine | ✅ | ✅ (ModelsResource: list + detail GET /api/v1/models/model; OwuiModel, OwuiModelDetail, OwuiAccessGrant, OwuiModelUser) | ✅ (models.rs: list_models) | ✅ (models.rs: list) | skeleton (generated bindings; detail UI later) |
+| completions | Spine | ✅ | ✅ (completions.rs: stream_sse, CompletionRequest agentic + agentic_new_chat (parent_id:null, chat_id omitted), ChatChunk; rule-3 quad + new-chat path) | ✅ (completions.rs: send_message + send_message_with_socket_sid; new-chat FFI entry = lane 1.4) | ✅ (ask.rs: streaming, vendor-native new-chat path live-verified) | -- |
+| realtime | Spine | ✅ | ✅ (SocketIoRealtime over socketio-next =0.2.1 behind native-only `realtime` feature: CONNECT auth, user-join rotation, events:chat join/rejoin, per-emitter envelope variants, sequence gap→Resync; env-gated python-socketio fixture test) | stub (realtime.rs: Unimplemented; lane 1.4) | -- | -- |
+| folders | Spine | ✅ | ✅ (FoldersResource per vendor routers/folders.py; wire tests) | stub | -- | -- |
+| pins | Spine | ✅ | ✅ (PinsResource per vendor routers/pins.py; wire tests) | stub | -- | -- |
 | knowledge | 2a-1 | ✅ | ✅ (KnowledgeResource: list; KnowledgeEntry) | stub | -- | -- |
 | prompts | 2a-1 | -- | stub | stub | -- | -- |
 | memories | 2a-1 | -- | stub | stub | -- | -- |
