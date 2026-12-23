@@ -29,22 +29,29 @@ land here instead of inflating code comments or review prose (user directive
 - **Trigger:** Phase 1 merge train complete (1.4 + 1.5b landed).
 - **Owner:** integrator demo pass, not a code lane.
 
-## TD-5 — Chat UI follow-ups (J7 non-blocking, 2026-12-23)
+## TD-5 — Real-device iOS session path untested
 
-- **What:** (1) ChatStreamView.swift:317 hardcodes model id `qwen3.8-max`
-  instead of consuming ChatListModel.activeModelId — model-selection UI is
-  a later lane; (2) parseToolName/parseCitation duplicated between
-  DokkCoreBridge.swift and ChatStreamModel.swift with minor signature
-  differences — dedup into one shared parser; (3) app roots hardcode the
-  rocket-server URL and DokkCoreBridge carries a DEBUG-only seed from the
-  CLI session (TD-3 demo) — replace with in-app PKCE login UI (FFI
-  login()/DokkLoginPrompt already exist) + a server settings surface;
-  (4) DEBUG-sim builds use FileSessionStore (container file) because the
-  sim keychain rejects ad-hoc signatures (-34018) and fake-team
-  entitlements make SpringBoard deny launch — real-device iOS session
-  path is untested until a dev-team signing identity exists.
-- **Trigger:** model-picker/settings lane (Wave 2 UI) / next apple refactor.
+- **What:** DEBUG-sim builds use FileSessionStore (container file) because
+  the sim keychain rejects ad-hoc signatures (-34018) and fake-team
+  entitlements make SpringBoard deny launch. Real-device iOS session path
+  is untested until a dev-team signing identity exists. (Items 1–3 closed
+  by lane 1.5c: model picker, parser dedup into EventParsers.swift, in-app
+  PKCE login UI + @AppStorage server URL, DEBUG CLI seed removed.)
+- **Trigger:** dev-team signing identity / first real-device build.
 - **Owner:** swift-apple lane; integrator schedules.
+
+## TD-7 — Polish-lane non-blockings (J6/J7, 2026-12-23)
+
+- **What:** (1) @AppStorage("serverUrl") duplicated in four Swift files with
+  identical defaults — single source of truth; (2) server URL change needs
+  app restart (bridge constructed once in root init) — rebuild bridge on
+  change or document; (3) loginPollTask polls 1 s until completion; add
+  onDisappear/scenePhase cancellation so backgrounded mid-login tasks stop;
+  (4) parseToolName bridge wrappers filter the literal "tool" default —
+  named constant; (5) file_search_call/computer_call render raw type strings
+  instead of vendor display names (cosmetic, pre-existing).
+- **Trigger:** next apple refactor lane.
+- **Owner:** swift-apple lane.
 
 ## TD-6 — CLI `ask` cannot show new-chat text (REST-only consumer)
 

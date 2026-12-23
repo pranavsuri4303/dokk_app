@@ -37,6 +37,8 @@ Runs on merged Phase 1 (main ≥ 2644fca); no Rust changes.
 - `apple/Shared/Features/Chat/**`, `apple/Shared/ChatListModel.swift`,
   `apple/Shared/Views/**` (ChatListView + new sign-in/settings views).
 - `apple/Bridge/DokkCoreBridge.swift` (login surface, seed removal, dedup).
+- `apple/Shared/EventParsers.swift` (NEW — the deduped shared parser;
+  integrator-approved lane-declared addition 2026-12-23).
 - `apple/Tests/DokkSharedTests/**` (login state machine + picker + dedup
   tests with scripted fakes; copy existing cancellation/stale-load patterns).
 - `apple/macOS/*.swift`, `apple/ios/*.swift` (roots: AppStorage server URL,

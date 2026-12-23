@@ -13,9 +13,14 @@ export const meta = {
 // args = {
 //   wave: '2a-1',
 //   domains: [{ key, slug, layer: 'owui'|'ffi'|'cli'|'ui', model, effort, agentType,
-//               ownership: ['knowledge'], job: '<short lane brief>' }],
+//               ownership: ['knowledge'], allow: ['<lowercase globs>'],
+//               job: '<short lane brief>' }],
 //   maxFixRounds: 1,
 // }
+// allow MUST enumerate every NEW file the pack lets the lane create (the
+// ownership gate checks creations too, not just edits — 1.4/1.5c false-fails
+// came from allow-sets missing lane-declared additions). Quote patterns in
+// the gate prompt; zsh glob-expands unquoted ones.
 // Pre-reqs (integrator, before launch): precut-research merged (packs + slices),
 // disk budget checked, root checkout on main. Launch: Workflow({scriptPath:
 // 'scripts/workflows/wave-runner.js', args}). On session restart: relaunch the
