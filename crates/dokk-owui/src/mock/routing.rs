@@ -1,7 +1,4 @@
-//! Route-matching helpers for [`super::transport::MockTransport`].
-//!
-//! These are pure functions with no transport state — they only compare
-//! method, path, and query pairs.
+//! Route-matching helpers for [`MockTransport`](super::transport::MockTransport).
 
 use crate::transport::HttpMethod;
 
@@ -10,21 +7,18 @@ use crate::transport::HttpMethod;
 pub struct CannedResponse {
     /// Matched HTTP method.
     pub method: HttpMethod,
-    /// Matched path; may carry a query string, which is matched as a pair
-    /// multiset (order-insensitive) against the request's query.
+    /// Matched path with optional query string; query pairs are matched as a
+    /// multiset (order-insensitive).
     pub path: String,
     /// Status to return.
     pub status: u16,
-    /// Body bytes to return (buffered requests, or the single chunk of a
-    /// non-scripted stream).
+    /// Body for buffered requests or non-scripted streams.
     pub body: Vec<u8>,
-    /// Scripted stream chunks, when this route was registered via
-    /// [`MockTransport::canned_stream`]. `None` = buffered/single-chunk.
+    /// Scripted stream chunks (`None` = single buffered chunk).
     pub chunks: Option<Vec<Vec<u8>>>,
 }
 
-/// Split a request target into (path, query pairs), percent-decoding the
-/// query.
+/// Split a target into (path, query pairs), percent-decoding the query.
 pub(crate) fn split_target(target: &str) -> (String, Vec<(String, String)>) {
     match target.split_once('?') {
         Some((path, query)) => (

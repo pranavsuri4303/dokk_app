@@ -2,9 +2,7 @@
 
 use crate::error::OwuiError;
 
-/// Percent-encode a single URL path segment (RFC 3986 unreserved characters
-/// stay literal; everything else is `%XX` uppercase). A space becomes `%20`,
-/// never `+` — query escaping must not be used for path segments.
+/// Percent-encode a URL path segment (RFC 3986). Space → `%20`, never `+`.
 #[must_use]
 pub fn encode_path_segment(input: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
@@ -21,14 +19,11 @@ pub fn encode_path_segment(input: &str) -> String {
     out
 }
 
-/// Validate that `input` is a canonical hyphenated UUID (8-4-4-4-12 hex).
+/// Validate a canonical hyphenated UUID (8-4-4-4-12 hex).
 ///
-/// **Chats-domain convenience, not a universal rule.** Chat ids are
-/// canonical UUIDs, so `chats` validates before interpolation; other
-/// domains must NOT assume UUID ids (e.g. knowledge carries virtual
-/// external ids shaped `ext:<conn>:<store>`, vendor
-/// `retrieval/external.py:482-488`). The generic path-safety tool is
-/// [`encode_path_segment`], which accepts any segment.
+/// Chat-domain convenience — other domains may carry non-UUID ids
+/// (e.g. knowledge external ids shaped `ext:<conn>:<store>`).
+/// Use [`encode_path_segment`] for generic path safety.
 ///
 /// # Errors
 ///

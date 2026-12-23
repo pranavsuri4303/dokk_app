@@ -1,7 +1,4 @@
-//! Transport data types shared across the transport layer.
-//!
-//! All request/response shapes, HTTP method vocabulary, and body variants live
-//! here so the trait, encoding, and HTTP modules can share them.
+//! Transport data types shared across trait, encoding, and HTTP modules.
 
 use std::fmt;
 
@@ -38,13 +35,12 @@ impl fmt::Display for HttpMethod {
     }
 }
 
-/// One part of a `multipart/form-data` body (vendor upload flows: files,
-/// audio transcriptions, ... — audit §1 "Uploads / binary").
+/// One part of a `multipart/form-data` body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MultipartPart {
-    /// Form field name (e.g. `file`, `metadata`).
+    /// Form field name.
     pub name: String,
-    /// Optional filename; marks the part as a file upload.
+    /// Optional filename.
     pub filename: Option<String>,
     /// Optional per-part content type.
     pub content_type: Option<String>,
@@ -52,18 +48,14 @@ pub struct MultipartPart {
     pub bytes: Vec<u8>,
 }
 
-/// Request body variants carried across the transport seam.
-///
-/// The seam stays platform-neutral: [`TransportBody::encode`] renders any
-/// variant to `(content_type, bytes)` without native-only dependencies, so
-/// a WASM `fetch` implementor can send the same bodies.
+/// Request body variants. Platform-neutral so WASM `fetch` can send the same shapes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TransportBody {
     /// No body.
     Empty,
-    /// JSON body, sent as `application/json`.
+    /// `application/json` body.
     Json(serde_json::Value),
-    /// Raw bytes with an explicit content type (binary flows).
+    /// Raw bytes with an explicit content type.
     Bytes {
         /// MIME type of `bytes`.
         content_type: String,
@@ -77,7 +69,7 @@ pub enum TransportBody {
     },
 }
 
-/// A body rendered to wire bytes plus its `Content-Type` header value.
+/// Body rendered to wire bytes plus `Content-Type`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EncodedBody {
     /// Value for the `Content-Type` header.
@@ -114,17 +106,11 @@ impl TransportBody {
 pub struct TransportRequest {
     /// HTTP verb.
     pub method: HttpMethod,
-    /// URL path beginning with `/`, e.g. `/api/v1/models`. It is joined onto
-    /// the transport's base URL. Prefer putting query parameters in
-    /// [`TransportRequest::query`]; a query already embedded here is
-    /// preserved by [`TransportRequest::full_path`].
+    /// URL path beginning with `/`. Query params preferred via [`query`](Self::query).
     pub path: String,
-    /// Query parameters, form-urlencoded in insertion order by
-    /// [`TransportRequest::full_path`].
+    /// Query parameters, form-urlencoded in insertion order.
     pub query: Vec<(String, String)>,
-    /// Extra request headers. Native transports reject browser markers
-    /// (`Origin`, `Referer`, `Sec-Fetch-*`, `X-WebUI-Client`, `Cookie`) and
-    /// CR/LF injection — `Open WebUI` native-client detection (rule 2).
+    /// Extra headers. Native transports reject browser markers (rule 2).
     pub headers: Vec<(String, String)>,
     /// Request body.
     pub body: TransportBody,
@@ -179,9 +165,7 @@ impl TransportRequest {
         self
     }
 
-    /// The path with the query string appended (`?k=v&...`,
-    /// form-urlencoded, insertion order). This is the request target the
-    /// transports send and the mock records.
+    /// The path with query string appended (form-urlencoded, insertion order).
     #[must_use]
     pub fn full_path(&self) -> String {
         if self.query.is_empty() {
@@ -212,8 +196,7 @@ impl TransportResponse {
         (200..300).contains(&self.status)
     }
 
-    /// Deserialize the body from JSON into `T`, mapping failures to
-    /// [`OwuiError::Decode`].
+    /// Deserialize body from JSON into `T`.
     ///
     /// # Errors
     ///
