@@ -1,5 +1,7 @@
 //! `dokk ask` — the server-side agentic loop (rule 3). The completion request
-//! always carries `chat_id`, a per-request `id`, and `stream: true`; the wire
+//! always carries a per-request `id` and `stream: true`. For existing chats,
+//! `chat_id` is included; for new conversations, the vendor-native new-chat
+//! path is used: `parent_id: null` with `chat_id` omitted. The wire
 //! `session_id` is the socket.io connection id (`sid`), caller-supplied —
 //! omitted while no socket is connected, never fabricated (audit §2.1).
 //! Ctrl-C cancels the stream (A21).
@@ -50,9 +52,10 @@ pub async fn run(
             .id
             .clone(),
     };
-    let (chat_id, messages) = if let Some(id) = chat_id {
-        // Align with core `send_message`: a missing chat (vendor 401/404) or
-        // non-canonical fresh id starts a single-message thread.
+
+    let request_id = Uuid::new_v4().to_string();
+    let (req, chat_id_for_display) = if let Some(id) = chat_id {
+        // Existing chat: fetch DAG context, build messages, send with chat_id.
         let thread = match client.chat_thread(&id).await {
             Ok(thread) => thread,
             Err(OwuiError::Http { status, .. }) if status == 401 || status == 404 => Vec::new(),
@@ -64,24 +67,23 @@ pub async fn run(
             .filter_map(|m| role_from_wire(&m.role).map(|role| ChatMessage::new(role, m.content)))
             .collect();
         messages.push(ChatMessage::new(Role::User, prompt));
-        (id, messages)
+        let req = CompletionRequest::agentic(model.clone(), messages, id.clone(), request_id, None);
+        (req, id)
     } else {
-        let fresh = Uuid::new_v4().to_string();
-        eprintln!("dokk: no --chat-id; starting new chat {fresh}");
-        (fresh, vec![ChatMessage::new(Role::User, prompt)])
+        // New chat: vendor-native new-chat path — parent_id: null, chat_id
+        // omitted. The server assigns and persists the chat_id server-side
+        // (vendor main.py:1238, :1329-1330, :1407-1445). Never fabricate a
+        // client-side UUID — that raises 404 NOT_FOUND (main.py:1562-1564).
+        let req = CompletionRequest::agentic_new_chat(
+            model.clone(),
+            vec![ChatMessage::new(Role::User, prompt)],
+            request_id,
+            None,
+        );
+        eprintln!("dokk: new chat created server-side");
+        (req, String::new())
     };
-    // Rule 3: chat_id + per-request id + stream=true, plus `session_id`
-    // (socket.io `sid`) when available. No realtime client yet, so `None`:
-    // the field is omitted on the wire exactly as vendor does while the
-    // socket is disconnected — never the PKCE auth-session id, never a
-    // placeholder. Lane 1.1 threads the real `sid` in here.
-    let req = CompletionRequest::agentic(
-        model.clone(),
-        messages,
-        chat_id.clone(),
-        Uuid::new_v4().to_string(),
-        None,
-    );
+
     let mut stream = client.stream_completion(req);
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
@@ -116,7 +118,11 @@ pub async fn run(
     } else if !cancelled {
         writeln!(out, "(no text deltas — tool-only or empty response)")?;
     }
-    eprintln!("dokk: chat_id={chat_id} model={model}");
+    if chat_id_for_display.is_empty() {
+        eprintln!("dokk: model={model}");
+    } else {
+        eprintln!("dokk: chat_id={chat_id_for_display} model={model}");
+    }
     Ok(())
 }
 

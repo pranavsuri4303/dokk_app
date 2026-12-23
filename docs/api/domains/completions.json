@@ -89,6 +89,16 @@
           "socket-authoritative": "When session_id (socket sid) is sent with chat_id: per-turn bookkeeping runs (main.py:1905-1906 fan-out), run_id is stamped on the assistant node (:1335: {'run_id': ...} if metadata.get('session_id')), and handler-level errors are NOT returned on REST — 'return None' (:1772-1775) — they are emitted to the socket as chat:message:error with done:true (:1833-1840, type at :1837) plus chat:runs:cancel on cancellation (:1800). Dokk must therefore treat an empty/None REST body with a socket connected as 'await the socket', not as success.",
           "rest-errors-without-socket": "When session_id is absent, exceptions propagate to REST as usual (:1808: 'if not (session_id and chat_id): raise'), and the REST SSE stream is the only completion signal.",
           "temporary-chats": "Temporary chat ids require a string session_id or the request fails 404 'Temporary chat expired or unavailable' (main.py:1341-1349). Irrelevant to Dokk (persisted chats only) — recorded because it proves session_id's socket-pool semantics: user identity is resolved from SESSION_POOL by that sid (:1348)."
+        },
+        "x-dokk-new-chat": {
+          "summary": "Vendor-native new-chat flow — DO NOT fabricate a client-side chat_id",
+          "description": "To start a fresh conversation, send parent_id: null and omit chat_id entirely. The server detects this (main.py:1238: is_new_chat = 'parent_id' in form_data and form_data['parent_id'] is None and not form_data.get('chat_id')), assigns a fresh chat_id server-side (main.py:1329-1330: metadata['chat_id'] = str(uuid4())), builds the full DAG history with user-message and assistant-message placeholders (main.py:1407-1445), and persists the chat. A client-fabricated UUID sent as chat_id against a non-existent chat raises HTTP 404 NOT_FOUND (main.py:1562-1564: existing_chat is None → HTTPException(status_code=404)). Dokk uses this flow via CompletionRequest::agentic_new_chat; the agentic() constructor remains for existing chats. The server-assigned chat_id is not exposed in the SSE stream chunks; it appears in the GET /api/v1/chats/ listing after persistence.",
+          "x-source": [
+            "vendor/open-webui/backend/open_webui/main.py:1238 (is_new_chat derivation)",
+            "vendor/open-webui/backend/open_webui/main.py:1329-1330 (server assigns chat_id)",
+            "vendor/open-webui/backend/open_webui/main.py:1407-1445 (DAG history build + persist)",
+            "vendor/open-webui/backend/open_webui/main.py:1562-1564 (404 for unknown chat_id)"
+          ]
         }
       }
     }

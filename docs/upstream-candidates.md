@@ -140,6 +140,27 @@ to open-webui), combinations allowed.
   layer and surface a privacy affordance natively (P1). **Blocking review
   rule for multi-user lanes.** Status: `upstream-candidate` (private-by-default).
 
+## UC-8 — Completions 404s for client-fabricated chat ids; vendor-native new-chat path is `parent_id:null` without `chat_id`
+
+- Evidence: `vendor/open-webui/backend/open_webui/main.py:1238`
+  (`is_new_chat = 'parent_id' in form_data and form_data['parent_id'] is None
+  and not form_data.get('chat_id')`), `:1329-1330` (server assigns
+  `metadata['chat_id'] = str(uuid4())`), `:1407-1445` (full DAG history build
+  and persist for new chats), `:1562-1564` (existing-chat path raises
+  `HTTPException(status_code=404, detail=ERROR_MESSAGES.NOT_FOUND)` when
+  `chat_id` does not match any persisted chat).
+- Why it's odd: the API has no documented way to create a new chat through
+  completions without a pre-existing chat id — the official OWUI API docs
+  imply `chat_id` is always required, yet the vendor frontend creates new
+  chats by sending `parent_id: null` without `chat_id`. This is the canonical
+  path; the server accepts it and assigns a chat_id internally.
+- Dokk resolution: `CompletionRequest::agentic_new_chat` uses the
+  vendor-native flow (`parent_id: null`, chat_id omitted). The CLI uses this
+  whenever `--chat-id` is not supplied. Status: `normalized`
+  (Dokk-native constructor) + `upstream-candidate` (consider documenting in
+  OWUI API docs — the `parent_id: null` new-chat path is non-obvious from the
+  `POST /api/chat/completions` description).
+
 > Provenance: head-start J1 mining drafts (2026-12-23; 302/302 draft
 > file:line refs machine-verified). Register citations re-verified against
 > the pinned submodule in lane review. Slices land in `docs/api/domains/`

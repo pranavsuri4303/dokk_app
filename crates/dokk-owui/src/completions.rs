@@ -1,11 +1,23 @@
 //! Chat completions (contract rule 3) and the SSE delta parser.
 //!
-//! `POST /api/chat/completions` MUST include `chat_id`, `id`, `session_id`,
-//! and `stream: true`. That exact quad is what makes `Open WebUI` run its own
-//! server-side agentic loop (MCP / RAG / open-terminal / subagents) — Dokk
-//! never orchestrates tools client-side. The field names `chat_id` and
-//! `session_id` are **`snake_case` on the wire**; that is the contract, not an
-//! oversight.
+//! Two request paths exist, matching vendor v0.14.3 exactly:
+//!
+//! **Existing chat** — `POST /api/chat/completions` MUST include `chat_id`,
+//! `id`, `session_id`, and `stream: true`. That exact quad is what makes Open
+//! `WebUI` run its own server-side agentic loop (MCP / RAG / open-terminal /
+//! subagents) — Dokk never orchestrates tools client-side. The field names
+//! `chat_id` and `session_id` are **`snake_case` on the wire**; that is the
+//! contract, not an oversight.
+//!
+//! **New chat** — the vendor-native flow sends `parent_id: null` and OMITS
+//! `chat_id` entirely (vendor `main.py:1238`: `is_new_chat = 'parent_id' in
+//! form_data and form_data['parent_id'] is None and not form_data.get('chat_id')`).
+//! The server assigns a `chat_id` server-side (`main.py:1329-1330`:
+//! `metadata['chat_id'] = str(uuid4())`), builds the full DAG history
+//! (`main.py:1407-1445`), and persists it. Sending a client-fabricated uuid
+//! as `chat_id` against a non-existent chat raises `404 NOT_FOUND`
+//! (`main.py:1562-1564`). Use [`CompletionRequest::agentic_new_chat`] for
+//! this path; use [`CompletionRequest::agentic`] for existing chats.
 //!
 //! `session_id` is the **socket.io connection id (`sid`)** of the client's
 //! live `/ws/socket.io` connection. Vendor ground truth (v0.14.3):
@@ -81,8 +93,11 @@ pub struct CompletionRequest {
     pub model: String,
     /// Conversation context for the request (flattened DAG + new prompt).
     pub messages: Vec<ChatMessage>,
-    /// Persisted chat uuid — required so the server owns history (rule 3).
-    pub chat_id: String,
+    /// Persisted chat uuid. `Some` for existing chats (rule 3); `None` for
+    /// the vendor-native new-chat path ([`CompletionRequest::agentic_new_chat`]),
+    /// which sends `parent_id: null` instead and lets the server assign one
+    /// (`main.py:1238`, `:1329-1330`).
+    pub chat_id: Option<String>,
     /// Fresh uuid per request.
     pub id: String,
     /// Socket.io connection id (`sid`) of the caller's live `/ws/socket.io`
@@ -92,6 +107,13 @@ pub struct CompletionRequest {
     /// (`main.py:1305`: `form_data.pop('session_id', None)`). This is never
     /// the PKCE auth-session id and never a fabricated value (rule 3/4).
     pub session_id: Option<String>,
+    /// DAG-branch intent. `None` (default) → existing-chat path (serialize
+    /// `chat_id`, omit `parent_id`). `Some(None)` → new-chat path (serialize
+    /// `parent_id: null`, omit `chat_id` — vendor `main.py:1238`, `:1329-1330`).
+    /// `Some(Some(uuid))` → explicit parentId for a follow-up (not yet in use).
+    /// Set automatically by [`CompletionRequest::agentic`] and
+    /// [`CompletionRequest::agentic_new_chat`].
+    pub parent_id: Option<Option<String>>,
     /// Must be `true` for the agentic loop; serialization always emits `true`
     /// regardless of this field's value.
     pub stream: bool,
@@ -102,17 +124,33 @@ impl Serialize for CompletionRequest {
     where
         S: serde::Serializer,
     {
-        let field_count = 5 + usize::from(self.session_id.is_some());
+        // New-chat path: parent_id is Some(None) → serialize parent_id: null,
+        // omit chat_id. Existing-chat path: parent_id is None → serialize
+        // chat_id (if Some), omit parent_id.
+        let is_new_chat = matches!(&self.parent_id, Some(None));
+        let has_chat_id = !is_new_chat && self.chat_id.is_some();
+        let field_count = 4 // model, messages, id, stream
+            + usize::from(has_chat_id)
+            + usize::from(self.session_id.is_some())
+            + usize::from(self.parent_id.is_some());
         let mut state = serializer.serialize_struct("CompletionRequest", field_count)?;
         state.serialize_field("model", &self.model)?;
         state.serialize_field("messages", &self.messages)?;
-        state.serialize_field("chat_id", &self.chat_id)?;
         state.serialize_field("id", &self.id)?;
+        if has_chat_id {
+            // &Option<String> serializes as the inner string (since it's Some).
+            state.serialize_field("chat_id", &self.chat_id)?;
+        }
         // Vendor omits `session_id` when `$socket?.id` is undefined
         // (Chat.svelte:4344 → JSON.stringify drops the key). Omit — never
         // `null`, `""`, or a placeholder.
         if let Some(sid) = &self.session_id {
             state.serialize_field("session_id", sid)?;
+        }
+        // parent_id serializes as: None (field omitted), Some(None) → null,
+        // Some(Some(id)) → "<uuid>"
+        if let Some(parent) = &self.parent_id {
+            state.serialize_field("parent_id", parent)?;
         }
         // A25: `stream: false` is not representable on the wire.
         state.serialize_field("stream", &true)?;
@@ -121,7 +159,13 @@ impl Serialize for CompletionRequest {
 }
 
 impl CompletionRequest {
-    /// Construct the mandatory agentic-loop request with `stream: true`.
+    /// Construct the mandatory agentic-loop request for an **existing chat**
+    /// with `stream: true`.
+    ///
+    /// `chat_id` must reference a persisted chat on the server — sending a
+    /// client-fabricated uuid that does not exist raises `404 NOT_FOUND`
+    /// (`main.py:1562-1564`). For a fresh conversation, use
+    /// [`CompletionRequest::agentic_new_chat`] instead.
     ///
     /// `session_id` is the caller's socket.io `sid` ([`CompletionRequest::session_id`]).
     /// Pass `None` until the Lane 1.1 realtime client can supply a real one;
@@ -137,10 +181,43 @@ impl CompletionRequest {
         Self {
             model: model.into(),
             messages,
-            chat_id: chat_id.into(),
+            chat_id: Some(chat_id.into()),
             id: id.into(),
             session_id,
             stream: true,
+            parent_id: None,
+        }
+    }
+
+    /// Construct a **new-chat** request using the vendor-native flow.
+    ///
+    /// Sends `parent_id: null` and omits `chat_id` entirely. The server
+    /// detects this (`main.py:1238`), assigns a fresh `chat_id`
+    /// (`main.py:1329-1330`), builds the full DAG history (`main.py:1407-1445`),
+    /// and persists the chat server-side. The response chunks do not expose
+    /// the server-assigned `chat_id`; callers receive the stream but must
+    /// treat the conversation as "created server-side" until the chats domain
+    /// (GET /api/v1/chats/) provides it.
+    ///
+    /// `id` is a client-generated uuid for the new assistant message node
+    /// (the vendor frontend's `responseMessageId`); it is always sent.
+    ///
+    /// `session_id` follows the same rule as [`CompletionRequest::agentic`].
+    #[must_use]
+    pub fn agentic_new_chat(
+        model: impl Into<String>,
+        messages: Vec<ChatMessage>,
+        id: impl Into<String>,
+        session_id: Option<String>,
+    ) -> Self {
+        Self {
+            model: model.into(),
+            messages,
+            chat_id: None,
+            id: id.into(),
+            session_id,
+            stream: true,
+            parent_id: Some(None),
         }
     }
 
@@ -640,6 +717,102 @@ mod tests {
         assert_eq!(t.path, COMPLETIONS_PATH);
     }
 
+    // ── new-chat wire shape tests ───────────────────────────────────────────
+
+    #[test]
+    fn agentic_new_chat_serializes_parent_id_null_and_omits_chat_id() {
+        let req = CompletionRequest::agentic_new_chat(
+            "qwen3.8-flash",
+            vec![ChatMessage::new(Role::User, "hello")],
+            "request-uuid",
+            Some(SOCKET_SID.into()),
+        );
+        let v = req.to_value().unwrap();
+        // New-chat path: parent_id is null, chat_id is absent.
+        assert_eq!(v["parent_id"], serde_json::Value::Null);
+        assert!(
+            v.get("chat_id").is_none(),
+            "chat_id must be absent for new chat"
+        );
+        // Fields that are always present:
+        assert_eq!(v["model"], "qwen3.8-flash");
+        assert_eq!(v["id"], "request-uuid");
+        assert_eq!(v["session_id"], SOCKET_SID);
+        assert_eq!(v["stream"], true);
+        assert_eq!(v["messages"][0]["role"], "user");
+        assert_eq!(v["messages"][0]["content"], "hello");
+        // No camelCase impostors.
+        assert!(v.get("chatId").is_none());
+        assert!(v.get("parentId").is_none());
+    }
+
+    #[test]
+    fn agentic_new_chat_without_socket_sid_omits_both_session_id_and_chat_id() {
+        let req = CompletionRequest::agentic_new_chat(
+            "m",
+            vec![ChatMessage::new(Role::User, "hi")],
+            "request-uuid",
+            None,
+        );
+        let v = req.to_value().unwrap();
+        assert_eq!(v["parent_id"], serde_json::Value::Null);
+        assert!(v.get("chat_id").is_none());
+        assert!(v.get("session_id").is_none());
+        assert!(!v.to_string().contains("session_id"));
+        assert!(!v.to_string().contains("chat_id"));
+        assert_eq!(v["id"], "request-uuid");
+        assert_eq!(v["stream"], true);
+    }
+
+    #[test]
+    fn agentic_new_chat_preserves_id_and_stream_invariants() {
+        let req = CompletionRequest::agentic_new_chat(
+            "m",
+            vec![ChatMessage::new(Role::User, "hi")],
+            "req-id",
+            None,
+        );
+        let v = req.to_value().unwrap();
+        // id is always present for the assistant message node.
+        assert_eq!(v["id"], "req-id");
+        // stream is always true regardless of struct field value.
+        assert_eq!(v["stream"], true);
+        // parent_id is null for new chat.
+        assert_eq!(v["parent_id"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn agentic_existing_chat_quad_unchanged_by_new_chat_addition() {
+        // The existing agentic() constructor must still produce the exact
+        // wire shape it always did: chat_id present, no parent_id.
+        let req = CompletionRequest::agentic(
+            "qwen3.8-flash",
+            vec![ChatMessage::new(Role::User, "hi")],
+            "chat-uuid",
+            "request-uuid",
+            Some(SOCKET_SID.into()),
+        );
+        let v = req.to_value().unwrap();
+        assert_eq!(v["chat_id"], "chat-uuid");
+        assert_eq!(v["id"], "request-uuid");
+        assert_eq!(v["session_id"], SOCKET_SID);
+        assert_eq!(v["stream"], true);
+        // parent_id must be absent — existing chat path never sends it.
+        assert!(
+            v.get("parent_id").is_none(),
+            "parent_id must be absent for existing chats"
+        );
+        assert!(!v.to_string().contains("parent_id"));
+    }
+
+    #[test]
+    fn agentic_new_chat_transport_request_targets_completions_path() {
+        let req = CompletionRequest::agentic_new_chat("m", vec![], "i", None);
+        let t = req.transport_request(AuthSource::Anonymous).unwrap();
+        assert_eq!(t.method, HttpMethod::Post);
+        assert_eq!(t.path, COMPLETIONS_PATH);
+    }
+
     /// Scripted chunked-stream mock (A20): one SSE chunk carrying `[DONE]`
     /// plus a trailing chunk that must never be polled.
     fn done_stream_mock() -> Arc<MockTransport> {
@@ -680,6 +853,37 @@ mod tests {
             1,
             "transport must not be polled again after [DONE]"
         );
+    }
+
+    #[tokio::test]
+    async fn agentic_new_chat_stream_terminates_on_done() {
+        let mock = done_stream_mock();
+        let req = CompletionRequest::agentic_new_chat(
+            "m",
+            vec![ChatMessage::new(Role::User, "hi")],
+            "req-1",
+            None,
+        );
+        let items: Vec<SseItem> = stream_sse_with(mock.clone(), session_auth(), req)
+            .filter_map(|r| async move { r.ok() })
+            .collect()
+            .await;
+        assert_eq!(items.len(), 2, "chunk + Done only: {items:?}");
+        assert_eq!(items[0].clone().chunk_text(), "done");
+        assert_eq!(items[1], SseItem::Done);
+        assert_eq!(mock.call_count(), 1);
+        assert_eq!(
+            mock.stream_polls(),
+            1,
+            "transport must not be polled again after [DONE]"
+        );
+        // Verify new-chat wire shape on the recorded body.
+        let (_, body) = mock.last_body().unwrap();
+        let body = body.unwrap();
+        assert_eq!(body["parent_id"], serde_json::Value::Null);
+        assert!(body.get("chat_id").is_none());
+        assert_eq!(body["id"], "req-1");
+        assert_eq!(body["stream"], true);
     }
 
     /// One-shot streaming mock whose single chunk completes the stream.

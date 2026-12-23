@@ -61,7 +61,10 @@ capabilities and never reimplements them; Dokk adds only what a server cannot pr
 > **3. The agentic loop is server-side.** `POST /api/chat/completions` MUST include
 > `chat_id`, `id`, and `stream: true` so Open WebUI runs its own
 > MCP / RAG / open-terminal / subagent loop and streams deltas over `/ws/socket.io`
-> (`events:chat` join). `session_id` is the **socket.io connection id (sid)** —
+> (`events:chat` join). New conversations use the vendor-native new-chat path:
+> `parent_id: null` with `chat_id` omitted; the server assigns and persists the
+> chat (vendor `main.py:1238`, `1329-1330`, `1407+`). Existing chats always carry
+> `chat_id`. `session_id` is the **socket.io connection id (sid)** —
 > required whenever a realtime connection exists, omitted when no socket is
 > connected, and NEVER fabricated (vendor ground truth: audit §2.1).
 > Dokk never orchestrates tools, RAG, or agents client-side.
