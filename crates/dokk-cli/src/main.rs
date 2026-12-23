@@ -83,6 +83,8 @@ enum Command {
     },
     /// macOS repo context via `dokk-local` (Phase 3 / M4 stub)
     RepoContext,
+    /// Live verification suite vs rocket-server (Lane 1.6 stub)
+    Verify,
 }
 
 /// Manual redacted `Debug` for commands.
@@ -107,6 +109,7 @@ impl fmt::Debug for Command {
                 .finish(),
             Self::Ask { .. } => f.write_str("Ask(<redacted>)"),
             Self::RepoContext => f.write_str("RepoContext"),
+            Self::Verify => f.write_str("Verify"),
         }
     }
 }
@@ -185,6 +188,7 @@ async fn realmain() -> anyhow::Result<()> {
             .await
         }
         Command::RepoContext => cmd::repo_context::run(),
+        Command::Verify => cmd::verify::run(&server, &dir, &creds, env_api_key.as_deref()).await,
     }
 }
 

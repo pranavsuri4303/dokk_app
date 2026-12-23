@@ -33,3 +33,4 @@ pub mod login;
 pub mod models;
 pub mod repo_context;
 pub mod status;
+pub mod verify;

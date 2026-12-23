@@ -106,6 +106,7 @@ mod runtimes;
 mod saml;
 mod scim;
 mod search;
+mod session;
 mod sessions;
 mod skills;
 mod system_model;
