@@ -20,6 +20,9 @@ export const meta = {
 // disk budget checked, root checkout on main. Launch: Workflow({scriptPath:
 // 'scripts/workflows/wave-runner.js', args}). On session restart: relaunch the
 // SAME script + args — the Resume scout skips journal-recorded stages.
+// On resumeFromRunId AFTER the journal changed (integrator put/invalidate):
+// pass a fresh args.resumeNonce — the harness caches the scout's ORIGINAL
+// (stale) journal read otherwise, and recorded stages re-run.
 // Merges are NOT done here; integrator runs /merge-train from the journal.
 
 const A = typeof args === 'string' ? JSON.parse(args) : (args || {})
@@ -85,7 +88,7 @@ const JOURNAL_PUT = (key) => `Before your final structured output, record it dur
 log(`wave ${wave}: ${lanes.length} lane(s) — journal-idempotent pipeline`)
 
 // ── Resume scout: one cheap agent reads the durable journal (survives restarts) ──
-const resume = await agent(`Resume scout for Dokk wave ${wave}. In ${ROOT} run exactly:
+const resume = await agent(`Resume scout for Dokk wave ${wave} (nonce ${A.resumeNonce || 'initial'}). In ${ROOT} run exactly:
 1. python3 scripts/wave-journal.py list ${wave}   (may print nothing — fine)
 2. For EVERY listed key: python3 scripts/wave-journal.py get ${wave} '<key>'
 3. For every branch named in any impl record (and these lane branches: ${lanes.map(l => 'feat/' + l.slug).join(', ')}): git rev-parse --verify <branch> 2>/dev/null || echo absent

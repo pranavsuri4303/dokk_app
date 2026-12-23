@@ -49,3 +49,13 @@ land here instead of inflating code comments or review prose (user directive
   still don't arrive, inspect `chat:completion` envelope variants vs
   `decode_envelope` and the vendor emission sites (realtime.json cites).
 - **Owner:** Lane 1.5b demo capture; fix in the owning layer (P6).
+
+## TD-5 — Chat UI follow-ups (J7 non-blocking, 2026-12-23)
+
+- **What:** (1) ChatStreamView.swift:317 hardcodes model id `qwen3.8-max`
+  instead of consuming ChatListModel.activeModelId — model-selection UI is
+  a later lane; (2) parseToolName/parseCitation duplicated between
+  DokkCoreBridge.swift and ChatStreamModel.swift with minor signature
+  differences — dedup into one shared parser.
+- **Trigger:** model-picker lane (Wave 2 UI) / next apple refactor pass.
+- **Owner:** swift-apple lane; integrator schedules.
