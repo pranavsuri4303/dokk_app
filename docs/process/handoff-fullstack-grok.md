@@ -1,168 +1,198 @@
-# Handoff prompt — full-stack transition (Grok Build)
+# Handoff prompt — full-stack rewrite, architecture-first (Grok Build)
 
-Copy everything below the line into the receiving agent. Supersedes
-`handoff-wave2a-external.md` (thin-client Wave 2a): the product direction
-changed by user directive 2026-12-23 — Dokk owns the ENTIRE stack.
+Copy everything below the line into the receiving agent. Supersedes all
+earlier handoffs (thin-client Wave 2a, copy-port full-stack): user directives
+2026-12-23 — personal-use product, full rewrite acceptable (Rust core),
+architecture cleanup BEFORE implementation, Grok does the heavy lifting.
 
 ---
 
 You are taking over **Dokk** at `/Users/pranav/Developer/dokk_app` (GitHub
-`pranavsuri4303/dokk_app`, branch `main`, HEAD `76c6da7`) and executing a
-product-direction change: from "thin native client to a self-hosted Open
-WebUI server" (Path A) to **owning the whole stack** — port and integrate
-Open WebUI's backend, frontend, database, and integrations into this repo as
-Dokk-owned services, ship a Dokk web app, and keep the existing native
-macOS/iOS apps, shared Rust core, and CLI as first-class clients of the
-owned server. The user wants their own web app and their own server, not a
-rented one. Expand the binding plan accordingly; do not silently keep Path A.
+`pranavsuri4303/dokk_app`, branch `main`) and executing a product-direction
+change: from "thin native client to a self-hosted Open WebUI server" (Path A)
+to a **personal-use, fully owned stack**. Rewrite — not copy-port — the
+server core in Rust (the shared Rust core grows into the server), own the
+database, ship your own web app, and keep the existing native macOS/iOS
+apps, Rust client core, and CLI as first-class clients. Open WebUI v0.14.3
+(`vendor/open-webui`, SHA-pinned `dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5`)
+is the BEHAVIORAL REFERENCE and migration source, not code to ship.
+
+**Before any new implementation: refactor the existing repo's architecture.**
+The user's explicit priority: monolith files split, clean architecture,
+SOLID, proper abstractions, modular atomic UI, code quality/cleanliness,
+and as much automation (gates/scripts/codegen) as possible. Grok does the
+heavy lifting; the previous integrator session is idle until you hand back.
 
 ## Authority and safety
 
-- The user grants you access to the production host `rocket-server` (SSH,
-  Tailscale tailnet `falcon-lydian`) to inventory, manage services, stage
-  migrations, and deploy. Verify access first; record what works.
-- DESTRUCTIVE or production-affecting actions (stopping/replacing the live
-  service, dropping/overwriting the live DB, DNS/tailscale cutover, deleting
-  data) require explicit user confirmation: ask, or print the exact command
-  for the user to run. Stage everything against COPIES first.
-- Zero secrets in repo, logs, fixtures, tests. Tokens/hashes never echoed.
-- `~/.zshenv`, `~/.config/git/config` on the Mac are READ-ONLY (Nix).
-  `source "$HOME/.cargo/env"` in every shell call. `gh` is 1Password-wrapped
-  and needs a TTY: print commands for the human instead of running them.
+- User grants SSH access to production host `rocket-server` (Tailscale
+  tailnet `falcon-lydian`) to inventory, manage services, stage migrations,
+  deploy. Verify access first; record what works.
+- DESTRUCTIVE / production-affecting actions (stop/replace live service,
+  drop/overwrite live DB, tailscale cutover, delete data) require explicit
+  user confirmation: ask, or print the exact command for the user to run.
+  Stage against COPIES first.
+- Zero secrets in repo/logs/fixtures/tests; tokens/hashes never echoed.
+- Mac: `~/.zshenv`, `~/.config/git/config` READ-ONLY (Nix);
+  `source "$HOME/.cargo/env"` every shell call; `gh` is 1Password-wrapped
+  (TTY) — print commands for the human instead.
 
-## Step 0 — Inventory what is running ("idk what is running rn")
+## Step 0 — Inventory what is running
 
-Produce `docs/infra-inventory.md` from live observation, not assumption:
-- rocket-server: known baseline to VERIFY — bare-metal systemd
-  `open-webui.service`, install at `/home/pranav/open-webui` with `.venv`,
-  data at `/home/pranav/open-webui/data/webui.db` (SQLite, WAL), serving
-  `127.0.0.1:8080` exposed as `https://rocket-server.falcon-lydian.ts.net:8443`
-  via tailscale serve; single admin user `pranasuri@icloud.com`; password
-  hashes bcrypt (argon2 supported by config). Enumerate ALL services/ports
-  (mcpo, open-terminal, ollama, anything else), tailscale serve/funnel config,
-  certs, DB size/table counts, cron/backups, env/config files (redact values).
-- Mac: Dokk demo apps (`build/DokkMac.app`, iOS sim), `dokk` CLI creds at
-  `~/.dokk/credentials.json`, local Ollama `localhost:11434`.
-- Record versions, PIDs, unit files, restart policies, and what depends on
-  what. This inventory is the migration source of truth.
+Produce `docs/infra-inventory.md` from live observation:
+- rocket-server baseline to VERIFY: bare-metal systemd `open-webui.service`,
+  `/home/pranav/open-webui` + `.venv`, SQLite WAL DB at
+  `/home/pranav/open-webui/data/webui.db`, `127.0.0.1:8080` exposed as
+  `https://rocket-server.falcon-lydian.ts.net:8443` via tailscale serve;
+  admin `pranasuri@icloud.com`; bcrypt hashes (argon2 config-supported).
+  Enumerate ALL services/ports (mcpo, open-terminal, ollama, others),
+  tailscale serve/funnel + certs, DB size/tables, backups/cron, config files
+  (redact values), unit files/restart policies/dependencies.
+- Mac: `build/DokkMac.app`, iOS sim app, `dokk` CLI (`~/.dokk/credentials.json`),
+  local Ollama `localhost:11434`.
+This inventory is the migration source of truth.
 
-## Step 1 — Scope, plan, and legal (user-approved before code moves)
+## Step 1 — Scope + legal (user approves before code moves)
 
-- Write `docs/plans/scope-2026-12-23-full-stack.md`: the new binding scope.
-  Supersede Path A in `CLAUDE.md` and `docs/plans/full-client-port.md` via
-  branch + PR; the user approves the merge. Keep everything still valuable:
-  the five API contract rules become the INTERNAL client↔owned-server
-  contract; Rust core/FFI/SwiftUI/CLI stay as the client layer; design
-  tokens, gates, packs, merge-train discipline stay.
-- LEGAL GATE — `vendor/open-webui/LICENSE` is the "Open WebUI License":
-  (1) retain copyright notice in source redistributions, (2) reproduce it in
-  binary distributions/docs, (3) no endorsement using contributor names,
-  (4) MATERIAL: altering/removing "Open WebUI" branding is prohibited EXCEPT
-  (i) ≤50 end users (natural persons with direct access) in any rolling
-  30-day period, (ii) prior written permission, or (iii) enterprise license.
-  Therefore: a Dokk-branded web app is lawful ONLY while exception (i) holds
-  — implement a tracked end-user count and a gate that blocks rebrand beyond
-  50 without permission; otherwise keep OWUI branding visible. Honor
-  `LICENSE_HISTORY` for prior-licensed materials. Record obligations and the
-  counting mechanism in `docs/legal.md`. Ported code keeps provenance
-  (file-level map to pinned SHA `dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5`).
+- Write `docs/plans/scope-2026-12-23-full-stack.md` (new binding scope);
+  supersede Path A in `CLAUDE.md` + `docs/plans/full-client-port.md` via
+  branch + PR, user-approved merge. Keep what still serves: the five API
+  contract rules become the INTERNAL client↔owned-server contract; design
+  tokens; gates; packs; merge-train discipline; Rust client core/FFI/apps/CLI.
+- LEGAL: product is PERSONAL USE (user + at most a household; ≤50 end users
+  rolling 30d permanently satisfied). Open WebUI License clause 4 exception
+  (i) therefore permits rebranding/rewrite freely; STILL honor clauses 1–3:
+  retain copyright notice in source redistributions, reproduce in binary
+  distributions/docs, no endorsement via contributor names; honor
+  `LICENSE_HISTORY`. Record the personal-use declaration, the headcount
+  assumption, and notice obligations in `docs/legal.md`. If the product ever
+  opens beyond 50 users, rebranding rights lapse — gate that in docs, not code.
+- Ported/rewritten behavior keeps provenance: map each owned module to the
+  vendor file:lines it reimplements (the `x-source` discipline, now internal).
 
-## Step 2 — Target architecture (decide in the scope doc, with tradeoffs)
+## Step 2 — PHASE R: architecture refactor (NO behavior change, gates first)
 
-Monorepo layout proposal: `server/` (ported FastAPI backend, owned alembic
-migrations, owned systemd units + config), `web/` (ported SvelteKit frontend
-→ Dokk web app within the license exception), `crates/` (Rust client core +
-UniFFI + CLI + macOS-only tools, unchanged role), `apple/` (native apps),
-`docs/`, `scripts/`. Decide and justify: SQLite-keep vs Postgres (current DB
-is SQLite WAL; multi-user spaces planned); process supervision; tailscale
-exposure and certs; secrets/config management; where RAG/embeddings, MCP
-(mcpo), open-terminal live in the owned stack; background jobs/sockets.
-`vendor/open-webui` submodule stays SHA-pinned as REFERENCE — never modify
-it; porting means copying into `server/`/`web/` with a provenance manifest,
-then diverging deliberately.
+Measured monolith baseline (2026-12-23, `wc -l`, excluding generated bindings):
+- Rust: `crates/dokk-owui/src/auth.rs` 1961; `socketio.rs` 1624;
+  `resources/folders.rs` 1314; `transport.rs` 1167; `resources/chats.rs` 1140;
+  `completions.rs` 1047; `crates/dokk-core/src/ffi/session.rs` 766;
+  `dokk-owui/src/lib.rs` 732; `mock.rs` 689; `realtime.rs` 618;
+  `dokk-local/src/git.rs` 584; `ffi/realtime.rs` 572; `resources/models.rs` 570.
+- Swift: `ChatStreamModel.swift` 505; `ChatStreamView.swift` 343;
+  `ChatListModel.swift` 296; `DokkCoreBridge.swift` 275; `ChatListView.swift` 262.
 
-## Step 3 — Port and stand up a staging owned server
+Do, in order:
+1. **Land the automation first** (deterministic gates before any refactor):
+   file-length ratchet with a committed baseline (per-file caps; new files
+   capped hard, e.g. Rust ≤400 lines / Swift views ≤200 / models ≤300 —
+   pick and justify in the scope doc); module-dependency checker (layer
+   rules below); UI component-size/atomicity checks; keep existing gates
+   (comment density, contract citations, wire-shape tests, secrets, tokens,
+   fmt/clippy -D warnings). Wire all into `make check` + CI. Add a
+   deterministic domain scaffolder: contract slice → client module + tests →
+   FFI records → CLI subcommand → UI component stubs, so future domains
+   arrive modular by construction.
+2. **Clean architecture / SOLID**: layer the crates — domain (entities,
+   value types, pure logic: DAG flatten, units, wire shapes) / application
+   (use-cases, ports) / infrastructure (transport, socket.io, store, server
+   adapters) / presentation (FFI, CLI, SwiftUI). Ports-and-adapters: the
+   existing transport trait, `DokkSessionStore` seam, and realtime seam are
+   the canonical pattern — extend it, don't invent parallel mechanisms.
+   Dependency rule: inner layers never import outer; UI never sees wire
+   types (P2); one reason-to-change per module; inject dependencies through
+   seams, no global singletons beyond composition roots.
+3. **Split the monoliths** along those seams, one atomic commit per split,
+   tests green before/after, behavior identical (Phase R is refactor-only;
+   fixes go to later phases). Update the ratchet baseline downward as splits
+   land (`--update-baseline` style, same as comment density).
+4. **Atomic UI**: SwiftUI (and later web) components as atoms/molecules/
+   organisms — one component per file, tokens-only styling, P4 states
+   (loading/empty/error) per organism; extract reusable atoms from
+   ChatStreamView/ChatListView/SignInView; view models stay thin and
+   testable with scripted fakes (existing test patterns are the exemplar).
+5. **Frozen files** (lib.rs/mod.rs, Cargo.tomls, Cargo.lock, Package.swift,
+   DokkBridge.swift, tokens.json, openapi-subset.json, Makefile, ci.yml,
+   scripts/**) WILL need edits in Phase R — each requires explicit user
+   approval (print the diff summary and ask); no silent frozen-file edits.
+6. End Phase R with: all gates green, baseline ratchets tightened, an
+   architecture doc (`docs/architecture.md`: layers, seams, module map,
+   dependency rules, UI atomic taxonomy), and a handoff note.
 
-Copy backend (`backend/open_webui`, requirements locks, migrations, socket
-event machinery) and frontend (`src/` SvelteKit) into the repo; make it
-build/run from the repo (venv or uv, node/pnpm for web). Bring up a STAGING
-instance against a COPY of `webui.db` and copied file blobs; run the upstream
-test suite (pytest) plus smoke tests (auth, chats DAG, completions streaming
-over socket.io, knowledge/RAG, files). Add server gates to CI: pytest,
-lint/type checks, migration check, web build + svelte-check. Keep the live
-rocket-server untouched until cutover is approved.
+## Step 3 — Owned-server architecture (decide in scope doc, then build)
 
-## Step 4 — Data migration and cutover (user-approved, reversible)
+Rust server workspace (e.g. `crates/dokk-server`) reimplementing OWUI backend
+semantics from the vendor reference: native PKCE sessions + refresh/revocation,
+chats DAG persistence, server-side agentic completions loop (MCP/RAG/tools),
+socket.io event emission, knowledge/RAG pipeline, files/blobs, users/settings.
+Decide with tradeoffs: SQLite-keep vs Postgres (multi-user spaces later);
+embedding store; MCP bridge (mcpo replacement or interop); open-terminal
+interop; supervision (systemd units owned in-repo); tailscale exposure/certs;
+config/secrets management. The five contract rules govern the client↔server
+API; server internals follow Phase R layering. Vendor Python stays reference
+only — never shipped, never modified.
 
-Migrate users + password hashes (bcrypt/argon2 both verify), sessions, chats
-(DAG intact), knowledge bases + file blobs, prompts/memories/notes/settings,
-tags/folders/pins. Dry-run with row counts + checksums; write rollback plan;
-cutover window confirmed by the user; repoint web + native apps + CLI to the
-owned server; keep the old service read-only fallback until sign-off, then
-decommission per user instruction. Update `docs/infra-inventory.md` and
-`docs/release.md`-style runbooks for the owned deployment.
+## Step 4 — Staging, data migration, cutover (user-approved, reversible)
 
-## Step 5 — The Dokk web app
+Stand up staging owned server against a COPY of `webui.db` + blobs; migrate
+users/hashes (bcrypt+argon2 verify), sessions, chats DAG, knowledge/files,
+prompts/memories/notes/settings, tags/folders/pins; dry-run with row counts +
+checksums; rollback plan; user-approved cutover window; repoint web + native
+apps + CLI; old service read-only fallback until sign-off, then decommission
+per user instruction. Runbooks + inventory updated.
 
-Port the SvelteKit frontend as the floor (P1: OWUI is the floor, not the
-ceiling): build pipeline in-repo, Dokk design tokens where the license
-exception allows, P4-quality states, then native-grade improvements the
-upstream lacks. It must reach feature parity with the native apps' current
-surface (chat streaming, model picker, login) before divergence work starts.
-Deploy under tailscale with the owned server; document run instructions.
+## Step 5 — The Dokk web app (own, atomic-design)
 
-## Step 6 — Client layer continuity and divergence roadmap
+Your own web app (framework decision in scope doc with tradeoffs; vendor
+SvelteKit frontend is reference, not a copy obligation): atomic component
+library sharing the design-token source where practical, P4 states, parity
+with native apps' current surface (streaming chat, model picker, login)
+before divergence. Deploy under tailscale with the owned server; run
+instructions documented; web gates (build, type/lint, component tests) in CI.
 
-- Existing Rust core/FFI/SwiftUI/CLI must keep working against the owned
-  server unchanged (same API surface). Contract slices' `x-source` now cite
-  `server/` ported code (with vendor-pin provenance) — update, don't invent.
-- Open debt carries over: `docs/tech-debt.md` (TD-1 comment pass, TD-5
-  real-device signing, TD-6 CLI ask socket path, TD-7 polish non-blockings).
-- `docs/upstream-candidates.md` CHANGES MEANING: oddities formerly reported
-  upstream are now FIX-IT items in the owned backend (P6 root-cause rule):
-  REST SSE silent on new-chat, 401-for-unknown-chat, nanosecond pin
-  timestamps, toggle-only pin routes — fix at the root server-side with
-  tests, and keep client normalizations until clients update.
-- Version policy: no automatic upstream bumps; deliberate cherry-picks from
-  the pinned reference with provenance; record decisions in the scope doc.
-- Then resume coverage expansion (former Wave 2a/2b/2c domains) as OWNED
-  features: workspace CRUD, collab read surfaces, agentic render-only
-  surfaces (R8: no client-side tool orchestration), admin/assess.
+## Step 6 — Divergence + coverage as owned features
 
-## Process (binding, unchanged where still applicable)
+`docs/upstream-candidates.md` becomes the server-side FIX-IT backlog (P6):
+REST SSE silent on new-chat (UC-9), 401-for-unknown-chat, nanosecond pin
+timestamps, toggle-only pin routes — fix at the root with tests; keep client
+normalizations until clients update. Then expand coverage (former Wave
+2a/2b/2c domains) as owned features via the scaffolder: workspace CRUD,
+collab read surfaces, agentic render-only (R8: no client-side orchestration),
+admin/assess. Open debt carries: TD-1 comment pass, TD-5 real-device signing,
+TD-6 CLI ask socket path, TD-7 polish non-blockings.
+
+## Process (binding)
 
 Branches `feat|fix|chore|docs|refactor|test|build/<kebab-slug>`; Conventional
 Commits, atomic; never commit to main; checkpoint only after gates green;
-ff-only merge train; reviewer pass per lane (contract rules + wire shapes +
-license compliance); deterministic gates before LLM review; findings
-propagate same-day into owning artifacts (slices, packs, coverage, debt,
-legal, inventory); comments lean (density ratchet); packs per lane in
-`docs/agents/`; worktree-isolated lanes; integrator merges one at a time.
+ff-only merge train; reviewer pass per lane (contract + wire shapes + license
++ architecture rules); deterministic gates before LLM review; findings
+propagate same-day into owning artifacts; comments lean (density ratchet);
+packs per lane in `docs/agents/`; worktree-isolated lanes; one merge at a time.
+Phase R commits are refactor-only: no behavior change sneaks in.
 
-## Known traps (paid for in production; client AND server side)
+## Known traps (paid for in production)
 
-- New-chat text deltas route ONLY via socket.io; REST SSE carries 0 chunks
-  (now fixable server-side — see UC-9). Observe sockets until Done, ≥90 s.
-- `session_id` on completions = live socket.io sid; omitted when no socket;
-  never fabricated. `sk-` API keys: REST only, never socket.io.
-- Access tokens 15-min TTL; refresh revocation ⇒ re-login UX, never silent
-  empty lists. `loginState()` is flow-only; restore stored sessions at init;
-  the PKCE flow task flips the phase itself (polling is a complete consumer).
-- Message timestamps Unix SECONDS, chat timestamps MILLISECONDS, pin
-  timestamps NANOSECONDS; unknown chat id ⇒ 401 not 404.
-- `ENV=prod` disables `/openapi.json`; contract lives in-repo, cited.
-- Sim keychain rejects ad-hoc signatures (-34018); fake-team entitlements
-  break SpringBoard launch; DEBUG-sim uses FileSessionStore behind the seam.
-- SQLite WAL concurrency; alembic head discipline; bcrypt vs argon2 hash
-  schemes both verify; tailscale cert renewal; systemd restart ordering.
-- Swift callbacks off-main ⇒ @MainActor hops; never block main on async FFI.
+- New-chat deltas route ONLY via socket.io; REST SSE 0 chunks (UC-9, now a
+  server fix-it). Observe sockets until Done, ≥90 s window.
+- completions `session_id` = live socket sid; omitted when no socket; never
+  fabricated. `sk-` keys: REST only, never socket.io.
+- Access tokens 15-min TTL; revoked refresh ⇒ re-login UX, never silent empty
+  lists. `loginState()` flow-only; restore stored session at model init; the
+  PKCE flow task flips the phase itself (polling completes).
+- Units: message SECONDS, chat MILLISECONDS, pin NANOSECONDS; unknown chat
+  id ⇒ 401 not 404. `ENV=prod` disables vendor `/openapi.json`.
+- Sim keychain rejects ad-hoc (-34018); fake-team entitlements break
+  SpringBoard; DEBUG-sim FileSessionStore behind the seam — keep.
+- SQLite WAL concurrency; alembic heads (vendor reference); bcrypt/argon2
+  both verify; tailscale cert renewal; systemd ordering.
+- Swift callbacks off-main ⇒ @MainActor; never block main on async FFI;
+  cancel subscriptions off-lock.
 
-## Execution order and definition of done
+## Execution order / definition of done
 
-0 inventory → 1 scope+legal (user approves) → 2 architecture decisions →
-3 staging port green → 4 migration dry-run + user-approved cutover →
-5 web app parity → 6 client continuity + fix-it backlog + coverage waves.
-Each step ends with: gates green, docs updated, a short handoff note, and
-(user-approved where destructive) the next step unblocked. Do not skip the
-user approvals: scope merge, rebrand beyond license exception, cutover,
-decommission.
+0 inventory → 1 scope+legal (user approves) → 2 PHASE R refactor (gates
+first, user approves frozen-file edits) → 3 owned-server build → 4 staging +
+migration + user-approved cutover → 5 web app parity → 6 fix-it backlog +
+coverage waves. Each step: gates green, docs updated, handoff note, next step
+unblocked only with required approvals. Never skip: scope merge, frozen-file
+edits, cutover, decommission.
