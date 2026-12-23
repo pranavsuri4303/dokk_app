@@ -8,6 +8,23 @@ set -euo pipefail
 common_dir="$(git rev-parse --git-common-dir)"
 lockdir="$common_dir/dokk-build.lock.d"
 
+# Disk budget (plan §5.0: integrator checks disk before waves; incident
+# 2026-12-23: per-worktree targets filled the volume mid-wave). Refuse to
+# start a build under 2 GiB free; warn under 5 GiB.
+free_kib="$(df -k "$common_dir" | awk 'NR==2 {print $4}')"
+if [[ "$free_kib" -lt 2097152 ]]; then
+  echo "gate.sh: ABORT — only $((free_kib / 1024)) MiB free; prune target/ dirs first" >&2
+  exit 1
+fi
+if [[ "$free_kib" -lt 5242880 ]]; then
+  echo "gate.sh: WARNING — only $((free_kib / 1024)) MiB free" >&2
+fi
+
+# Share one cargo target dir across worktrees (deps are the disk hog; the
+# build lock above serializes access). Override by exporting CARGO_TARGET_DIR.
+main_root="$(cd "$common_dir/.." && pwd)"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$main_root/target}"
+
 acquire() {
   while ! mkdir "$lockdir" 2>/dev/null; do
     # Steal the lock only if its holder is dead (kill -9 / crashed agent).
