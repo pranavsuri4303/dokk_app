@@ -44,6 +44,77 @@
       }
     }
   },
+  "x-dokk-event-payloads": {
+    "description": "Lane 1.1 append (2026-12-23): exact inner payload shapes Dokk's decoder (crates/dokk-owui/src/socketio.rs) relies on, with vendor citations. Top-level x- key: intentionally NOT merged into the generated aggregate (gen-contract.py merges only paths/components), so this append leaves docs/api/openapi-subset.json byte-identical.",
+    "response:completion": {
+      "description": "Inner data.type discriminator plus kind-specific fields. Every response:completion event carries a monotonic per-message `sequence` attached by the server emit helpers.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:5427-5465 (emit_response_completion_event: deltas queued, non-delta events get sequence at :5454-5458), :5382-5397 (flush_pending_delta_data attaches sequence to flushed deltas)",
+      "inner_types": {
+        "response.output_text.delta": {
+          "fields": ["type", "item_id", "output_index", "content_index", "delta", "sequence"],
+          "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:6180-6196 (data dict), :5390-5391 (sequence)"
+        },
+        "response.reasoning_text.delta": {
+          "fields": ["type", "item_id", "output_index", "content_index", "delta", "sequence"],
+          "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:6003-6015 (data dict), :5390-5391 (sequence)"
+        },
+        "response.function_call_arguments.delta": {
+          "fields": ["type", "item_id", "output_index", "delta", "sequence"],
+          "note": "No content_index on tool-argument deltas. item_id is the function_call item id (call_id).",
+          "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:5871-5878, :5390-5391 (sequence)"
+        },
+        "response.output_item.added": {
+          "fields": ["type", "output_index", "item", "sequence"],
+          "note": "item is an OR-style output item (function_call / reasoning / message). Dokk maps to RealtimeEvent::ToolItem{completed:false}.",
+          "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:5844-5850 (function_call), :5980-5986 (reasoning), :5454-5458 (sequence)"
+        },
+        "response.output_item.done": {
+          "fields": ["type", "output_index", "item", "sequence"],
+          "note": "Dokk maps to RealtimeEvent::ToolItem{completed:true}.",
+          "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:6036-6042, :6206-6212, :6420-6428 (explicit sequence), :5454-5458 (helper sequence)"
+        }
+      }
+    },
+    "chat:completion": {
+      "description": "Snapshot when data.output is present without done; final when data.done is true. Shared (chat-room) copies are filtered to keys done/error/usage/finish_reason/content/selected_model_id/sources/output/sequence.",
+      "snapshot_shape": {
+        "fields": ["output", "sequence"],
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:5190-5199 (emit_output_snapshot)"
+      },
+      "final_shape": {
+        "fields": ["done", "output", "title", "usage?"],
+        "note": "title is '' when the chat is not persisted (temporary chats); Dokk normalizes empty title to None. usage is omitted when absent. `has_upcoming_reply` may also appear (middleware.py:7106-7110) but is NOT part of this contract — Dokk does not read it (rule 4).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:7073-7080 (final data dict), :7074 (title '' when not save_to_chat)"
+      },
+      "shared_filter": {
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1932-1945"
+      }
+    },
+    "source": {
+      "description": "data IS the citation object itself (not wrapped): {source:{name,url}, document[], metadata[]}.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:933 (event_emitter({'type':'source','data':source})), :5596-5613 (url_citation shape)"
+    },
+    "chat:message:error": {
+      "description": "data = {error:{content}} where content is a string or an object; some paths add done:true. Dokk stringifies non-string content as JSON.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:5270-5275, :4562-4567 (done:true variant)"
+    },
+    "chat:title": {
+      "description": "data is a plain JSON STRING (the new title), not an object.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:4232, :4275-4280, :4292-4297"
+    },
+    "status": {
+      "description": "Opaque status object; Dokk surfaces it verbatim as RealtimeEvent::Status (no fields pinned beyond the envelope).",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1921 (shared event)"
+    },
+    "sequence_semantics": {
+      "description": "Per (chat_id, message_id) monotonic counter starting at 1. sequence <= last applied → duplicate, skip. sequence > last+1 (baseline 0 when no prior) → gap: Dokk emits RealtimeEvent::Resync so the consumer re-fetches the chat via REST (server remains source of truth, R8), then applies the newer event. done:true clears tracking; an unsequenced output snapshot resets the stream baseline (approval pause).",
+      "x-source": "vendor/open-webui@dd63cdd5 src/lib/components/chat/Chat.svelte:1828-1876 (applySequencedCompletionEvent: dup skip, gap→refreshChat, done/unsequenced-output reset)"
+    },
+    "internal_suppression": {
+      "description": "Envelopes with internal:true (internal/subagent bookkeeping) are suppressed natively by Dokk's decoder — rule 5: subagents are server-side Workspace Models; their bookkeeping is not user-facing.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1906-1908"
+    }
+  },
   "paths": {
     "/ws/socket.io": {
       "x-dokk-note": "Socket.IO endpoint, NOT a REST path. Documented here for contract completeness.",
