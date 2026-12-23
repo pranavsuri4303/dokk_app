@@ -12,10 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Validate branch name
+        env:
+          BRANCH: ${{ github.head_ref }}
         run: |
-          b="${{ github.head_ref }}"
-          if ! echo "$b" | grep -qE '^(feat|fix|chore|docs|refactor|test|build)/[a-z0-9]+(-[a-z0-9]+)*$'; then
-            echo "::error::branch '$b' violates feat|fix|chore|docs|refactor|test|build/<kebab-slug>"
+          if ! grep -qE '^(feat|fix|chore|docs|refactor|test|build)/[a-z0-9]+(-[a-z0-9]+)*$' <<< "$BRANCH"; then
+            echo "::error::branch '$BRANCH' violates feat|fix|chore|docs|refactor|test|build/<kebab-slug>"
             exit 1
           fi
 
@@ -23,7 +24,7 @@ jobs:
     name: Workspace (make check)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: false # vendor is dev-only reference, never needed to build
 
@@ -46,16 +47,26 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
       # Local gate ≡ CI gate: fmt-check + lint + test + tokens-check +
-      # contract-check + secret-check.
+      # contract-check + secret-check + TD-2 gates + swift-lint + shell-check.
+      # Citation gate SKIPs here (vendor is dev-only, submodules:false).
       - name: make check
         run: make check
+
+      - name: Aggregate contract freshness (main only)
+        if: github.ref == 'refs/heads/main'
+        run: make contract-aggregate-check
 
   wasm:
     name: WASM readiness (dokk-owui)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: false
 
@@ -77,12 +88,32 @@ jobs:
         run: cargo check -p dokk-owui --target wasm32-unknown-unknown
 
   swift:
-    name: Swift build + tests (mock bridge era)
+    name: Swift build + tests (real XCFramework)
+    needs: workspace
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: false
+
+      - name: Set up Rust toolchain + Apple targets
+        run: |
+          rustup show
+          rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            apple/.build
+          key: ${{ runner.os }}-ffi-${{ hashFiles('**/Cargo.lock') }}
+
+      # Bindings/ and Binaries/ are gitignored — CI generates them (plan §7).
+      - name: make ffi
+        run: make ffi
 
       - name: swift build
         working-directory: apple
@@ -91,6 +122,9 @@ jobs:
       - name: swift test
         working-directory: apple
         run: swift test
+
+      - name: swift-format lint
+        run: make swift-lint
 
       - name: Hardcoded color/spacing grep (tokens-only styling)
         run: |
