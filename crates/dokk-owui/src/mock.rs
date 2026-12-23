@@ -175,17 +175,19 @@ impl Transport for MockTransport {
     async fn request(&self, req: TransportRequest) -> Result<TransportResponse, OwuiError> {
         let matched = {
             let mut guard = self.inner.lock().expect("mock lock not poisoned");
+            let full_path = req.full_path();
+            let json_body = req.body.json_value().cloned();
             guard.calls.push(RecordedCall {
                 method: req.method,
-                path: req.path.clone(),
-                body: req.body.clone(),
+                path: full_path.clone(),
+                body: json_body.clone(),
                 auth: AuthKind::from(&req.auth),
             });
-            guard.last = Some((req.path.clone(), req.body.clone()));
+            guard.last = Some((full_path.clone(), json_body));
             let route = guard
                 .routes
                 .iter()
-                .find(|r| r.method == req.method && r.path == req.path);
+                .find(|r| r.method == req.method && r.path == full_path);
             route.cloned()
         };
         match matched {

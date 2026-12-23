@@ -205,21 +205,14 @@ impl ChatsResource {
                 ));
             }
         }
-        let mut query = Vec::new();
+        let mut req = TransportRequest::get(CHATS_PATH, auth.clone());
         if let Some(page) = page {
-            query.push(format!("page={page}"));
+            req = req.with_query("page", page.to_string());
         }
         if let Some(limit) = limit {
-            query.push(format!("limit={limit}"));
+            req = req.with_query("limit", limit.to_string());
         }
-        let path = if query.is_empty() {
-            CHATS_PATH.to_string()
-        } else {
-            format!("{CHATS_PATH}?{}", query.join("&"))
-        };
-        let resp = transport
-            .request(TransportRequest::get(path, auth.clone()))
-            .await?;
+        let resp = transport.request(req).await?;
         resp.json()
     }
 

@@ -53,7 +53,7 @@ use std::time::Instant;
 use rand::Rng as _;
 
 use crate::error::OwuiError;
-use crate::transport::{encode_path_segment, HttpMethod, Transport, TransportRequest};
+use crate::transport::{encode_path_segment, Transport, TransportRequest};
 
 /// Default access-token lifetime (15 minutes; vendor `ACCESS_TOKEN_MAX_AGE`).
 pub const DEFAULT_SESSION_LIFETIME_MS: i64 = 15 * 60 * 1000;
@@ -501,12 +501,8 @@ pub async fn create_session_request(
         code_challenge: code_challenge.to_string(),
     };
     let body = serde_json::to_value(&payload)?;
-    let req = TransportRequest {
-        method: HttpMethod::Post,
-        path: SESSION_REQUESTS_PATH.to_string(),
-        body: Some(body),
-        auth: AuthSource::Anonymous, // unauthenticated bootstrap by design
-    };
+    // Unauthenticated bootstrap by design.
+    let req = TransportRequest::post(SESSION_REQUESTS_PATH, AuthSource::Anonymous, body);
     let resp = transport.request(req).await?;
     resp.json::<SessionRequestResponse>()
 }
@@ -535,12 +531,7 @@ pub async fn exchange_session_code(
         "code_verifier": code_verifier,
         "redirect_uri": redirect_uri,
     });
-    let req = TransportRequest {
-        method: HttpMethod::Post,
-        path: SESSION_EXCHANGE_PATH.to_string(),
-        body: Some(body),
-        auth: AuthSource::Anonymous,
-    };
+    let req = TransportRequest::post(SESSION_EXCHANGE_PATH, AuthSource::Anonymous, body);
     let resp = transport.request(req).await?;
     let raw: RawCredentials = resp.json()?;
     Ok(raw.into_tokens(None, Some(session_id)))
@@ -556,12 +547,7 @@ async fn post_refresh(
         "refresh_token": refresh_token,
         "request_id": request_id,
     });
-    let req = TransportRequest {
-        method: HttpMethod::Post,
-        path: SESSION_REFRESH_PATH.to_string(),
-        body: Some(body),
-        auth: AuthSource::Anonymous,
-    };
+    let req = TransportRequest::post(SESSION_REFRESH_PATH, AuthSource::Anonymous, body);
     let resp = transport.request(req).await?;
     resp.json()
 }
@@ -1108,6 +1094,7 @@ pub fn request_target(head: &str) -> Option<&str> {
 mod tests {
     use super::*;
     use crate::mock::MockTransport;
+    use crate::transport::HttpMethod;
     use serde_json::json;
 
     const KAT_VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -1445,7 +1432,7 @@ mod tests {
             &self,
             req: TransportRequest,
         ) -> Result<crate::transport::TransportResponse, OwuiError> {
-            if let Some(body) = &req.body {
+            if let Some(body) = req.body.json_value() {
                 self.bodies.lock().unwrap().push(body.clone());
             }
             if self

@@ -21,7 +21,10 @@
 //!    only; PKCE [`SessionTokens`] for everything realtime. The [`realtime`]
 //!    trait accepts `SessionTokens` at the type level.
 //! 3. **Server-side agentic loop** — [`completions`] serializes `chat_id`,
-//!    `id`, `session_id`, `stream: true` exactly, and parses SSE deltas.
+//!    `id`, and `stream: true` exactly, plus `session_id` — the socket.io
+//!    connection id (`sid`), required whenever a realtime connection exists,
+//!    omitted when no socket is connected, never fabricated — and parses
+//!    SSE deltas.
 //! 4. **The contract file is the truth** — types live in [`resources`] /
 //!    [`chats`] with `#[serde(default)]` + "undocumented — do not rely" for
 //!    anything beyond the pinned fields.

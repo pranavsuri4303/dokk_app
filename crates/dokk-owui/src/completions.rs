@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth::AuthSource;
 use crate::error::OwuiError;
-use crate::transport::{HttpMethod, Transport, TransportRequest};
+use crate::transport::{Transport, TransportRequest};
 
 /// Wire path for completions.
 pub const COMPLETIONS_PATH: &str = "/api/chat/completions";
@@ -159,12 +159,11 @@ impl CompletionRequest {
     ///
     /// See [`CompletionRequest::to_value`].
     pub fn transport_request(&self, auth: AuthSource) -> Result<TransportRequest, OwuiError> {
-        Ok(TransportRequest {
-            method: HttpMethod::Post,
-            path: COMPLETIONS_PATH.to_string(),
-            body: Some(self.to_value()?),
+        Ok(TransportRequest::post(
+            COMPLETIONS_PATH,
             auth,
-        })
+            self.to_value()?,
+        ))
     }
 }
 
@@ -661,7 +660,7 @@ mod tests {
 
         async fn stream(&self, req: TransportRequest) -> Result<ByteStream, OwuiError> {
             self.requests.fetch_add(1, Ordering::SeqCst);
-            *self.last_body.lock().unwrap() = req.body;
+            *self.last_body.lock().unwrap() = req.body.json_value().cloned();
             let polls = Arc::clone(&self.polls);
             let chunks = self.chunks.clone();
             let stream = futures::stream::iter(chunks.into_iter().map(|c| Ok(c.into_bytes())))
