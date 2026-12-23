@@ -25,16 +25,18 @@ Ollama fallback) — not in scope for this phase.
 
 ## STATE at handoff (integrator fills before sharing)
 
-- HEAD: `ef61219` — Phase 1 wedge complete: PKCE sessions + refresh, chats
+- HEAD: `59d998d` — Phase 1 wedge complete: PKCE sessions + refresh, chats
   DAG flatten, models, completions (vendor-native new-chat path), socket.io
   realtime streaming, folders, pins; CLI live suite; streaming chat UI.
 - TD-3 demo verified live on macOS .app + iOS simulator + CLI.
 - TD-4 verdict (live): on the new-chat path text deltas route EXCLUSIVELY via
   socket.io; REST SSE carries zero chunks. Socket-first is the architecture.
-- Lane 1.5c demo polish MERGED (ef61219): in-app PKCE login UI (SignInView),
-  model picker, parser dedup (EventParsers.swift), DEBUG CLI seed removed,
-  @AppStorage server URL. First launch now shows sign-in; macOS Keychain and
-  sim container keep existing sessions across rebuilds.
+- Lane 1.5c demo polish MERGED (ef61219) + two post-review fixes (8449c48,
+  59d998d): in-app PKCE login UI (SignInView), model picker, parser dedup
+  (EventParsers.swift), DEBUG CLI seed removed, @AppStorage server URL;
+  stored session restores at model init; the PKCE flow task flips
+  login_phase itself so polling-only UIs complete after the browser
+  callback. First launch shows sign-in; existing sessions persist.
 - Open debt: `docs/tech-debt.md` (TD-1 comment pass, TD-5 real-device signing,
   TD-6 CLI ask socket path, TD-7 polish non-blockings). Upstream oddities: `docs/upstream-candidates.md`.
 
