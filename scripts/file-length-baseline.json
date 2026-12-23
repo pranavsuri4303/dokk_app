@@ -7,7 +7,6 @@
   "crates/dokk-cli/src/cmd/verify.rs": 410,
   "crates/dokk-cli/src/config.rs": 405,
   "crates/dokk-core/src/ffi/auths.rs": 409,
-  "crates/dokk-owui/src/auth.rs": 1961,
   "crates/dokk-owui/src/chats.rs": 477,
   "crates/dokk-owui/src/completions.rs": 1047,
   "crates/dokk-owui/src/lib.rs": 732,
