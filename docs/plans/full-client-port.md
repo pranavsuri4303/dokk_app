@@ -171,6 +171,12 @@ guard, **scripted chunked stream mock** (split UTF-8/JSON) (A20);
 block pattern; `DokkError` pre-declared variants (NotFound, Conflict,
 Permission) + mapping rule; record registry; **`src/bin/uniffi-bindgen.rs`**
 (unblocks `make ffi`); `uniffi.toml` with `ffi_module_name = "DokkCoreFFI"`.
+**Packaging spike amendments** (`docs/spikes/apple-packaging.md`): bindgen bin
+uses `uniffi::uniffi_bindgen_swift()`; script flags `--swift-sources --headers
+--modulemap --module-name DokkCoreFFI --modulemap-filename module.modulemap`
+(the current `generate --module-name` is invalid in 0.33); copy header +
+modulemap into each slice staging dir; **omit `--xcframework`** (emits
+`framework module`, wrong for `-library -headers`); output to `apple/Binaries/`.
 
 **0.5 `refactor/cli-seams`** — `cmd/` modules; shared `src/client.rs`
 (auth/session/refresh helper extracted from `main.rs`) so domain commands never
@@ -200,8 +206,8 @@ metrics for A23).
 | **1.1 realtime** | T1 opus `socketio-engineer` | **AMENDED by spike** (`docs/spikes/socketio-client.md`): adopt **`socketio-next =0.2.1`** (rustls, exact pin, live-verified vs python-socketio 5.16.2) behind the `Realtime` trait, native-only cfg/feature keeping dokk-owui WASM-ready. Crate owns EIO4/v5 framing, websocket-only connect, heartbeat, reconnect+backoff. Dokk owns: CONNECT auth `{"token":…}` + `auth_with` rotation from the shared token store; `user-join {auth:{token}}` in-place rotation; `events:chat {chat_id,data:{type:"join"}}` boolean ack + re-join after reconnect; **`events` envelope** `{chat_id,message_id,data:{type,data}}` → redesigned `RealtimeEvent` (Delta/ReasoningDelta/Snapshot/ToolItem/Source/Status/Done/Error/Title) with **sequence tracking + gap→resync**. No browser markers. MSRV 1.80→1.85 + dep pin land via integrator `chore/deps-socketio` PR before this lane. | `socketio.rs`, `realtime.rs`, `tests/fixtures/realtime/` | Wrapper unit tests (auth rotation, resync, rejoin); integration test vs pinned python-socketio echo fixture (env-gated, explicit skip) |
 | **1.2 chats** | T2 rust-core | `page`/`limit` pagination (+sort/status/include_*), `POST /{id}` merge update, DELETE→bool, `/params` `/tags` PATCHes, pinned list; folders + pins domains per vendor (AR §1) | `resources/{chats,folders,pins}.rs` + contracts + tests | mock wire tests per endpoint |
 | **1.3 models** | T2 rust-core | `GET /models/{id}`, metadata surface; resolve trailing-slash question with 1.6 evidence | `resources/models.rs` + contract | mock tests |
-| **1.4 FFI session+streaming** | T1 `ffi-streaming-engineer` | `DokkController::login()` (URL surfacing + loopback), **Keychain-backed session store** (cfg apple, in dokk-core), session-aware constructor, shared refresh loop (REST+socket); **sync callback interface** `DokkEventListener::on_event(DokkStreamEvent)` invoked from tokio task reading broadcast; `subscribe → handle`, explicit `cancel()`; completions use real session_id + DAG messages | `ffi/{session,chat,realtime}.rs` | bindings smoke; Swift `AsyncStream` bridge test |
-| **1.5 app skeleton** | T2 swift-apple + integrator Package edits | Package layout (AR §3): `apple/Binaries/DokkCore.xcframework` binaryTarget `DokkCoreFFI` + dedicated bindings target `DokkCore` at `apple/Bindings/` (outside `Shared/`, gitignored; script output paths updated); **remove hand-written mirror types**, `DokkCoreBridge` over generated types; `@main` apps; `@Observable` migration; conversation view with live streaming + cancel/retry; iOS simulator run | `apple/Bridge/`, `apple/macOS/`, `apple/iOS/`, `Features/Chat/` | **M2 exit**: macOS streams real completion w/ tool/citation events; iOS sim runs |
+| **1.4 FFI session+streaming** | T1 `ffi-streaming-engineer` | `DokkController::login()` (URL surfacing + loopback), **`SessionStore` seam in dokk-core with the Keychain implementation in Swift** (packaging spike: ad-hoc signing pins Rust-side Keychain ACLs to a per-build cdhash → prompts every rebuild; Data Protection keychain needs entitlements ad-hoc can't carry — tokens cross via callback/JSON seam), session-aware constructor, shared refresh loop (REST+socket); **sync callback interface** `DokkEventListener::on_event(DokkStreamEvent)` (UniFFI 0.33 callbacks are `Sendable`, arrive off-main — never call back while holding Rust locks) invoked from tokio task reading broadcast; `subscribe → handle`, explicit `cancel()`; completions use real session_id + DAG messages | `ffi/{session,chat,realtime}.rs` | bindings smoke; Swift `AsyncStream` bridge test |
+| **1.5 app skeleton** | T2 swift-apple + integrator Package edits | Package layout (AR §3 + packaging spike, verified): `apple/Binaries/DokkCore.xcframework` binaryTarget `DokkCoreFFI` + bindings target `DokkCore` at `apple/Bindings/` (gitignored); `DokkShared` (Shared/), `DokkBridge` (Bridge/, deps Shared+Core), executables `DokkMac`/`DokkiOS`; modulemap module name = `ffi_module_name` = generated import = `DokkCoreFFI`; **remove hand-written mirror types**, `DokkCoreBridge` over generated types; `@main` apps; `@Observable` migration; conversation view with live streaming + cancel/retry; `scripts/bundle-mac-app.sh` (spike-verified: release binary via `--show-bin-path`, Info.plist, **resource bundles at .app root** — `Bundle.module` fatal pitfall, ad-hoc codesign); iOS sim: `swift build --triple arm64-apple-ios17.0-simulator --sdk <iphonesimulator>` + flat .app + `simctl install/launch` (verified); `swift test` is host-only — simulator tests via xcodebuild | `apple/Bridge/`, `apple/macOS/`, `apple/iOS/`, `Features/Chat/`, `scripts/bundle-mac-app.sh` | **M2 exit**: macOS streams real completion w/ tool/citation events; iOS sim runs; `make app` produces launchable .app |
 | **1.6 live verification** | T2 `live-verifier` | `dokk login` PKCE vs rocket-server; refresh verified via **clock-injectable unit tests + accelerated manual procedure** (not a 15-min wall wait); `models/chats/ask` **SSE** round-trip; capture scrubbed fixtures (R9); record live evidence for contract notes (models slash, expiry units) | `cmd/verify.rs`, `tests/fixtures/live/`, contract `x-dokk-note`s | M1 minus socket criterion; evidence recorded |
 
 Merge train: **1.2 → 1.3 → 1.6 → 1.1 → 1.4 → 1.5**. M1's socket.io criterion is
@@ -440,9 +446,11 @@ Every phase exit ships something the user can launch, not just green tests:
 | each 2a/2b/2c sub-wave | refreshed `.app` with the wave's new screens + `scripts/demo.md` checklist | `make app && open build/DokkMac.app` |
 | Phase 3 | `.app` with git browser, embedded terminal, Ollama fallback, diff review | same |
 
-- `make app` (Phase 0.7 scaffolds, Lane 1.5 completes): `swift build -c release`
-  + bundle assembly script (`scripts/bundle-mac-app.sh`: Info.plist, binary,
-  icon placeholder) → `build/DokkMac.app`. No Xcode project required.
+- `make app` (Phase 0.7 scaffolds, Lane 1.5 completes): auto-runs `make ffi`
+  when artifacts are missing, then `swift build -c release --product DokkMac`
+  + `scripts/bundle-mac-app.sh` (spike-verified end-to-end on Swift 6.3.3:
+  binary via `--show-bin-path`, Info.plist, resource bundles at **.app root**,
+  ad-hoc codesign) → `build/DokkMac.app`. No Xcode project required.
 - `make demo` prints the current demo checklist for the latest artifact.
 - Artifact smoke is part of every wave exit gate: the app launches and the
   wave's headline feature is clickable.
