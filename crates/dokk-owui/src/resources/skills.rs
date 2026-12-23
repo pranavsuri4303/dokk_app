@@ -27,7 +27,9 @@ impl SkillsResource {
     ///
     /// Always [`OwuiError::NotImplemented`].
     // The async signature is the resource seam; the owning lane adds
-    // real awaits when it implements this domain.
+    // real awaits when it implements this domain. Both lints fire on
+    // an await-less async fn in an inherent impl on clippy 1.100
+    // (`unused_async_trait_impl` is not limited to trait impls).
     #[allow(clippy::unused_async, clippy::unused_async_trait_impl)]
     pub async fn list(&self) -> Result<serde_json::Value, OwuiError> {
         // Held for the owning lane; no request is issued and no endpoint

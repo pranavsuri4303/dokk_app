@@ -172,6 +172,9 @@ impl MockTransport {
 
     /// Script a JSON response for `method` + `path` (query-aware).
     ///
+    /// Route matching is first-match-wins over insertion order; scripting
+    /// the same method + path again appends a route, it does not override.
+    ///
     /// # Panics
     ///
     /// If the internal route table lock was poisoned by a panicking test.
@@ -215,6 +218,9 @@ impl MockTransport {
     /// Script a **chunked stream** response: [`Transport::stream`] yields
     /// exactly these byte chunks, in order. Chunks may split UTF-8
     /// multibyte characters or JSON tokens — that is the point (A20).
+    ///
+    /// Route matching is first-match-wins over insertion order; scripting
+    /// the same method + path again appends a route, it does not override.
     ///
     /// # Panics
     ///
