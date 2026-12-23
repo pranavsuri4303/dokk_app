@@ -1,17 +1,21 @@
 # CLAUDE.md — Dokk engineering playbook
 
-Dokk is a native macOS + iOS AI workspace: a shared Rust core exposed to SwiftUI via
-UniFFI (packaged as an XCFramework), acting as a thin client to a self-hosted
-Open WebUI v0.14.3 server ("rocket-server"), plus Mac-native power tools that exist
-only in the app. **v1 scope expanded 2026-12-23 to native-everywhere** — macOS,
-Windows, Linux, iOS, Android apps over the shared Rust core (1Password model:
-Rust core + thin native UI per platform + native tools), full OWUI management
-parity, multi-user server spaces. Binding record:
-`docs/plans/scope-2026-12-23-native-everywhere.md`. The full doc restructure
-follows the core seams (Phase 0.7); the five contract rules and Path A still
-govern the OWUI client core meanwhile.
+Dokk is a personal-use AI workspace. Binding scope from 2026-12-23:
+`docs/plans/scope-2026-12-23-full-stack.md` — owned Rust server, owned
+database, own web app, existing macOS/iOS apps + Rust client core + CLI
+as first-class clients. Open WebUI v0.14.3 (`vendor/open-webui`, SHA
+`dd63cdd5`) is the behavioral reference and migration source, not code
+to ship. Native-everywhere remains a later platform goal
+(`docs/plans/scope-2026-12-23-native-everywhere.md`). Next implementation
+phase is Phase R (architecture refactor, no behavior change):
+`docs/plans/phase-r-architecture.md`. The five contract rules now govern
+the internal client↔owned-server API.
 
 ## Architecture — Path A: thin client + Mac-native power
+
+> **Superseded 2026-12-23** by the full-stack scope above. Path A text
+> below is historical until the Phase R doc restructure. Do not start
+> new work that assumes Dokk must never rebuild the server.
 
 The server is the single source of truth for backend AI state. Dokk consumes server
 capabilities and never reimplements them; Dokk adds only what a server cannot provide.
