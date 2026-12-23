@@ -1,0 +1,355 @@
+# Plan v2 (FINAL) — Dokk full client coverage of Open WebUI v0.14.3
+
+Status: finalized 2026-12-23 after four audits (see `audit-2026-12-23.md` —
+the findings register and wire ground truth; referenced below as **AR §n**).
+Supersedes v1. Scope decisions locked with the user:
+
+1. **Full client coverage** — typed Rust clients for the whole OWUI v0.14.3 API
+   surface + real socket.io realtime + FFI/CLI/native screens. The server keeps
+   owning execution (agentic loop, RAG, auth backend). CLAUDE.md Path A and the
+   five contract rules stay law.
+2. **Chat-first wedge, then fan out** in sub-waves of ≤6 domains.
+3. **Reference = git submodule** `vendor/open-webui`, SHA-pinned to
+   `dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5` (tag v0.14.3). No `branch` tracking
+   line. Every worktree runs `git submodule update --init --depth 1` before use.
+
+**Ground-truth rule (new, binding):** the vendored server source is the evidence
+for every contract field; the old hand-curated `openapi-subset.json` contained
+invented fields (AR §1) and is rewritten from vendor citations in Phase 0.6.
+Live-server observation (Lane 1.6) confirms behavior; nothing ships on assumption.
+
+## 0. Product principles (binding — above all porting mechanics)
+
+Dokk is a feature-rich, easy-to-use product that *extends* Open WebUI. We mine
+OWUI for ideas, wire shapes, and proven UX — we are not cloning its web UI, and
+its feature set is not our ceiling.
+
+- **P1 — OWUI is the floor, not the ceiling.** Domain parity is the baseline.
+  Dokk-native features (§5.4) are first-class work, never deferred because
+  "OWUI doesn't have it." When OWUI's UX is weak (branch navigation, diff
+  review, keyboard flow), Dokk improves on it rather than copying it.
+- **P2 — Layering & type hygiene.** Wire types (`dokk-owui` serde structs)
+  never cross UniFFI and never reach SwiftUI. FFI records are the *product
+  API*; core normalizes server quirks (OR-style output items, sequence
+  bookkeeping, timestamp units) so UI consumes clean view models. A server
+  wire change must be absorbable in one layer.
+- **P3 — Clean homes for new capability.** `dokk-owui` stays a pure OWUI
+  client. Dokk-native cross-platform logic → `dokk-core` services; Mac-only →
+  `dokk-local`; UI → `apple/Shared/Features/<F>/`. New capability = additive
+  module behind an existing seam (Transport, RealtimeTransport, session
+  store, resource pattern, FFI registry) — never a seam rewrite. If a feature
+  needs a new seam, that's an integrator design decision, not a lane improvisation.
+- **P4 — UX quality bar (every UI lane).** Loading / empty / error states
+  distinct and designed; cancellation everywhere; keyboard navigation;
+  tokens-only styling; accessibility labels; no stale-state races.
+  "It compiles" is not "it's done" — J7 reviews against this bar.
+- **P5 — Upgradeable by construction.** Vendor SHA pin + per-domain contracts
+  + layered types mean an OWUI version bump is a re-mine-and-diff procedure
+  (§7.1), not a rewrite. Dokk tracks the server; it doesn't fossilize it.
+
+---
+
+## 1. Coverage surface
+
+~45 routers (`main.py:796-864` at the pinned SHA). Coverage per domain =
+**contract → owui client → FFI → CLI → native UI**, tracked in `docs/coverage.md`
+(matrix initialized in Phase 0.7 with the *actually implemented* items marked:
+PKCE primitives, chats list/get + DAG, models list, SSE completions).
+
+| Wave | Domains |
+|---|---|
+| Spine (Phase 1) | auths (rewrite), chats, models, completions, **socket.io realtime**, folders, pins |
+| 2a-1 workspace | knowledge, prompts, memories, notes, files, search |
+| 2a-2 workspace tail | tasks, utils |
+| 2b-1 collab | channels, comments, notifications, users, groups, teams (read-only) |
+| 2b-2 media | images, audio, videos, artifacts, canvases (render-only) |
+| 2c-1 agentic surface | tools, mcp, skills, functions, evaluations, apps — **read/list/detail/render only** |
+| 2c-2 agentic tail | automations, calendars, pipelines, system_model, templates, sessions — read-only |
+| 2c-3 admin/assess | configs (read), activity, mfa, machines, runtimes, tether; analytics/scim/saml stub-only |
+| **Phase 3 macOS-native (M3/M4)** | dokk-local FFI wiring, git browser UI, PTY terminal UI, Ollama fallback, `repo-context`, patch-along diff-review UX, token audit, branch-policy CI |
+
+**R8 (new): Wave 2c and all agentic-surface domains never expose execute-tool /
+tool-orchestration / client-side agent endpoints.** Subagent invocation stays
+model-id selection (rule 5). Every completions-touching lane cites its rule-3
+quad tests. Creation/editing UIs only for workspace-class domains (2a).
+
+---
+
+## 2. Invariants (embedded by reference in every worker prompt)
+
+Single source: `docs/agents/_invariants.md` (created Phase 0.7).
+
+- **R1 — Domain-file ownership.** A lane edits only:
+  `crates/dokk-owui/src/resources/<d>.rs` (+ its tests),
+  `crates/dokk-core/src/ffi/<d>.rs`, `crates/dokk-cli/src/cmd/<d>.rs`,
+  `apple/Shared/Features/<D>/**`, **`docs/api/domains/<d>.json` (lane-owned)**,
+  `docs/agents/<d>.md`, and lane-declared fixture dirs
+  (`crates/dokk-owui/tests/fixtures/<d>/`).
+- **R2 — Shared-file freeze after Phase 0.** Integrator-only: all `lib.rs` /
+  `mod.rs`, `Cargo.toml`s, `Cargo.lock`, `Package.swift`, `main.rs`,
+  `DokkBridge.swift`, `design/tokens.json`, `docs/api/openapi-subset.json`
+  (generated), `Makefile`, `ci.yml`, `scripts/**`. Need a dep/token/shared edit →
+  stop, message integrator; never edit, never resolve conflicts yourself.
+- **R3 — Contract-first, per-domain files.** `docs/api/domains/<d>.json` is the
+  source of truth (lane-owned, append-only). The aggregate
+  `docs/api/openapi-subset.json` is **generated on main only** by the integrator
+  (`make contract`, glob discovery — no shared manifest). Lane branches run
+  `make contract-check` which validates **domain files only**; aggregate
+  freshness is checked on main. Every field cites `x-source:
+  vendor/open-webui/...:line` or a Lane-1.6 live observation. No client code
+  merges before its contract file.
+- **R4 — Wire-shape tests mandatory.** Every endpoint: MockTransport test
+  asserting method, exact path, query encoding, body field spellings, timestamp
+  units, and auth routing (`AuthKind`). Copy `chats.rs`/`completions.rs` patterns
+  *as corrected in Phase 0.2*.
+- **R5 — Flat FFI types only.** Unit-explicit names; no HashMaps/generics across
+  the boundary; unbuilt features return `DokkError::Unimplemented{hint}`.
+  **Record naming registry** (`docs/agents/_records.md`, Phase 0.4): one
+  `Dokk<Name>` per concept, pre-declared; collisions resolved by integrator.
+- **R6 — Stub convention.** No `todo!()`/`unimplemented!()` (clippy `-D warnings`
+  kills them). Stubs return `Err(OwuiError::NotImplemented(...))` /
+  `DokkError::Unimplemented`.
+- **R7 — WASM-readiness.** Everything native-only in `dokk-owui`
+  (`HttpTransport`, `PkceFlow`, socketio/tungstenite) is
+  `#[cfg(not(target_arch = "wasm32"))]`; traits stay ungated. CI enforces
+  `cargo check -p dokk-owui --target wasm32-unknown-unknown`.
+- **R8 — No client-side orchestration** (see §1).
+- **R9 — Secrets.** Zero tokens/keys in argv, logs, fixtures, errors. Fixture
+  scrub checklist: access/refresh tokens, emails, names, chat/message content,
+  titles, file paths, avatars, server URLs. Reviewer secret-scans every fixture
+  addition. App sessions: Keychain; CLI: 0600 atomic file.
+
+---
+
+## 3. Phase 0 — sequential PRs (integrator + T1/T2 agents; NO swarm yet)
+
+Each PR: branch from main, atomic Conventional Commits, `make check` green,
+reviewer APPROVE, PR merged by the user (§8). Order is binding — fixes land
+before patterns get copied by 40 lanes.
+
+**0.1 `chore/port-scaffold-base`** — vendor submodule (SHA-pinned, shallow);
+`.gitignore` += `.claude/worktrees/`; plan + audit register committed;
+CLAUDE.md/SPEC.md amendments (rule 4 → domains dir + generated aggregate; R1–R9;
+wave table; ground-truth rule).
+
+**0.2 `fix/pre-port-baseline`** — the AR §2 fix backlog, as atomic commits
+(may split into 0.2a auth / 0.2b transport+completions / 0.2c CLI security /
+0.2d Swift concurrency if review size demands):
+- **auth.rs rewritten to the vendor PKCE flow** (AR §1): request
+  `{name, redirect_uri, state, code_challenge}` → `{session_id}`; approve URL
+  `{base}/auth/sessions/{id}`; exchange `POST /sessions/exchange`; refresh
+  `POST /sessions/refresh` with idempotent `request_id`; `SessionTokens` gains
+  `session_id` + `refresh_expires_at`; explicit expiry units (A4); single-flight
+  refresh + refresh-token preservation (A8); loopback hardening — loop until
+  valid `GET /callback`, state validated **before** success page (A14);
+  no browser-marker headers (test-asserted).
+- completions: `[DONE]` terminates the stream (A7); `stream:true` enforced in
+  serialization (A25); messages built from flattened DAG + new prompt (A13);
+  real `session_id` threaded, never fabricated (A5).
+- transport: connect/request/stream-idle timeouts (A16); path-segment encoding
+  helper + UUID validation (A17/A18).
+- error.rs: snippet scrubbing; core logs status only (A11).
+- CLI: secure 0600 atomic credential writes + redacted Debug (A9);
+  `--api-key-stdin` (A10); Ctrl-C cancellation; `status` refreshes first (A21);
+  env fallback wired or removed (A27).
+- Swift: task storage/cancellation, `.task(id:)`, empty≠error (A22).
+- Tests rewritten to vendor spellings (A3/A19/A26) — the old contract's
+  `timestamp`-ms/`before`/`after`/`PATCH /{id}` claims are **deleted as inventions**.
+
+**0.3 `refactor/owui-seams`** — `resources.rs` → `resources/` per-domain files +
+stubs for all domains (R6); `OwuiClient` accessors (`client.chats()` etc.) with
+existing methods kept as delegators (CLI/FFI callers unbroken); generic
+`send_json` helper; **`TransportBody::{Empty, Json, Bytes{content_type, bytes},
+Multipart{parts}}`** + optional headers + query builder on `TransportRequest`;
+MockTransport records body kind/content-type, query-aware routes, auth-route
+guard, **scripted chunked stream mock** (split UTF-8/JSON) (A20);
+`RealtimeTransport` WS seam trait (object-safe, async, ungated) +
+`socketio.rs` stub; `tokio-tungstenite` (rustls) cfg-gated (R7).
+
+**0.4 `refactor/core-seams`** — `lib.rs` → `ffi/` modules + stubs;
+`pub(crate) dispatch` helper + documented per-domain `impl DokkController`
+block pattern; `DokkError` pre-declared variants (NotFound, Conflict,
+Permission) + mapping rule; record registry; **`src/bin/uniffi-bindgen.rs`**
+(unblocks `make ffi`); `uniffi.toml` with `ffi_module_name = "DokkCoreFFI"`.
+
+**0.5 `refactor/cli-seams`** — `cmd/` modules; shared `src/client.rs`
+(auth/session/refresh helper extracted from `main.rs`) so domain commands never
+touch frozen files.
+
+**0.6 `feat/contract-domains`** — `docs/api/domains/{auths,chats,models,
+completions,knowledge,health}.json` rewritten from vendor citations (AR §1);
+`scripts/gen-contract.py` (stdlib-only, deterministic, glob discovery, sorted
+output — mirrors gen-tokens conventions); `make contract` / `contract-check`
+**added to `make check`**; aggregate regenerated.
+
+**0.7 `chore/ci-and-worker-kit`** — CI: wasm32 check job; `swift build` job
+(mock bridge era); contract-check; hardcoded-color/spacing grep on `apple/**`;
+PR branch-name check; `scripts/requirements-dev.txt` (pinned
+`python-socketio==5.16.2`, `python-engineio==4.15.1`) for the Lane 1.1 fixture;
+`docs/coverage.md` initialized; **worker kit**: `docs/agents/_invariants.md`,
+`_records.md`, skills `/contract-slice`, `/port-domain`, `/merge-train`,
+`/lane-review` (§6); design-system agent pre-adds Wave-2 tokens (incl. bubble
+metrics for A23).
+
+---
+
+## 4. Phase 1 — chat-first wedge (6 lanes, worktree-isolated)
+
+| Lane | Worker | Job (pinned designs) | Owned files | Exit |
+|---|---|---|---|---|
+| **1.1 realtime** | T1 opus `socketio-engineer` | Hand-rolled **EIO4 / Socket.IO v5** websocket-only client on tokio-tungstenite (AR §3): `wss://…/ws/socket.io/?EIO=4&transport=websocket`, real HTTP upgrade; server `2`→client `3` ping/pong (25s/20s); CONNECT `40{"token":…}`; **`events` envelope** `{chat_id,message_id,data:{type,data}}` → redesigned `RealtimeEvent` (Delta/ReasoningDelta/Snapshot/ToolItem/Source/Status/Done/Error/Title) with **sequence tracking + gap→resync**; `user-join {auth:{token}}` in-place rotation + reconnect w/ backoff+jitter supplying fresh token; `events:chat {chat_id,data:{type:"join"}}` boolean ack. No browser markers. | `socketio.rs`, `realtime.rs`, `tests/fixtures/realtime/` | Frame-codec unit tests; integration test vs pinned python-socketio echo fixture (env-gated, explicit skip) |
+| **1.2 chats** | T2 rust-core | `page`/`limit` pagination (+sort/status/include_*), `POST /{id}` merge update, DELETE→bool, `/params` `/tags` PATCHes, pinned list; folders + pins domains per vendor (AR §1) | `resources/{chats,folders,pins}.rs` + contracts + tests | mock wire tests per endpoint |
+| **1.3 models** | T2 rust-core | `GET /models/{id}`, metadata surface; resolve trailing-slash question with 1.6 evidence | `resources/models.rs` + contract | mock tests |
+| **1.4 FFI session+streaming** | T1 `ffi-streaming-engineer` | `DokkController::login()` (URL surfacing + loopback), **Keychain-backed session store** (cfg apple, in dokk-core), session-aware constructor, shared refresh loop (REST+socket); **sync callback interface** `DokkEventListener::on_event(DokkStreamEvent)` invoked from tokio task reading broadcast; `subscribe → handle`, explicit `cancel()`; completions use real session_id + DAG messages | `ffi/{session,chat,realtime}.rs` | bindings smoke; Swift `AsyncStream` bridge test |
+| **1.5 app skeleton** | T2 swift-apple + integrator Package edits | Package layout (AR §3): `apple/Binaries/DokkCore.xcframework` binaryTarget `DokkCoreFFI` + dedicated bindings target `DokkCore` at `apple/Bindings/` (outside `Shared/`, gitignored; script output paths updated); **remove hand-written mirror types**, `DokkCoreBridge` over generated types; `@main` apps; `@Observable` migration; conversation view with live streaming + cancel/retry; iOS simulator run | `apple/Bridge/`, `apple/macOS/`, `apple/iOS/`, `Features/Chat/` | **M2 exit**: macOS streams real completion w/ tool/citation events; iOS sim runs |
+| **1.6 live verification** | T2 `live-verifier` | `dokk login` PKCE vs rocket-server; refresh verified via **clock-injectable unit tests + accelerated manual procedure** (not a 15-min wall wait); `models/chats/ask` **SSE** round-trip; capture scrubbed fixtures (R9); record live evidence for contract notes (models slash, expiry units) | `cmd/verify.rs`, `tests/fixtures/live/`, contract `x-dokk-note`s | M1 minus socket criterion; evidence recorded |
+
+Merge train: **1.2 → 1.3 → 1.6 → 1.1 → 1.4 → 1.5**. M1's socket.io criterion is
+checked at 1.5's exit (after 1.1+1.4), not by 1.6. R6-style drift: Phase 0 fixes
+only what vendor source proves; 1.6 records live confirmations; any code change
+goes through the owning domain lane, never cross-lane edits.
+
+---
+
+## 5. Phase 2 — swarm waves; Phase 3 — macOS native
+
+One **Workflow run per sub-wave** (§1 table, ≤6 domains each), `pipeline()` with
+no barriers; concurrency cap ≈ min(16, cores−2) ≈ 10 on this machine — stated
+explicitly in every workflow script.
+
+### 5.1 Worker tiering (model tier matches job difficulty)
+
+| Tier | Model/effort | Jobs | ~Share |
+|---|---|---|---|
+| T0 integrator | main session | orchestration, frozen files, merge train, conflicts, Workflow calls | 1 |
+| T1 specialists | opus / sonnet+high | 1.1, 1.4, transport seam, Phase 0 restructures | 5% |
+| T2 coders | sonnet, `rust-core`/`swift-apple`/`mac-tools` | domain clients+tests, FFI, interactive UI | 35% |
+| T3 fast workers | **haiku, effort low** | contract mining, CLI subcommands, read-only screens, fixture scrubbing, context packs | 60% |
+| T4 verifiers | sonnet-low, read-only | wire-shape refutation, five-rules review | per lane |
+
+### 5.2 Job cards
+
+| # | Worker | Tier | Input → Output | Gate | Escalation |
+|---|---|---|---|---|---|
+| J1 | contract-miner | T3 | vendor `routers/<d>.py`+`models/<d>.py` + exemplar → `domains/<d>.json` w/ x-source citations | `make contract-check` | ambiguous pydantic → `needs_human`, T2 takes over |
+| J2 | owui-coder | T2 | pack+contract+exemplar → `resources/<d>.rs` + wire tests | `cargo test -p dokk-owui` + clippy | shared-file need → stop, message integrator |
+| J3 | ffi-coder | T2 (low effort for CRUD) | J2 types + registry → `ffi/<d>.rs` | `cargo check -p dokk-core` + bindgen smoke | events surface → raise effort |
+| J4 | cli-coder | T3 | exemplar `cmd/chats.rs` → `cmd/<d>.rs` + parse tests | `cargo test -p dokk-cli` | ambiguity → T2 |
+| J5 | swift-coder | T2 interactive / T3 read-only | bindings + pack + exemplar → `Features/<D>/` tokens-only | `swift build` + hardcoded-value grep + **P4 UX checklist** (states/cancel/keyboard/a11y) | missing token → integrator → design-system |
+| J6 | wire-verifier | T4 | serde types vs vendor pydantic vs contract → `{verdict, mismatches[]}` (adversarial refute) | judgment | mismatch → back to J2 |
+| J7 | lane-reviewer | T4 reviewer | lane diff → APPROVE/REQUEST_CHANGES | five rules + R1–R9 | blocking → rework |
+| J8 | fixture-scrubber | T3 | live JSON → scrubbed fixtures (R9 checklist) | secret grep | unscrubbable → discard |
+| J9 | context-briefer | T3 | vendor+contract → `docs/agents/<d>.md` | integrator spot-check | once per domain pre-lane |
+| J10 | coverage-keeper | script | lane metadata → coverage matrix | `make coverage-check` | — |
+
+Pipeline: `J9 → J1 → J2 → J6 → J3 → [J4 ‖ J5] → J7 → integrator merge`.
+J6 between owui and FFI so extraction errors never cross the boundary.
+Fast-worker QC: schema validation + deterministic gates; **two gate failures →
+sonnet replaces haiku on the same card; never blind retry.**
+
+### 5.3 Phase 3 lanes (M3/M4 + diff UX)
+
+- `mac-tools` (T2): dokk-local FFI surface (cfg-macos flat types via dokk-core),
+  Ollama fallback in model list when server unreachable.
+- `swift-apple` (T2): git status/diff browser UI (gix), embedded PTY terminal UI.
+- `rust-core` (T2): `dokk repo-context` (gix-backed compact summary).
+- `swift-apple` + `rust-core`: **patch-along diff review UX** — server-proposed
+  hunks rendered inline, per-hunk accept/reject, gix context; execution stays
+  server-side (SPEC.md:28).
+- integrator + design-system: token 100% audit, branch-policy CI, docs complete.
+
+### 5.4 Beyond-OWUI product backlog (P1 — seed, not committed scope)
+
+Dokk-native features run through the **same lane machinery** (job cards,
+worktrees, reviewer gates) with `docs/agents/<feature>.md` packs; they own
+`dokk-core` service modules / `dokk-local` / `Features/<F>/` and need **no
+contract file** (contracts cover the server API only). Candidates, roughly
+ordered by product value:
+
+- **DAG-aware branch navigation** — visualize/switch/edit branches natively
+  (the server stores the DAG; OWUI's web UX for it is weak). Pure Dokk win.
+- **Command palette + global shortcuts** — keyboard-driven everything (SPEC
+  target user); quick-ask from anywhere on macOS (menu bar item).
+- **Offline-tolerant cache + outbox** — local read cache of chats/models and a
+  queued-send outbox when rocket-server is unreachable (Ollama fallback
+  already planned). Client caching is not server-state rebuilding.
+- **Local full-text search across chats** — client-side UI index for instant
+  search (distinct from server RAG/retrieval, which stays server-owned).
+- **Native notifications** for completion/tool events via the realtime stream.
+- **Drag-and-drop files** into conversations (multipart seam already built).
+- **Multi-window / split chats** on macOS; per-chat model presets.
+- **Patch-along diff review** (already Phase 3) is the flagship example of
+  this category: server proposes, Dokk reviews better than the web UI can.
+
+Guardrail: none of these may reimplement server-owned execution (rules 3/5,
+R8). When in doubt, the integrator decides the home layer (P3).
+
+---
+
+## 6. Skills + LLM context layer (built Phase 0.7)
+
+- `/contract-slice` — J1 job card: mining procedure, citation format,
+  `needs_human` protocol.
+- `/port-domain <domain> <layer>` — J2–J5 lane-runner: owned files, exemplars,
+  gates, stop conditions. Workflow prompts stay short and point at the skill +
+  `docs/agents/<d>.md`.
+- `/merge-train` — integrator procedure (§7).
+- `/lane-review` — J7 checklist wired to `/owui-check`.
+- `docs/agents/_invariants.md` (**P1–P5 product principles** + R1–R9 + git
+  rules), `_records.md` (registry),
+  `<domain>.md` packs: endpoints, vendor pointers, unit/casing gotchas,
+  exemplar paths, UI scope. Precision context, not repo rediscovery.
+
+---
+
+## 7. Git hygiene & process workflow (binding)
+
+**Lane lifecycle:** claim (task board) → branch `feat/<domain>-<layer>` from
+fresh main → worktree (`isolation: worktree`; `git submodule update --init
+--depth 1` inside it) → contract → code → `make check` (+`swift build` for UI)
+→ J6/J7 gates → hand to integrator.
+
+**Merge train (`/merge-train`):** one lane at a time, declared order.
+Integrator: rebase lane on main → re-run gates → **re-review the rebase diff
+if conflicts were resolved** (approval never survives a conflict resolution
+unreviewed) → print `gh pr create` / merge commands **for the user to run**
+(never non-interactive `gh`) → user merges via PR, **rebase-merge** (atomic
+commits survive) → integrator runs `make contract` + coverage update on main →
+cleanup: `git worktree remove`, `git branch -d`, `git worktree prune` → next lane.
+
+- Never commit to main; never force-push; no merge commits on main.
+- Conflicts in frozen files: lane stops, integrator resolves, reviewer re-reviews.
+- `Cargo.lock`: pinned dependency superset in Phase 0; later additions =
+  dedicated integrator `chore/deps` PR **between waves**, all lanes rebase after.
+- Submodule: SHA-pinned, no branch line; dev-only (CI `submodules: false`).
+- CI evolution: Phase 0.7 adds wasm/contract/swift(mock)/token-grep/branch checks.
+  Phase 1.5 adds job order **workspace → make ffi → swift build** with caches
+  (`target/<apple-triple>/release`, `apple/.build`, rustup targets); bindings
+  stay gitignored, generated in CI by the ffi job. Python fixture test is
+  env-gated with explicit skip; requirements pinned.
+- `make check` = fmt-check + lint + test + tokens-check + **contract-check**
+  (local gate ≡ CI gate).
+
+### 7.1 OWUI version-bump procedure (P5)
+
+Integrator `chore/owui-bump-<version>` PR between waves: bump submodule SHA →
+J1 miners re-mine changed domains (diff old vs new vendor routers) → contract
+diff reviewed → affected domain lanes fix drift behind their own files →
+`make check` + live smoke. Layering (P2) guarantees a wire change is absorbed
+in `dokk-owui` + mappers, never in SwiftUI.
+
+---
+
+## 8. Verification & execution order
+
+Per lane: `make check` + wire tests. Per wave: `swift build`, `make ffi` smoke,
+reviewer APPROVE, `/owui-check` on cumulative diff, coverage matrix updated.
+Live smoke per domain: `dokk <domain> list` vs rocket-server. End state: M1–M4
+exit criteria checkable (M3/M4 via Phase 3), coverage matrix complete.
+
+1. Phase 0 PRs 0.1 → 0.7 sequentially (§3), each user-merged via printed `gh` cmds.
+2. Phase 1 lanes in worktrees; merge train §4.
+3. Phase 2 sub-waves 2a-1 → 2a-2 → 2b-1 → 2b-2 → 2c-1 → 2c-2 → 2c-3, one
+   Workflow run each.
+4. Phase 3 lanes (parallel with 2c where independent).
+5. Final: full live smoke + milestone checklist + docs.
