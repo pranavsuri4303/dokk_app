@@ -29,15 +29,28 @@
 //! The split is enforced at the type level: [`crate::realtime::Realtime::connect`]
 //! accepts `&SessionTokens` — there is no way to hand it an [`AuthSource::ApiKey`].
 
-use std::collections::HashMap;
-use std::fmt::Write as _;
-use std::sync::{Arc, Mutex as StdMutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::Engine as _;
-use rand::Rng as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+
+// R7: the RNG-backed helpers and the session-refresh machinery below are
+// native-only (`rand`/`getrandom` have no wasm32-unknown-unknown backend
+// without a JS bridge). Types, PKCE validation/S256 primitives, and the
+// request/exchange endpoints stay ungated; a WASM build wires JS crypto
+// later.
+#[cfg(not(target_arch = "wasm32"))]
+use std::collections::HashMap;
+#[cfg(not(target_arch = "wasm32"))]
+use std::fmt::Write as _;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
+
+#[cfg(not(target_arch = "wasm32"))]
+use rand::Rng as _;
 
 use crate::error::OwuiError;
 use crate::transport::{encode_path_segment, HttpMethod, Transport, TransportRequest};
@@ -285,9 +298,12 @@ pub const VERIFIER_MAX_LEN: usize = 128;
 
 /// Generate a random 96-character code verifier (within the 43–128 window).
 ///
+/// Native-only (R7): WASM gets a JS-crypto-backed generator later.
+///
 /// # Panics
 ///
 /// Never in practice; only if the OS RNG is unavailable.
+#[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn generate_code_verifier() -> String {
     generate_code_verifier_of(96)
@@ -295,9 +311,12 @@ pub fn generate_code_verifier() -> String {
 
 /// Generate a random code verifier of `len` chars (clamped to 43..=128).
 ///
+/// Native-only (R7): WASM gets a JS-crypto-backed generator later.
+///
 /// # Panics
 ///
 /// Never in practice; only if the OS RNG is unavailable.
+#[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn generate_code_verifier_of(len: usize) -> String {
     let len = len.clamp(VERIFIER_MIN_LEN, VERIFIER_MAX_LEN);
@@ -328,6 +347,9 @@ pub fn s256_challenge(verifier: &str) -> String {
 /// URL-safe base64 (no padding) of `len` random bytes — used for the loopback
 /// callback `state` parameter. `len = 32` yields 43 chars, satisfying the
 /// vendor's 32-256 length window.
+///
+/// Native-only (R7): WASM gets a JS-crypto-backed generator later.
+#[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn random_state(len: usize) -> String {
     let mut rng = rand::rng();
@@ -336,6 +358,9 @@ pub fn random_state(len: usize) -> String {
 }
 
 /// Random canonical UUID v4 string (used for refresh `request_id`).
+///
+/// Native-only (R7): WASM gets a JS-crypto-backed generator later.
+#[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn random_uuid_v4() -> String {
     let mut rng = rand::rng();
@@ -521,6 +546,7 @@ pub async fn exchange_session_code(
     Ok(raw.into_tokens(None, Some(session_id)))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 async fn post_refresh(
     transport: &dyn Transport,
     refresh_token: &str,
@@ -540,6 +566,7 @@ async fn post_refresh(
     resp.json()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn is_retryable_refresh_error(err: &OwuiError) -> bool {
     matches!(
         err,
@@ -562,6 +589,9 @@ fn is_retryable_refresh_error(err: &OwuiError) -> bool {
 ///
 /// [`OwuiError::Auth`] when no refresh token is available; otherwise as
 /// [`create_session_request`].
+///
+/// Native-only (R7): needs the RNG-backed idempotency `request_id`.
+#[cfg(not(target_arch = "wasm32"))]
 pub async fn refresh_session_with(
     transport: &dyn Transport,
     tokens: &SessionTokens,
@@ -588,6 +618,9 @@ pub async fn refresh_session_with(
 /// # Errors
 ///
 /// As [`refresh_session_with`].
+///
+/// Native-only (R7): see [`refresh_session_with`].
+#[cfg(not(target_arch = "wasm32"))]
 pub async fn refresh_session(
     transport: &dyn Transport,
     refresh_token: &str,
@@ -602,6 +635,7 @@ pub async fn refresh_session(
     refresh_session_with(transport, &prior).await
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone)]
 struct RefreshSlot {
     /// Same key computed by [`session_refresh_key`] from the caller's
@@ -612,6 +646,7 @@ struct RefreshSlot {
     cached_at: Instant,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 async fn ensure_fresh_locked(
     slot: &mut Option<RefreshSlot>,
     key: &str,
@@ -644,6 +679,7 @@ async fn ensure_fresh_locked(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn session_refresh_key(tokens: &SessionTokens) -> String {
     if !tokens.session_id.is_empty() {
         return tokens.session_id.clone();
@@ -666,15 +702,19 @@ fn session_refresh_key(tokens: &SessionTokens) -> String {
 
 /// Retain cached refresh gates for at most this long so tokens are not kept
 /// in the static map indefinitely.
+#[cfg(not(target_arch = "wasm32"))]
 const REFRESH_GATE_TTL: Duration = Duration::from_secs(60 * 60);
 /// Upper bound on cached refresh gate entries.
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_REFRESH_GATES: usize = 64;
 
+#[cfg(not(target_arch = "wasm32"))]
 struct RefreshGateState {
     cached: Option<RefreshSlot>,
     created_at: Instant,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl RefreshGateState {
     fn new() -> Self {
         Self {
@@ -684,12 +724,15 @@ impl RefreshGateState {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 type RefreshGate = Arc<tokio::sync::Mutex<RefreshGateState>>;
 
+#[cfg(not(target_arch = "wasm32"))]
 static REFRESH_GATES: OnceLock<StdMutex<HashMap<String, RefreshGate>>> = OnceLock::new();
 
 /// Remove stale entries and cap the static gate map. Entries currently locked
 /// (a refresh in flight) are never evicted.
+#[cfg(not(target_arch = "wasm32"))]
 fn prune_refresh_gates(gates: &mut HashMap<String, RefreshGate>) {
     let now = Instant::now();
     let mut stale = Vec::new();
@@ -731,6 +774,7 @@ fn prune_refresh_gates(gates: &mut HashMap<String, RefreshGate>) {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn refresh_gate_for(key: &str) -> RefreshGate {
     let gates = REFRESH_GATES.get_or_init(|| StdMutex::new(HashMap::new()));
     let mut guard = gates.lock().expect("refresh gate map lock");
@@ -754,6 +798,9 @@ fn refresh_gate_for(key: &str) -> RefreshGate {
 ///
 /// [`OwuiError::Auth`] if tokens are expired and no refresh token is stored;
 /// other errors as [`refresh_session_with`].
+///
+/// Native-only (R7): see [`refresh_session_with`].
+#[cfg(not(target_arch = "wasm32"))]
 pub async fn ensure_fresh_session(
     transport: &dyn Transport,
     tokens: &SessionTokens,
@@ -770,11 +817,15 @@ pub async fn ensure_fresh_session(
 /// Reusable single-flight refresh helper for callers that own a long-lived
 /// session (CLI/FFI). Concurrent `ensure_fresh` calls serialize on one async
 /// lock and share the refreshed tokens.
+///
+/// Native-only (R7): see [`refresh_session_with`].
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Default)]
 pub struct SessionRefresher {
     slot: tokio::sync::Mutex<Option<RefreshSlot>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl SessionRefresher {
     /// New empty refresher.
     #[must_use]

@@ -24,7 +24,9 @@ use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 
 use crate::auth::AuthSource;
-use crate::error::{body_snippet, OwuiError};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::error::body_snippet;
+use crate::error::OwuiError;
 
 /// A boxed, unbounded byte stream used for streaming (SSE) responses.
 pub type ByteStream = futures::stream::BoxStream<'static, Result<Vec<u8>, OwuiError>>;

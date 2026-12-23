@@ -13,15 +13,22 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
-tokio = { workspace = true, features = ["net", "io-util", "rt"] }
 futures.workspace = true
 url.workspace = true
-rand = "0.9.5"
 sha2 = "0.10.9"
 base64 = "0.23.1"
+# R7 (WASM-readiness): only the WASM-safe tokio subset is ungated. The
+# native-only features (net pulls mio, which does not support
+# wasm32-unknown-unknown) are added per-target below. Same for rand: its
+# getrandom backend has no wasm32-unknown-unknown support without a JS
+# bridge, so RNG-backed helpers are native-only until a WASM crypto
+# backend lands.
+tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [lints]
 workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { version = "0.13.3", default-features = false, features = ["json", "stream", "rustls"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "io-util", "time"] }
+rand = "0.9.5"
