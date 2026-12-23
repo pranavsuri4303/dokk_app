@@ -3,21 +3,23 @@ import DokkCore
 import DokkShared
 import SwiftUI
 
-/// Window-ready macOS root. Creates a `DokkCoreBridge` in init from the
+/// Window-ready macOS root. Creates a DokkCoreBridge in init from the
 /// provided server URL. When no PKCE session exists, shows the sign-in view
 /// instead of the chat list.
 public struct DokkRootView: View {
     @State private var model: ChatListModel
-    @State private var streamingController: AnyObject?
+    @State private var streamingController: DokkController?
     @AppStorage("serverUrl") private var serverUrl: String =
         "https://rocket-server.falcon-lydian.ts.net:8443"
 
-    public init(serverUrl: String = "https://rocket-server.falcon-lydian.ts.net:8443") {
+    public init(
+        serverUrl: String = "https://rocket-server.falcon-lydian.ts.net:8443"
+    ) {
         let bridge = DokkCoreBridge(serverUrl: serverUrl)
         let controller = bridge.liveController as? DokkController
         let chatModel = ChatListModel(bridge: bridge, controller: controller)
         _model = State(wrappedValue: chatModel)
-        _streamingController = State(wrappedValue: bridge.liveController)
+        _streamingController = State(wrappedValue: controller)
     }
 
     public var body: some View {
@@ -27,20 +29,38 @@ public struct DokkRootView: View {
 
         case .signedIn:
             NavigationStack {
-                ChatListView(model: model, streamingController: streamingController)
+                chatListView
                     .toolbar {
                         ToolbarItem(placement: .automatic) {
                             Button {
                                 Task { await model.signOut() }
                             } label: {
-                                Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                                Label(
+                                    "Sign Out",
+                                    systemImage:
+                                        "rectangle.portrait.and.arrow.right")
                             }
                             .accessibilityLabel("Sign out")
                         }
                     }
             }
             .tint(DokkTheme.Palette.accent)
-            .frame(minWidth: 420, idealWidth: 520, minHeight: 560, idealHeight: 720)
+            .frame(
+                minWidth: 420, idealWidth: 520, minHeight: 560,
+                idealHeight: 720)
+        }
+    }
+
+    @ViewBuilder
+    private var chatListView: some View {
+        if let c = streamingController {
+            ChatListView(model: model) { chat in
+                StreamingChatView(
+                    controller: c, activeModelId: model.activeModelId,
+                    models: model.models, chat: chat)
+            }
+        } else {
+            ChatListView(model: model)
         }
     }
 }

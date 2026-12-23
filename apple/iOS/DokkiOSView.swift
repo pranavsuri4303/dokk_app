@@ -7,7 +7,7 @@ import SwiftUI
 /// treatment. Shows the sign-in view when no PKCE session exists.
 public struct DokkiOSRootView: View {
     @State private var model: ChatListModel
-    @State private var streamingController: AnyObject?
+    @State private var streamingController: DokkController?
     @AppStorage("serverUrl") private var serverUrl: String =
         "https://rocket-server.falcon-lydian.ts.net:8443"
 
@@ -18,7 +18,7 @@ public struct DokkiOSRootView: View {
         let controller = bridge.liveController as? DokkController
         let chatModel = ChatListModel(bridge: bridge, controller: controller)
         _model = State(wrappedValue: chatModel)
-        _streamingController = State(wrappedValue: bridge.liveController)
+        _streamingController = State(wrappedValue: controller)
     }
 
     public var body: some View {
@@ -28,7 +28,7 @@ public struct DokkiOSRootView: View {
 
         case .signedIn:
             NavigationStack {
-                ChatListView(model: model, streamingController: streamingController)
+                chatListView
                     #if os(iOS)
                         .listStyle(.insetGrouped)
                         .navigationBarTitleDisplayMode(.large)
@@ -40,14 +40,27 @@ public struct DokkiOSRootView: View {
                             } label: {
                                 Label(
                                     "Sign Out",
-                                    systemImage: "rectangle.portrait.and.arrow.right"
-                                )
+                                    systemImage:
+                                        "rectangle.portrait.and.arrow.right")
                             }
                             .accessibilityLabel("Sign out")
                         }
                     }
             }
             .tint(DokkTheme.Palette.accent)
+        }
+    }
+
+    @ViewBuilder
+    private var chatListView: some View {
+        if let c = streamingController {
+            ChatListView(model: model) { chat in
+                StreamingChatView(
+                    controller: c, activeModelId: model.activeModelId,
+                    models: model.models, chat: chat)
+            }
+        } else {
+            ChatListView(model: model)
         }
     }
 }
