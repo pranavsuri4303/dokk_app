@@ -19,6 +19,9 @@ use crate::config::Credentials;
 
 /// Per-probe timeout (seconds) for server round-trips.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Socket observation window: the agentic loop runs tools before the answer
+/// phase, so deltas can start well after the REST SSE stream has closed.
+const SOCKET_PROBE_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// Live suite entry point. Signature matches the command seam (`main.rs`
 /// dispatch); the integrator wired it during Phase 0.
@@ -257,17 +260,20 @@ async fn poll_completion_and_socket(
     let mut socket_deltas = String::new();
     let mut socket_count = 0usize;
 
-    let deadline = tokio::time::sleep(PROBE_TIMEOUT);
+    let deadline = tokio::time::sleep(SOCKET_PROBE_TIMEOUT);
     tokio::pin!(deadline);
+    // REST SSE closing must not end socket observation (TD-4: on the new-chat
+    // path SSE carries nothing and closes early; the answer arrives later).
+    let mut sse_open = true;
 
     loop {
         tokio::select! {
             biased;
             () = &mut deadline => {
-                eprintln!("dokk: socket probe timed out after {PROBE_TIMEOUT:?}");
+                eprintln!("dokk: socket probe timed out after {SOCKET_PROBE_TIMEOUT:?}");
                 break;
             }
-            item = sse_stream.try_next() => {
+            item = sse_stream.try_next(), if sse_open => {
                 match item {
                     Ok(Some(chunk)) => {
                         sse_count += 1;
@@ -276,10 +282,10 @@ async fn poll_completion_and_socket(
                             sse_deltas.push_str(&t);
                         }
                     }
-                    Ok(None) => break,
+                    Ok(None) => sse_open = false,
                     Err(e) => {
                         eprintln!("dokk: SSE stream error: {e}");
-                        break;
+                        sse_open = false;
                     }
                 }
             }
@@ -289,7 +295,11 @@ async fn poll_completion_and_socket(
                         socket_count += 1;
                         socket_deltas.push_str(&delta);
                     }
-                    Ok(dokk_owui::RealtimeEvent::Done { .. } | _) => {
+                    Ok(dokk_owui::RealtimeEvent::Done { .. }) => {
+                        socket_count += 1;
+                        break;
+                    }
+                    Ok(_) => {
                         socket_count += 1;
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
