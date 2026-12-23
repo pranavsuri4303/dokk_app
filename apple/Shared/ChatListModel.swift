@@ -128,13 +128,17 @@ public final class ChatListModel {
         // only for that active chat: an in-flight `open` or a just-appeared
         // new chat view would otherwise race the stale message array.
         guard !prompt.isEmpty, !isStreaming, messageState == .loaded,
-              activeChatId == nil || activeChatId == chatId else { return }
+            activeChatId == nil || activeChatId == chatId
+        else { return }
         draft = ""
 
         let now = Int64(Date().timeIntervalSince1970)
-        messages.append(DokkMessage(id: UUID().uuidString, role: "user", content: prompt, timestampUnixS: now, model: nil))
+        messages.append(
+            DokkMessage(id: UUID().uuidString, role: "user", content: prompt, timestampUnixS: now, model: nil)
+        )
         let assistantID = UUID().uuidString
-        messages.append(DokkMessage(id: assistantID, role: "assistant", content: "", timestampUnixS: now, model: nil))
+        messages.append(
+            DokkMessage(id: assistantID, role: "assistant", content: "", timestampUnixS: now, model: nil))
 
         let token = UUID()
         sendToken = token

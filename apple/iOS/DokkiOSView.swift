@@ -14,8 +14,8 @@ public struct DokkiOSRootView: View {
         NavigationStack {
             ChatListView(model: model)
                 #if os(iOS)
-                .listStyle(.insetGrouped)
-                .navigationBarTitleDisplayMode(.large)
+                    .listStyle(.insetGrouped)
+                    .navigationBarTitleDisplayMode(.large)
                 #endif
         }
         .tint(DokkTheme.Palette.accent)

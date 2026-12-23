@@ -68,7 +68,8 @@ public struct MockDokkBridge: DokkBridgeProtocol {
 
     public func send(prompt: String, chatId: String, modelId: String) async -> AsyncStream<DokkStreamEvent> {
         AsyncStream { continuation in
-            let reply = "Mock reply to \"\(prompt)\": real streaming responses arrive "
+            let reply =
+                "Mock reply to \"\(prompt)\": real streaming responses arrive "
                 + "through the UniFFI bridge in a future lane."
             let task = Task {
                 for word in reply.split(separator: " ") {
