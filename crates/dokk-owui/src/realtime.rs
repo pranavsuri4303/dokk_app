@@ -22,14 +22,14 @@
 //! - `sequence` is monotonic; gaps/dupes require a client resync
 //!   (frontend `Chat.svelte:1828-1876`).
 //!
-//! ## Scope of this module (Phase 0.3)
+//! ## Scope of this module
 //!
 //! The seam trait, the envelope wire types, and the product-facing
 //! [`RealtimeEvent`] surface. Envelope **decoding**, sequence tracking /
-//! gap→resync, reconnect, and token rotation plumbing are Lane 1.1's job
-//! (`socketio.rs`, behind `socketio-next =0.2.1` adopted by
-//! `docs/spikes/socketio-client.md`; the dependency lands via the
-//! integrator's `chore/deps-socketio` PR — deliberately NOT added here).
+//! gap→resync, reconnect, and token rotation plumbing live in
+//! [`crate::socketio`] (Lane 1.1, behind `socketio-next =0.2.1` adopted by
+//! `docs/spikes/socketio-client.md`; native-only under the `realtime`
+//! Cargo feature, R7 — WASM keeps the stub).
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -70,6 +70,10 @@ pub const DELTA_OUTPUT_TEXT: &str = "response.output_text.delta";
 pub const DELTA_REASONING_TEXT: &str = "response.reasoning_text.delta";
 /// Tool-argument delta type.
 pub const DELTA_FUNCTION_CALL_ARGUMENTS: &str = "response.function_call_arguments.delta";
+/// Output-item arrival type (`middleware.py:5844-5850,5980-5986`).
+pub const ITEM_ADDED: &str = "response.output_item.added";
+/// Output-item completion type (`middleware.py:6036-6042,6206-6212,6420-6428`).
+pub const ITEM_DONE: &str = "response.output_item.done";
 
 /// The vendor `events` envelope: `{chat_id, message_id, data:{type, data}}`
 /// (`socket/main.py:1902-1913`). Field names are **`snake_case`** on the wire.
@@ -106,9 +110,10 @@ pub struct EventData {
 /// One decoded server → client realtime event (product-facing surface).
 ///
 /// Variant set per plan Lane 1.1: deltas, snapshots, tool output items,
-/// citations, status, done, error, title. `sequence` is the vendor's
-/// monotonic counter where the audited shapes carry it; gap/dup → resync
-/// logic belongs to Lane 1.1, not this seam.
+/// citations, status, done, error, title, plus the [`Self::Resync`] marker.
+/// `sequence` is the vendor's monotonic counter where the audited shapes
+/// carry it; decoding and gap/dup → resync tracking live in
+/// [`crate::socketio`] (`decode_envelope`, `SequenceTracker`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum RealtimeEvent {
     /// Incremental assistant text (`response.output_text.delta`).
@@ -144,9 +149,24 @@ pub enum RealtimeEvent {
         /// Vendor monotonic sequence, when present.
         sequence: Option<i64>,
     },
+    /// Incremental tool-call arguments
+    /// (`response.function_call_arguments.delta`,
+    /// `middleware.py:5871-5878`). `item_id` is the `function_call` item id.
+    ToolArgsDelta {
+        /// Chat the delta belongs to.
+        chat_id: String,
+        /// Assistant message being streamed.
+        message_id: String,
+        /// The `function_call` output item the arguments belong to.
+        item_id: String,
+        /// Argument-text delta (JSON fragment).
+        delta: String,
+        /// Vendor monotonic sequence, when present.
+        sequence: Option<i64>,
+    },
     /// A tool/subagent output item (`function_call`, `function_call_output`
     /// inside `response.output_item.added/done` — NOT a separate `tool`
-    /// event; `middleware.py:6462-6500,6635-6660`).
+    /// event; `middleware.py:5844-5850,6036-6042,6420-6428`).
     ToolItem {
         /// Chat the item belongs to.
         chat_id: String,
@@ -205,6 +225,24 @@ pub enum RealtimeEvent {
         chat_id: String,
         /// New title.
         title: String,
+    },
+    /// A per-message sequence gap was detected (`sequence > last + 1`;
+    /// frontend ground truth `Chat.svelte:1828-1876` calls `refreshChat()`).
+    /// The consumer should re-fetch the chat over REST — the server stays
+    /// the source of truth (R8); Dokk never reconstructs missed deltas
+    /// client-side. The gap-exposing event is still delivered after this
+    /// marker (it is the newest state), mirroring the frontend's
+    /// post-refresh queue drain.
+    Resync {
+        /// Chat whose stream needs a REST re-fetch.
+        chat_id: String,
+        /// Assistant message whose stream gapped.
+        message_id: String,
+        /// Last sequence applied before the gap (`None` when the first
+        /// observed event already jumped ahead of 1).
+        last_sequence: Option<i64>,
+        /// The sequence that exposed the gap.
+        got_sequence: i64,
     },
     /// An envelope whose kind this client does not decode yet. Surfaced
     /// verbatim instead of being dropped or guessed (rule 4).
@@ -277,9 +315,11 @@ pub trait RealtimeTransport: Send + Sync {
 #[derive(Debug, Default)]
 pub struct UnimplementedRealtime;
 
-/// Hint shared by every placeholder method.
+/// Hint shared by every placeholder method. The socket.io engine itself
+/// lives in [`crate::socketio`] (native-only, cargo feature `realtime`);
+/// this placeholder remains for WASM and feature-off builds (R6/R7).
 pub const REALTIME_NOT_IMPLEMENTED_HINT: &str =
-    "socket.io client lands in Lane 1.1 (socketio-next =0.2.1 via chore/deps-socketio)";
+    "socket.io realtime is native-only: build dokk-owui with the `realtime` feature (socketio-next =0.2.1); WASM keeps this stub";
 
 #[async_trait]
 impl RealtimeTransport for UnimplementedRealtime {
@@ -339,7 +379,7 @@ mod tests {
     async fn unimplemented_realtime_reports_not_implemented() {
         let rt = UnimplementedRealtime;
         let err = rt.connect(&session()).await.unwrap_err();
-        assert!(matches!(err, OwuiError::NotImplemented(ref m) if m.contains("Lane 1.1")));
+        assert!(matches!(err, OwuiError::NotImplemented(ref m) if m.contains("realtime")));
         assert!(matches!(
             rt.join_chat("c").await,
             Err(OwuiError::NotImplemented(_))
