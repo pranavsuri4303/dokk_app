@@ -6,10 +6,11 @@
 
 #![forbid(unsafe_code)]
 
+mod client;
 mod config;
 
 use std::fmt;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,7 +18,7 @@ use std::time::Duration;
 use anyhow::{bail, Context as _};
 use clap::{Parser, Subcommand};
 use config::Credentials;
-use dokk_owui::auth::{ensure_fresh_session, PkceFlow};
+use dokk_owui::auth::PkceFlow;
 use dokk_owui::transport::HttpTransport;
 use dokk_owui::{AuthSource, ChatMessage, CompletionRequest, OwuiClient, OwuiError, Role};
 use futures::TryStreamExt as _;
@@ -194,52 +195,11 @@ async fn realmain() -> anyhow::Result<()> {
     }
 }
 
-/// Build a client with rule-2-appropriate auth; refreshes expiring sessions
-/// and persists the rotated tokens.
-async fn client_for(
-    server: &str,
-    dir: &std::path::Path,
-    creds: &mut Credentials,
-    env_api_key: Option<&str>,
-) -> anyhow::Result<OwuiClient> {
-    let transport = Arc::new(
-        HttpTransport::new(server).with_context(|| format!("invalid server URL `{server}`"))?,
-    );
-    let mut auth = config::resolve_auth(None, env_api_key, creds);
-    if let AuthSource::Session(tokens) = auth.clone() {
-        let fresh = ensure_fresh_session(transport.as_ref(), &tokens)
-            .await
-            .map_err(|e| {
-                anyhow::Error::from(e).context("session expired; run `dokk login` again")
-            })?;
-        if fresh != tokens {
-            creds.session = Some(fresh.clone());
-            if let Err(e) = creds.save(dir) {
-                eprintln!("dokk: warning: could not persist refreshed session: {e}");
-            }
-        }
-        auth = AuthSource::Session(fresh);
-    }
-    OwuiClient::new(server, transport, auth).context("building owui client")
-}
-
-fn read_api_key_from_stdin() -> anyhow::Result<String> {
-    let mut input = String::new();
-    std::io::stdin()
-        .read_to_string(&mut input)
-        .context("reading API key from stdin")?;
-    let key = input.trim().to_string();
-    if key.is_empty() {
-        bail!("--api-key-stdin received empty input");
-    }
-    Ok(key)
-}
-
 async fn login(dir: &std::path::Path, server: &str, api_key_stdin: bool) -> anyhow::Result<()> {
     let mut creds = Credentials::load(dir);
     creds.server_url = server.to_string();
     if api_key_stdin {
-        let key = read_api_key_from_stdin()?;
+        let key = client::read_api_key_from_stdin()?;
         if !key.starts_with("sk-") {
             eprintln!(
                 "dokk: warning: keys issued by Open WebUI start with `sk-`; \
@@ -298,24 +258,17 @@ async fn status(
         return Ok(());
     };
     let transport = Arc::new(transport);
-    let mut auth = config::resolve_auth(None, env_api_key, &creds);
-    // Refresh the PKCE session before probing identity.
-    if let AuthSource::Session(tokens) = auth.clone() {
-        match ensure_fresh_session(transport.as_ref(), &tokens).await {
-            Ok(fresh) => {
-                if fresh != tokens {
-                    creds.session = Some(fresh.clone());
-                    if let Err(e) = creds.save(dir) {
-                        eprintln!("dokk: warning: could not persist refreshed session: {e}");
-                    }
-                }
-                auth = AuthSource::Session(fresh);
-            }
-            Err(e) => {
-                eprintln!("dokk: warning: session refresh failed: {e}");
-            }
+    let auth = config::resolve_auth(None, env_api_key, &creds);
+    // Refresh the PKCE session before probing identity (A21). A failed
+    // refresh warns but still probes with the stored credential, so an
+    // offline/expired session cannot hide server reachability.
+    let auth = match client::refreshed_auth(transport.as_ref(), &auth, &mut creds, dir).await {
+        Ok(auth) => auth,
+        Err(e) => {
+            eprintln!("dokk: warning: session refresh failed: {e}");
+            auth
         }
-    }
+    };
     let auth_display = if env_api_key.is_some() {
         config::masked_auth(&auth)
     } else {
@@ -351,7 +304,7 @@ async fn models(
     env_api_key: Option<&str>,
 ) -> anyhow::Result<()> {
     let mut creds = creds.clone();
-    let client = client_for(server, dir, &mut creds, env_api_key).await?;
+    let client = client::client_for(server, dir, &mut creds, env_api_key).await?;
     if !client.auth().is_authenticated() {
         bail!("no credential stored — run `dokk login --api-key-stdin` or `dokk login` first");
     }
@@ -379,7 +332,7 @@ async fn chats(
     action: Option<ChatsAction>,
 ) -> anyhow::Result<()> {
     let mut creds = creds.clone();
-    let client = client_for(server, dir, &mut creds, env_api_key).await?;
+    let client = client::client_for(server, dir, &mut creds, env_api_key).await?;
     match action {
         None => {
             let list = if page.is_none() && limit.is_none() {
@@ -440,7 +393,7 @@ async fn ask(
     chat_id: Option<String>,
 ) -> anyhow::Result<()> {
     let mut creds = creds.clone();
-    let client = client_for(server, dir, &mut creds, env_api_key).await?;
+    let client = client::client_for(server, dir, &mut creds, env_api_key).await?;
     // Rule 2 gate: completions require a PKCE session credential. The
     // credential only authorizes the request — the wire `session_id` is the
     // socket.io connection id (`sid`, vendor Chat.svelte:1817), which the CLI
