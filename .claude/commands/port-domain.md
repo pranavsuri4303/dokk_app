@@ -22,9 +22,10 @@ tours. **Read a file before Write/Edit** (harness precondition).
   Gate: `cargo check -p dokk-core` + bindgen smoke.
 - `cli` (J4): `cmd/<domain>.rs` following `cmd/chats.rs`; auth via `src/client.rs`
   seam only. Gate: `cargo test -p dokk-cli`.
-- `ui` (J5): `apple/Shared/Features/<D>/`; DokkTheme tokens only; P4 checklist
-  (loading/empty/error states, cancel, keyboard, a11y). Gate: `swift build` +
-  `swift test` + `make swift-lint` + token grep.
+- `ui` (J5): `apple/Shared/Features/<D>/` + atomic `Shared/Components/{Atoms,Molecules,Organisms}`;
+  DokkTheme tokens only; P4 checklist (loading/empty/error states, cancel, keyboard, a11y).
+  Fresh worktree: run `make ffi` FIRST (UniFFI `Shared/Bindings/` are gitignored/generated;
+  `DokkShared` depends on `DokkCore`). Gate: `swift build` + `swift test` + `make swift-lint` + token grep.
 - `server`: `crates/dokk-server/src/<domain>/{routes,types}.rs` +
   `src/store/<domain>.rs` + `src/infra/<domain>_{pg,mocks}.rs`; contract slice
   first (R3). **Flow integration tests mandatory** (multi-step happy path +
