@@ -1,11 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dokk.dev/design/tokens.schema.json",
-  "title": "Dokk Design Tokens",
-  "description": "Schema for design/tokens.json — single source of truth for the Dokk design system.",
+  "title": "Dokk Design Tokens v2",
+  "description": "Schema for design/tokens.json — three-layer (primitive → semantic → component) design tokens with paired surface/on-* semantic roles for structural contrast validation.",
   "type": "object",
   "required": ["meta", "color", "spacing", "radius", "font"],
   "properties": {
+    "$schema": {"type": "string"},
     "meta": {
       "type": "object",
       "required": ["name", "version"],
@@ -35,7 +36,7 @@
         },
         "semantic": {
           "type": "object",
-          "required": ["light", "dark"],
+          "required": ["light", "dark", "contrastPairs"],
           "properties": {
             "light": {
               "type": "object",
@@ -54,6 +55,20 @@
                 "pattern": "^#[0-9a-f]{6}$"
               },
               "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+            },
+            "contrastPairs": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["surface", "on"],
+                "properties": {
+                  "surface": {"type": "string"},
+                  "on": {"type": "string"},
+                  "threshold": {"type": "number"}
+                },
+                "additionalProperties": false
+              }
             }
           },
           "additionalProperties": false
@@ -85,6 +100,84 @@
       "additionalProperties": {"type": "number"},
       "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
     },
+    "motion": {
+      "type": "object",
+      "required": ["duration", "easing"],
+      "properties": {
+        "duration": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "number"},
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        },
+        "easing": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "string"},
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "opacity": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "number"},
+      "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+    },
+    "lineHeight": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "number"},
+      "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+    },
+    "elevation": {
+      "type": "object",
+      "required": ["shadow"],
+      "properties": {
+        "shadow": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "string"},
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "zIndex": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "number"},
+      "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+    },
+    "density": {
+      "type": "object",
+      "required": ["multipliers", "rowHeight"],
+      "properties": {
+        "multipliers": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "number"},
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        },
+        "rowHeight": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "number"},
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "hitTarget": {
+      "type": "object",
+      "required": ["apple", "web"],
+      "properties": {
+        "apple": {"type": "number"},
+        "web": {"type": "number"}
+      },
+      "additionalProperties": false
+    },
     "layout": {
       "type": "object",
       "properties": {
@@ -107,6 +200,30 @@
             "buttonMaxWidth": {"type": "number"}
           },
           "additionalProperties": false
+        },
+        "sidebar": {
+          "type": "object",
+          "required": ["minWidth", "maxWidth", "defaultWidth"],
+          "properties": {
+            "minWidth": {"type": "number"},
+            "maxWidth": {"type": "number"},
+            "defaultWidth": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "content": {
+          "type": "object",
+          "required": ["maxWidth"],
+          "properties": {
+            "maxWidth": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "breakpoints": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "number"},
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
         }
       },
       "additionalProperties": false
@@ -142,7 +259,9 @@
             "properties": {
               "size": {"type": "string"},
               "weight": {"type": "string"},
-              "family": {"type": "string"}
+              "family": {"type": "string"},
+              "lineHeight": {"type": "string"},
+              "appleTextStyle": {"type": "string"}
             },
             "additionalProperties": false
           },

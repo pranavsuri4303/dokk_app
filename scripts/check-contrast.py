@@ -3,8 +3,9 @@
 
 Pins the sRGB relative-luminance formula (threshold 0.04045, NOT legacy
 0.03928) and rounds ratios to 2 decimal places. Enumerates semantic
-surface/on-* pairs automatically from design/tokens.json and checks them
-against WCAG AA 4.5:1 (text) and SC 1.4.11 3:1 (non-text: border, focus-ring).
+surface/on-* pairs automatically from the contrastPairs array in
+design/tokens.json and checks them against WCAG AA 4.5:1 (text) and
+SC 1.4.11 3:1 (non-text: outline, focus-ring).
 
 Golden self-test fixtures execute at import time: black/white == 21.0,
 #767676/white == 4.54 (pass), #777777/white == 4.48 (fail).
@@ -20,8 +21,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
-import re
 import sys
 from pathlib import Path
 
@@ -65,7 +64,7 @@ def contrast_ratio(fg: str, bg: str) -> float:
     return round(raw, 2)
 
 
-# ── golden self-test fixtures ──────────────────────────────────────────────
+# -- golden self-test fixtures --------------------------------------------------
 
 
 def _self_test() -> None:
@@ -80,36 +79,37 @@ def _self_test() -> None:
 _self_test()
 
 
-# ── pair enumeration ───────────────────────────────────────────────────────
+# -- pair enumeration from contrastPairs ----------------------------------------
 
 
-def enumerate_pairs(semantic: dict[str, dict[str, str]]) -> list[tuple[str, str, str, float]]:
-    """Return (label, fg, bg, threshold) for every required check pair in both modes."""
+def enumerate_pairs(semantic: dict) -> list[tuple[str, str, str, float]]:
+    """Return (label, fg, bg, threshold) from the contrastPairs array in semantic.
+
+    Reads color.semantic.contrastPairs which defines explicit (surface, on, threshold?)
+    triples. For each pair, checks both light and dark modes.
+    Default threshold is 4.5 (WCAG AA text).
+    """
     pairs: list[tuple[str, str, str, float]] = []
-
-    text_roles = ("text", "textSecondary", "textMuted")
-    bg_roles = ("background", "surface", "surfaceRaised")
+    contrast_pairs = semantic.get("contrastPairs", [])
 
     for mode in ("light", "dark"):
         colors = semantic[mode]
-        for fg_role in text_roles:
-            for bg_role in bg_roles:
-                label = f"{fg_role}/{bg_role} ({mode})"
-                pairs.append((label, colors[fg_role], colors[bg_role], 4.5))
-
-        pairs.append((f"accentText/accent ({mode})", colors["accentText"], colors["accent"], 4.5))
-        pairs.append((f"border/background ({mode})", colors["border"], colors["background"], 3.0))
-        pairs.append((f"focusRing/background ({mode})", colors["focusRing"], colors["background"], 3.0))
+        for entry in contrast_pairs:
+            surface_role = entry["surface"]
+            on_role = entry["on"]
+            threshold = float(entry.get("threshold", 4.5))
+            label = f"{on_role}/{surface_role} ({mode})"
+            pairs.append((label, colors[on_role], colors[surface_role], threshold))
 
     return pairs
 
 
-# ── minimal adjuster (preserves hue family) ────────────────────────────────
+# -- minimal adjuster (preserves hue family) ------------------------------------
 
 
 def adjust_luminance(hex_str: str, target_lum: float, darken: bool) -> str:
     """Nudge a hex color toward target_lum by scaling its linear RGB channels,
-    keeping hue constant. Does NOT change the hue — only lightness."""
+    keeping hue constant. Does NOT change the hue -- only lightness."""
     r, g, b = hex_to_rgb(hex_str)
     r_lin = linearize(r)
     g_lin = linearize(g)
@@ -168,7 +168,7 @@ def clamp_adjust(hex_str: str, background: str, threshold: float) -> str | None:
     return adjusted
 
 
-# ── main ────────────────────────────────────────────────────────────────────
+# -- main -----------------------------------------------------------------------
 
 
 def main() -> None:
@@ -192,7 +192,7 @@ def main() -> None:
             failures.append((label, fg, bg, threshold, ratio))
 
     if not failures:
-        print(f"check-contrast: OK — {len(pairs)} pairs, all pass")
+        print(f"check-contrast: OK -- {len(pairs)} pairs, all pass")
         return
 
     print(f"\ncheck-contrast: {len(failures)} pair(s) below threshold:", file=sys.stderr)
