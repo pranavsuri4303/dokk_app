@@ -86,7 +86,7 @@
   "crates/dokk-owui/src/chats.rs": 0.19,
   "crates/dokk-owui/src/completions.rs": 0.22,
   "crates/dokk-owui/src/error.rs": 0.124,
-  "crates/dokk-owui/src/lib.rs": 0.255,
+  "crates/dokk-owui/src/lib.rs": 0.571,
   "crates/dokk-owui/src/mock.rs": 0.167,
   "crates/dokk-owui/src/realtime.rs": 0.435,
   "crates/dokk-owui/src/resources/activity.rs": 0.405,
