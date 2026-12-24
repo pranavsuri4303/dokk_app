@@ -6,15 +6,11 @@ use crate::resources::send_json;
 use crate::transport::{encode_path_segment, validate_uuid, TransportRequest};
 
 impl super::FoldersResource {
-    /// Chats inside a folder across ALL users (`GET /{id}/shared/chats`).
-    ///
-    /// Returns an envelope `{ chats, folder_permission, total?, has_more? }`.
-    /// `page` is 1-indexed. Workspace mode (board view) enables additional
-    /// filters and returns a richer row shape.
+    /// Chats inside a folder (`GET /{id}/shared/chats`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     #[allow(clippy::too_many_arguments)]
     pub async fn shared_chats(
         &self,
@@ -51,12 +47,11 @@ impl super::FoldersResource {
         send_json(self.transport.as_ref(), req).await
     }
 
-    /// Mark the folder subtree read (`POST /{id}/read`).
-    /// No request body. Returns the recomputed unread map.
+    /// Mark folder subtree read (`POST /{id}/read`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn mark_read(&self, folder_id: &str) -> Result<FolderReadReceipt, OwuiError> {
         validate_uuid(folder_id)?;
         let path = format!("/api/v1/folders/{}/read", encode_path_segment(folder_id));
@@ -67,12 +62,11 @@ impl super::FoldersResource {
         .await
     }
 
-    /// Get the caller's private folder board/list view state
-    /// (`GET /{id}/view`).
+    /// Get folder view state (`GET /{id}/view`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn view(&self, folder_id: &str) -> Result<FolderView, OwuiError> {
         validate_uuid(folder_id)?;
         let path = format!("/api/v1/folders/{}/view", encode_path_segment(folder_id));
@@ -83,11 +77,12 @@ impl super::FoldersResource {
         .await
     }
 
-    /// Save the caller's private view state (`POST /{id}/view`).
+    /// Save folder view state (`POST /{id}/view`).
     ///
-    /// Body: `{ "state": <object>, "revision": <int> }`. Optimistic revision
-    /// control — a stale revision returns HTTP 409 with the current view.
-    #[allow(clippy::missing_errors_doc)]
+    /// # Errors
+    /// [`OwuiError::Http`] (409 revision conflict, 413 body too large,
+    /// 422 unparseable), [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn save_view(
         &self,
         folder_id: &str,
@@ -104,12 +99,11 @@ impl super::FoldersResource {
         .await
     }
 
-    /// Automations bound to the folder (`GET /{id}/automations`).
-    /// Read-only listing; mutations belong to the automations domain.
+    /// Folder automations (`GET /{id}/automations`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn automations(&self, folder_id: &str) -> Result<Vec<serde_json::Value>, OwuiError> {
         validate_uuid(folder_id)?;
         let path = format!(
@@ -123,12 +117,11 @@ impl super::FoldersResource {
         .await
     }
 
-    /// Notes inside the folder (`GET /{id}/notes`).
-    /// Paginated (50/page), with optional `query` search text.
+    /// Folder notes (`GET /{id}/notes`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn notes(
         &self,
         folder_id: &str,
@@ -147,12 +140,11 @@ impl super::FoldersResource {
         send_json(self.transport.as_ref(), req).await
     }
 
-    /// Folder's notes+canvases+artifacts (`GET /{id}/library`).
-    /// Last-changed-first list with optional `limit` (default 50) and `query`.
+    /// Folder library (`GET /{id}/library`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn library(
         &self,
         folder_id: &str,
@@ -171,12 +163,11 @@ impl super::FoldersResource {
         send_json(self.transport.as_ref(), req).await
     }
 
-    /// Chat participants in the folder (`GET /{id}/users`).
-    /// Returns `[{id, name, count}, ...]` for filter chips.
+    /// Chat participants (`GET /{id}/users`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn users(&self, folder_id: &str) -> Result<Vec<serde_json::Value>, OwuiError> {
         validate_uuid(folder_id)?;
         let path = format!("/api/v1/folders/{}/users", encode_path_segment(folder_id));
@@ -187,11 +178,11 @@ impl super::FoldersResource {
         .await
     }
 
-    /// Tags used in the folder's chats with counts (`GET /{id}/tags`).
+    /// Folder tags (`GET /{id}/tags`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn tags(&self, folder_id: &str) -> Result<Vec<serde_json::Value>, OwuiError> {
         validate_uuid(folder_id)?;
         let path = format!("/api/v1/folders/{}/tags", encode_path_segment(folder_id));
@@ -202,12 +193,12 @@ impl super::FoldersResource {
         .await
     }
 
-    /// Set/clear a chat's folder-board status
-    /// (`PATCH /{id}/chats/{chat_id}/status`).
+    /// Set/clear chat board status (`PATCH /{id}/chats/{chat_id}/status`).
     ///
-    /// Body `{ "status": "<id>" | null }`. `null` clears. The value must be
-    /// one of the folder's `meta.statuses` ids.
-    #[allow(clippy::missing_errors_doc)]
+    /// # Errors
+    /// [`OwuiError::Http`] (403 not editor and not own chat, 422 invalid
+    /// status id), [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn set_chat_status(
         &self,
         folder_id: &str,
@@ -230,15 +221,11 @@ impl super::FoldersResource {
         .await
     }
 
-    /// Set/clear a chat's folder-board priority
-    /// (`PATCH /{id}/chats/{chat_id}/priority`).
-    ///
-    /// Body `{ "priority": "urgent"|"high"|"medium"|"low"|null }`. `null`
-    /// clears. Same editor/owner gating as status.
+    /// Set/clear chat board priority (`PATCH /{id}/chats/{chat_id}/priority`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn set_chat_priority(
         &self,
         folder_id: &str,

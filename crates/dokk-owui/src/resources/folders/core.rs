@@ -6,8 +6,7 @@ use crate::error::OwuiError;
 use crate::resources::send_json;
 use crate::transport::{encode_path_segment, validate_uuid, Transport, TransportRequest};
 
-/// Client for the folders domain, bound to a transport + credential by
-/// [`crate::OwuiClient::folders`].
+/// Client for the folders domain.
 #[derive(Clone)]
 pub struct FoldersResource {
     pub(super) transport: Arc<dyn Transport>,
@@ -21,10 +20,11 @@ impl FoldersResource {
         Self { transport, auth }
     }
 
-    /// List the user's own folders plus folders shared with them
-    /// (`GET /api/v1/folders/`). Flat list; client rebuilds the tree
-    /// from `parent_id` links. No query parameters.
-    #[allow(clippy::missing_errors_doc)]
+    /// List folders (`GET /api/v1/folders/`). Flat list; client rebuilds tree.
+    ///
+    /// # Errors
+    /// [`OwuiError::Http`] (403 when folders feature is disabled),
+    /// [`OwuiError::Network`], [`OwuiError::Decode`].
     pub async fn list(&self) -> Result<Vec<FolderListEntry>, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -33,12 +33,10 @@ impl FoldersResource {
         .await
     }
 
-    /// Up to 3 folders to "continue in" (`GET /api/v1/folders/active`).
-    /// No query parameters. Only folders with `updated_at != 0` are returned.
+    /// Active folders (`GET /api/v1/folders/active`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn active(&self) -> Result<Vec<ActiveFolder>, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -49,9 +47,9 @@ impl FoldersResource {
 
     /// Create a folder (`POST /api/v1/folders/`).
     ///
-    /// `name` is required. `data`, `meta`, and `parent_id` are optional.
-    /// Name uniqueness is case-insensitive per `(parent_id, user)`.
-    #[allow(clippy::missing_errors_doc)]
+    /// # Errors
+    /// [`OwuiError::Http`] (400 duplicate, 403 feature/permission, 404
+    /// parent owner missing), [`OwuiError::Network`], [`OwuiError::Decode`].
     pub async fn create(
         &self,
         name: &str,
@@ -76,10 +74,12 @@ impl FoldersResource {
         .await
     }
 
-    /// Fetch one folder in full (`GET /api/v1/folders/{id}`).
-    /// Own folders return `write_access: true`. `data.files` is pruned
-    /// to what the owner can still access.
-    #[allow(clippy::missing_errors_doc)]
+    /// Fetch one folder (`GET /api/v1/folders/{id}`).
+    ///
+    /// # Errors
+    /// [`OwuiError::Http`] (404 unknown or unreadable),
+    /// [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn get(&self, folder_id: &str) -> Result<FolderResponse, OwuiError> {
         validate_uuid(folder_id)?;
         let path = format!("/api/v1/folders/{}", encode_path_segment(folder_id));
@@ -92,10 +92,10 @@ impl FoldersResource {
 
     /// Delete a folder (`DELETE /api/v1/folders/{id}`).
     ///
-    /// `delete_contents` (default `true`) is a query param: `true` deletes
-    /// the folder's chats/notes/canvases/artifacts; `false` orphans them.
-    /// Tasks always die with the folder. Response is a bare JSON `true`.
-    #[allow(clippy::missing_errors_doc)]
+    /// # Errors
+    /// [`OwuiError::Http`] (400 error, 403 non-owner, 404 unknown),
+    /// [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn delete(
         &self,
         folder_id: &str,
@@ -116,10 +116,11 @@ impl FoldersResource {
 
     /// Update folder name/data/meta (`POST /api/v1/folders/{id}/update`).
     ///
-    /// `data` and `meta` are TOP-LEVEL MERGED into the stored dicts —
-    /// keys omitted from the request are preserved. Only fields actually
-    /// sent are applied (`exclude_unset`).
-    #[allow(clippy::missing_errors_doc)]
+    /// # Errors
+    /// [`OwuiError::Http`] (400 duplicate name, 403 `share_mode` change,
+    /// 404 not owned and no shared write access),
+    /// [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn update(
         &self,
         folder_id: &str,
@@ -146,12 +147,12 @@ impl FoldersResource {
         .await
     }
 
-    /// Re-parent a folder within the owner's tree
-    /// (`POST /api/v1/folders/{id}/update/parent`).
+    /// Re-parent a folder (`POST /api/v1/folders/{id}/update/parent`).
     ///
-    /// `parent_id` null/omitted moves to root. Owner-only; a folder not
-    /// owned by the caller returns 404 even with shared access.
-    #[allow(clippy::missing_errors_doc)]
+    /// # Errors
+    /// [`OwuiError::Http`] (400 duplicate name or cycle, 403 parent not
+    /// owned, 404 not owned), [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn update_parent(
         &self,
         folder_id: &str,
@@ -170,13 +171,11 @@ impl FoldersResource {
         .await
     }
 
-    /// Set the tree expansion flag (`POST /api/v1/folders/{id}/update/expanded`).
-    ///
-    /// `is_expanded` is a column on the folder row — owner-scoped update.
+    /// Set tree expansion flag (`POST /api/v1/folders/{id}/update/expanded`).
     ///
     /// # Errors
-    ///
-    /// [`OwuiError`]
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn update_expanded(
         &self,
         folder_id: &str,
@@ -195,11 +194,12 @@ impl FoldersResource {
         .await
     }
 
-    /// Replace the folder's access grants (`POST /api/v1/folders/{id}/access/update`).
+    /// Replace access grants (`POST /api/v1/folders/{id}/access/update`).
     ///
-    /// Owner/admin only. `access_grants` is a FULL REPLACE. `share_mode`
-    /// is only written when the key is present in the body.
-    #[allow(clippy::missing_errors_doc)]
+    /// # Errors
+    /// [`OwuiError::Http`] (403 non-owner/non-admin, 404 unknown),
+    /// [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn update_access(
         &self,
         folder_id: &str,

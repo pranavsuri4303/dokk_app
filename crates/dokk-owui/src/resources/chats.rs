@@ -1,10 +1,5 @@
-//! Chats domain: full vendor surface per the chats contract slice
-//! (`docs/api/domains/chats.json`) and vendor `routers/chats.py`
-//! at `dd63cdd5`.
-//!
-//! Rule 1: the full chat document carries the UUID-keyed history DAG;
-//! flattening lives in [`crate::chats`] and happens before anything crosses
-//! `UniFFI`.
+//! Chats domain — vendor surface per `routers/chats.py` at `dd63cdd5`.
+#![allow(missing_docs)]
 
 mod types;
 
@@ -19,31 +14,30 @@ use crate::error::OwuiError;
 use crate::resources::send_json;
 use crate::transport::{encode_path_segment, validate_uuid, Transport, TransportRequest};
 
-/// Client for the chats domain, bound to a transport + credential by
-/// [`crate::OwuiClient::chats`].
 #[derive(Clone)]
 pub struct ChatsResource {
     transport: Arc<dyn Transport>,
     auth: AuthSource,
 }
 
-#[allow(clippy::missing_errors_doc)]
+#[allow(missing_docs)]
 impl ChatsResource {
-    /// Bind the domain to a transport and credential.
     #[must_use]
     pub fn new(transport: Arc<dyn Transport>, auth: AuthSource) -> Self {
         Self { transport, auth }
     }
 
-    // --- List ---
-
-    /// List chat summaries (no history payload, no query params).
+    /// List chat summaries (`GET /api/v1/chats/`).
+    /// # Errors
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn list(&self) -> Result<Vec<ChatListEntry>, OwuiError> {
         self.list_page(None, None).await
     }
 
-    /// List chat summaries with vendor `page` (1-indexed) and `limit` (<= 60)
-    /// query parameters.
+    /// List by `page` (1-indexed) and `limit` (≤ 60).
+    /// # Errors
+    /// As [`ChatsResource::list`]. Also [`OwuiError::InvalidInput`] for
+    /// `page == 0` or `limit` outside `1..=60`.
     pub async fn list_page(
         &self,
         page: Option<u32>,
@@ -53,8 +47,9 @@ impl ChatsResource {
             .await
     }
 
-    /// Full-parameter chat listing (`page`, `limit`, `include_pinned`,
-    /// `include_folders`, `sort_by`, `sort_dir`, `status`).
+    /// Full-parameter listing.
+    /// # Errors
+    /// As [`ChatsResource::list_page`].
     #[allow(clippy::too_many_arguments)]
     pub async fn list_with_params(
         &self,
@@ -105,9 +100,9 @@ impl ChatsResource {
         send_json(self.transport.as_ref(), req).await
     }
 
-    // --- Pinned list ---
-
-    /// The user's pinned, non-archived chats (`GET /api/v1/chats/pinned`).
+    /// Pinned, non-archived chats (`GET /api/v1/chats/pinned`).
+    /// # Errors
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn list_pinned(&self) -> Result<Vec<ChatListEntry>, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -116,11 +111,9 @@ impl ChatsResource {
         .await
     }
 
-    // --- Create ---
-
-    /// Create a chat from a [`ChatForm`] (`POST /api/v1/chats/new`).
-    ///
-    /// The chat `id` is SERVER-GENERATED — any id in the body is ignored.
+    /// Create chat from [`ChatForm`] (`POST /api/v1/chats/new`). Server assigns id.
+    /// # Errors
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn create(&self, form: &ChatForm) -> Result<ChatDoc, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -133,9 +126,10 @@ impl ChatsResource {
         .await
     }
 
-    // --- Get ---
-
-    /// Fetch a full chat document, DAG included.
+    /// Fetch full chat document, DAG included.
+    /// # Errors
+    /// As [`ChatsResource::list`], plus [`OwuiError::InvalidInput`] for
+    /// a non-UUID chat id.
     pub async fn get(&self, chat_id: &str) -> Result<ChatDoc, OwuiError> {
         validate_uuid(chat_id)?;
         let path = format!("/api/v1/chats/{}", encode_path_segment(chat_id));
@@ -146,11 +140,11 @@ impl ChatsResource {
         .await
     }
 
-    // --- Update (merge) ---
-
-    /// Update a chat (`POST /api/v1/chats/{id}` — vendor merge-update).
-    ///
-    /// Body is [`ChatForm`]; the `chat` dict is merged top-level.
+    /// Merge-update (`POST /api/v1/chats/{id}`, NOT PATCH).
+    /// # Errors
+    /// [`OwuiError::Http`] (401 for unknown/non-owned chat),
+    /// [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn update(&self, chat_id: &str, form: &ChatForm) -> Result<ChatDoc, OwuiError> {
         validate_uuid(chat_id)?;
         let path = format!("/api/v1/chats/{}", encode_path_segment(chat_id));
@@ -161,9 +155,10 @@ impl ChatsResource {
         .await
     }
 
-    // --- Delete ---
-
     /// Delete a chat (`DELETE /api/v1/chats/{id}`).
+    /// # Errors
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn delete(&self, chat_id: &str) -> Result<bool, OwuiError> {
         validate_uuid(chat_id)?;
         let path = format!("/api/v1/chats/{}", encode_path_segment(chat_id));
@@ -178,9 +173,10 @@ impl ChatsResource {
         .await
     }
 
-    // --- Pin status / toggle ---
-
-    /// Is this chat pinned? (`GET /api/v1/chats/{id}/pinned`).
+    /// Query pin state (`GET /api/v1/chats/{id}/pinned`).
+    /// # Errors
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn pinned_status(&self, chat_id: &str) -> Result<Option<bool>, OwuiError> {
         validate_uuid(chat_id)?;
         let path = format!("/api/v1/chats/{}/pinned", encode_path_segment(chat_id));
@@ -192,8 +188,10 @@ impl ChatsResource {
     }
 
     /// Toggle the chat pin (`POST /api/v1/chats/{id}/pin`).
-    ///
-    /// This is a TOGGLE — one POST both pins and unpins.
+    /// # Errors
+    /// [`OwuiError::Http`] (401 when caller is not the chat owner),
+    /// [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn toggle_pin(&self, chat_id: &str) -> Result<ChatDoc, OwuiError> {
         validate_uuid(chat_id)?;
         let path = format!("/api/v1/chats/{}/pin", encode_path_segment(chat_id));
@@ -204,10 +202,10 @@ impl ChatsResource {
         .await
     }
 
-    // --- Children ---
-
-    /// A chat's subagents, background processes, and scheduled timers
-    /// (`GET /api/v1/chats/{id}/children`).
+    /// Subagents, processes, timers (`GET /api/v1/chats/{id}/children`).
+    /// # Errors
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn children(&self, chat_id: &str) -> Result<Vec<ChatChild>, OwuiError> {
         validate_uuid(chat_id)?;
         let path = format!("/api/v1/chats/{}/children", encode_path_segment(chat_id));
@@ -218,9 +216,11 @@ impl ChatsResource {
         .await
     }
 
-    // --- Folder move ---
-
-    /// Move a chat into (or out of) a folder (`POST /api/v1/chats/{id}/folder`).
+    /// Move chat into/out of folder (`POST /api/v1/chats/{id}/folder`).
+    /// # Errors
+    /// [`OwuiError::Http`] (401 for unauthorized move, 404 for unwritable
+    /// target), [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn move_to_folder(
         &self,
         chat_id: &str,
@@ -236,9 +236,11 @@ impl ChatsResource {
         .await
     }
 
-    // --- Params ---
-
-    /// Update a chat's generation params (`PATCH /api/v1/chats/{id}/params`).
+    /// Update generation params (`PATCH /api/v1/chats/{id}/params`).
+    /// # Errors
+    /// [`OwuiError::Http`] (401 not-owner, 404 unknown chat),
+    /// [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn update_params(
         &self,
         chat_id: &str,
@@ -254,9 +256,11 @@ impl ChatsResource {
         .await
     }
 
-    // --- Tags ---
-
-    /// Update a chat tag's color (`PATCH /api/v1/chats/{id}/tags`).
+    /// Update chat tag color (`PATCH /api/v1/chats/{id}/tags`).
+    /// # Errors
+    /// [`OwuiError::Http`] (403 when the tag is not on the chat),
+    /// [`OwuiError::Network`], [`OwuiError::Decode`],
+    /// [`OwuiError::InvalidInput`] for a non-UUID id.
     pub async fn update_tags(
         &self,
         chat_id: &str,

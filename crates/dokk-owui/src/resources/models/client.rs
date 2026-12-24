@@ -17,7 +17,6 @@ pub struct ModelsResource {
     auth: AuthSource,
 }
 
-#[allow(clippy::missing_errors_doc)]
 impl ModelsResource {
     #[must_use]
     pub fn new(transport: Arc<dyn Transport>, auth: AuthSource) -> Self {
@@ -25,6 +24,10 @@ impl ModelsResource {
     }
 
     /// List all models the server exposes.
+    ///
+    /// # Errors
+    ///
+    /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn list(&self) -> Result<Vec<OwuiModel>, OwuiError> {
         let list: ModelsListResponse = send_json(
             self.transport.as_ref(),
@@ -35,6 +38,12 @@ impl ModelsResource {
     }
 
     /// Fetch a single model by id via `?id=<id>` query parameter.
+    ///
+    /// # Errors
+    ///
+    /// [`OwuiError::Http`] with status 404 when the model is unknown, 401
+    /// when the caller has neither read nor write access. Also
+    /// [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn get_by_id(&self, id: &str) -> Result<OwuiModelDetail, OwuiError> {
         let req = TransportRequest::get(MODEL_DETAIL_PATH, self.auth.clone()).with_query("id", id);
         send_json(self.transport.as_ref(), req).await
