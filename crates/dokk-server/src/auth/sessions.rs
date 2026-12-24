@@ -65,12 +65,13 @@ pub async fn create_session_request(
         created_at: now,
     };
 
-    state.session_store.create_session(record).await?;
+    state.stores.sessions.create_session(record).await?;
 
     // Store challenge + redirect (vendor :122-130). code_hash is NOT set
     // here — the authorize handler persists digest(code) (vendor :297).
     state
-        .session_store
+        .stores
+        .sessions
         .set_pkce_challenge(session_id, &form.code_challenge, &form.redirect_uri)
         .await?;
 
@@ -91,7 +92,8 @@ pub async fn approval_page(
     axum::extract::Path(session_id): axum::extract::Path<Uuid>,
 ) -> Result<Html<String>, ServerError> {
     let session = state
-        .session_store
+        .stores
+        .sessions
         .get_session(session_id)
         .await?
         .ok_or_else(|| ServerError::NotFound("session not found".into()))?;
@@ -137,7 +139,8 @@ pub async fn authorize_session(
     axum::Form(form): axum::Form<AuthorizeForm>,
 ) -> Result<Response, ServerError> {
     let session = state
-        .session_store
+        .stores
+        .sessions
         .get_session(session_id)
         .await?
         .ok_or_else(|| ServerError::NotFound("session not found".into()))?;
@@ -168,7 +171,8 @@ pub async fn authorize_session(
     // sets it atomically with user_id; user_id lands with S4/S5 browser auth).
     let code_hash = sha256_hex(&code);
     state
-        .session_store
+        .stores
+        .sessions
         .set_code_hash(session_id, &code_hash)
         .await?;
 
@@ -208,7 +212,8 @@ pub async fn exchange_session(
 
     // Atomically consume the code (single-use guard, vendor :162-172).
     let session = state
-        .session_store
+        .stores
+        .sessions
         .consume_code(form.session_id, &code_hash)
         .await?
         .ok_or_else(|| ServerError::Unauthorized("Login code has already been consumed.".into()))?;
@@ -259,7 +264,8 @@ pub async fn exchange_session(
     let refresh_expires = session.expires_at.timestamp();
 
     state
-        .session_store
+        .stores
+        .sessions
         .activate_session(
             form.session_id,
             user_id,
@@ -317,7 +323,8 @@ pub async fn refresh_session(
     let request_hash = form.request_id.map(|rid| sha256_hex(&rid.to_string()));
 
     let updated = state
-        .session_store
+        .stores
+        .sessions
         .rotate_tokens(
             session_id,
             &old_refresh_hash,

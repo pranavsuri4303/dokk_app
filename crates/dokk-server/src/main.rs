@@ -5,8 +5,9 @@
 //! shutdown on SIGTERM / SIGINT.
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
-use dokk_server::app::{build_router, AppState};
+use dokk_server::app::{build_router, AppState, StoreSet};
 use dokk_server::config;
 use dokk_server::infra::{
     PgApiKeyStore, PgChatStore, PgCredentialStore, PgSessionStore, PgUserStore,
@@ -27,22 +28,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "dokk-server starting"
     );
 
-    // sqlx pool — min 2 connections, max 10.
     let pool = PgPoolOptions::new()
         .min_connections(2)
         .max_connections(10)
         .connect(&cfg.database_url)
         .await?;
 
-    // Run migrations on startup.
     sqlx::migrate!("./migrations").run(&pool).await?;
 
     let state = AppState {
-        user_store: std::sync::Arc::new(PgUserStore::new(pool.clone())),
-        chat_store: std::sync::Arc::new(PgChatStore::new(pool.clone())),
-        credential_store: std::sync::Arc::new(PgCredentialStore::new(pool.clone())),
-        session_store: std::sync::Arc::new(PgSessionStore::new(pool.clone())),
-        api_key_store: std::sync::Arc::new(PgApiKeyStore::new(pool.clone())),
+        stores: Arc::new(StoreSet {
+            users: Arc::new(PgUserStore::new(pool.clone())),
+            credentials: Arc::new(PgCredentialStore::new(pool.clone())),
+            sessions: Arc::new(PgSessionStore::new(pool.clone())),
+            api_keys: Arc::new(PgApiKeyStore::new(pool.clone())),
+            chats: Arc::new(PgChatStore::new(pool.clone())),
+        }),
         jwt_secret: cfg.jwt_secret.clone(),
     };
 
@@ -58,7 +59,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Returns a future that completes on SIGTERM or SIGINT.
 async fn shutdown_signal() {
     let ctrl_c = async {
         signal::ctrl_c()

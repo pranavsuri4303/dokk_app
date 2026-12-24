@@ -8,36 +8,36 @@ use axum::response::Json;
 use axum::routing::{get, post};
 use axum::Router;
 use serde::Serialize;
+use std::sync::Arc;
 
 use crate::store::{ApiKeyStore, ChatStore, CredentialStore, SessionStore, UserStore};
+
+/// Aggregated store facade for handlers to reach any persistence port
+/// through a single [`Arc`] field.
+#[derive(Clone)]
+pub struct StoreSet {
+    /// User store (real or mock).
+    pub users: Arc<dyn UserStore>,
+    /// Credential (password hash) store.
+    pub credentials: Arc<dyn CredentialStore>,
+    /// PKCE session store.
+    pub sessions: Arc<dyn SessionStore>,
+    /// API key store.
+    pub api_keys: Arc<dyn ApiKeyStore>,
+    /// Chat store (real or mock).
+    pub chats: Arc<dyn ChatStore>,
+}
 
 /// Shared application state passed to every handler via [`State`].
 #[derive(Clone)]
 pub struct AppState {
-    /// User store (real or mock).
-    pub user_store: std::sync::Arc<dyn UserStore>,
-    /// Chat store (real or mock).
-    pub chat_store: std::sync::Arc<dyn ChatStore>,
-    /// Credential (password hash) store.
-    pub credential_store: std::sync::Arc<dyn CredentialStore>,
-    /// PKCE session store.
-    pub session_store: std::sync::Arc<dyn SessionStore>,
-    /// API key store.
-    pub api_key_store: std::sync::Arc<dyn ApiKeyStore>,
+    /// Aggregated store set (all persistence ports).
+    pub stores: Arc<StoreSet>,
     /// HS256 JWT signing secret (base64-encoded).
     pub jwt_secret: String,
 }
 
 /// Build the axum [`Router`] with all routes wired.
-///
-/// Routes:
-/// - `GET /health` — anonymous JSON health check.
-/// - `POST /api/v1/auths/sessions/requests` — PKCE session request.
-/// - `GET /auth/sessions/{session_id}` — browser approval page.
-/// - `POST /api/v1/auths/sessions/{session_id}/authorize` — approve/deny.
-/// - `POST /api/v1/auths/sessions/exchange` — code → tokens.
-/// - `POST /api/v1/auths/sessions/refresh` — token rotation.
-/// - API key CRUD (S3 — stubbed with [`NotImplemented`] until auth middleware lands).
 pub fn build_router(state: AppState) -> Router {
     use crate::auth::sessions;
     use tower_http::trace::TraceLayer;
@@ -45,15 +45,11 @@ pub fn build_router(state: AppState) -> Router {
 
     Router::new()
         .route("/health", get(health))
-        // PKCE session endpoints (contract: auths.json).
         .route(
             "/api/v1/auths/sessions/requests",
             post(sessions::create_session_request),
         )
-        .route(
-            "/auth/sessions/{session_id}",
-            get(sessions::approval_page),
-        )
+        .route("/auth/sessions/{session_id}", get(sessions::approval_page))
         .route(
             "/api/v1/auths/sessions/{session_id}/authorize",
             post(sessions::authorize_session),
@@ -67,23 +63,18 @@ pub fn build_router(state: AppState) -> Router {
             post(sessions::refresh_session),
         )
         .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(|request: &axum::http::Request<_>| {
-                    tracing::span!(
-                        Level::INFO,
-                        "request",
-                        method = %request.method(),
-                        uri = %request.uri(),
-                    )
-                }),
+            TraceLayer::new_for_http().make_span_with(|request: &axum::http::Request<_>| {
+                tracing::span!(
+                    Level::INFO,
+                    "request",
+                    method = %request.method(),
+                    uri = %request.uri(),
+                )
+            }),
         )
         .with_state(state)
 }
 
-/// `GET /health` — anonymous status endpoint.
-///
-/// Returns `{"status":"ok"}` with a 200, proving the server is alive
-/// and the router is wired. No auth, no database access.
 #[derive(Debug, Serialize)]
 struct HealthResponse {
     status: String,
@@ -108,11 +99,13 @@ mod tests {
 
     fn test_state() -> AppState {
         AppState {
-            user_store: std::sync::Arc::new(MockUserStore::default()),
-            chat_store: std::sync::Arc::new(MockChatStore::default()),
-            credential_store: std::sync::Arc::new(MockCredentialStore::default()),
-            session_store: std::sync::Arc::new(MockSessionStore::default()),
-            api_key_store: std::sync::Arc::new(MockApiKeyStore::default()),
+            stores: Arc::new(StoreSet {
+                users: Arc::new(MockUserStore::default()),
+                credentials: Arc::new(MockCredentialStore::default()),
+                sessions: Arc::new(MockSessionStore::default()),
+                api_keys: Arc::new(MockApiKeyStore::default()),
+                chats: Arc::new(MockChatStore::default()),
+            }),
             jwt_secret: "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!".into(),
         }
     }

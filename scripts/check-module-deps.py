@@ -119,7 +119,12 @@ LAYERS = {
     # ── dokk-server (S2 scaffold) ─────────────────────────────────────
     "crates/dokk-server/src/config.rs": "application",
     "crates/dokk-server/src/app.rs": "application",
-    "crates/dokk-server/src/store.rs": "application",
+    "crates/dokk-server/src/store/mod.rs": "application",
+    "crates/dokk-server/src/store/users.rs": "application",
+    "crates/dokk-server/src/store/credentials.rs": "application",
+    "crates/dokk-server/src/store/sessions.rs": "application",
+    "crates/dokk-server/src/store/api_keys.rs": "application",
+    "crates/dokk-server/src/store/chats.rs": "application",
     "crates/dokk-server/src/error.rs": "application",
     "crates/dokk-server/src/infra/mod.rs": "infrastructure",
     "crates/dokk-server/src/infra/auth.rs": "infrastructure",

@@ -1,0 +1,15 @@
+//! Repository ports for the server application layer. Postgres adapters
+#![allow(missing_docs)]
+//! live in [`crate::infra`]; mock stores for unit tests live there too.
+
+pub mod api_keys;
+pub mod chats;
+pub mod credentials;
+pub mod sessions;
+pub mod users;
+
+pub use api_keys::{ApiKeyRecord, ApiKeyStore};
+pub use chats::{ChatRecord, ChatStore, History, MessageRecord};
+pub use credentials::{CredentialRecord, CredentialStore};
+pub use sessions::{SessionRecord, SessionStore};
+pub use users::{UserRecord, UserStore};

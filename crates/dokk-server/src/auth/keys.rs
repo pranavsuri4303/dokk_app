@@ -102,7 +102,7 @@ pub async fn create_api_key(
         created_at: now,
     };
 
-    state.api_key_store.create_key(record).await?;
+    state.stores.api_keys.create_key(record).await?;
 
     Ok(Json(CreateApiKeyResponse {
         id: id.to_string(),
@@ -121,7 +121,7 @@ pub async fn list_api_keys(
     let user_id = extract_dev_user_id()
         .ok_or_else(|| ServerError::Unauthorized("authentication required".into()))?;
 
-    let keys = state.api_key_store.list_keys(user_id).await?;
+    let keys = state.stores.api_keys.list_keys(user_id).await?;
 
     Ok(Json(ListApiKeysResponse {
         keys: keys
@@ -147,7 +147,7 @@ pub async fn revoke_api_key(
         .ok_or_else(|| ServerError::Unauthorized("authentication required".into()))?;
 
     // TODO(S4): verify the key (_user_id) owns the key before revoking.
-    state.api_key_store.revoke_key(key_id).await?;
+    state.stores.api_keys.revoke_key(key_id).await?;
 
     Ok(Json(serde_json::json!({"status": "revoked"})))
 }
