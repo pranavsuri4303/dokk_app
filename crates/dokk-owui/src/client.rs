@@ -89,8 +89,9 @@ impl OwuiClient {
     }
 
     /// `GET /api/v1/auths/` — identity probe used by `dokk status`.
-    ///
     /// The raw JSON is surfaced instead of inventing fields (rule 4).
+    /// # Errors
+    /// Transport/HTTP/decode errors.
     pub async fn whoami(&self) -> Result<serde_json::Value, OwuiError> {
         let resp = self
             .transport
@@ -100,6 +101,8 @@ impl OwuiClient {
     }
 
     /// `GET /health` — reachability probe, no credentials needed.
+    /// # Errors
+    /// Transport/HTTP errors.
     pub async fn health(&self) -> Result<String, OwuiError> {
         let resp = self
             .transport
@@ -109,16 +112,22 @@ impl OwuiClient {
     }
 
     /// Delegate to [`resources::ModelsResource::list`].
+    /// # Errors
+    /// As documented there.
     pub async fn list_models(&self) -> Result<Vec<OwuiModel>, OwuiError> {
         self.models().list().await
     }
 
     /// Delegate to [`resources::ChatsResource::list`].
+    /// # Errors
+    /// As documented there.
     pub async fn list_chats(&self) -> Result<Vec<ChatListEntry>, OwuiError> {
         self.chats().list().await
     }
 
     /// Delegate to [`resources::ChatsResource::list_page`].
+    /// # Errors
+    /// As documented there.
     pub async fn list_chats_page(
         &self,
         page: Option<u32>,
@@ -128,6 +137,8 @@ impl OwuiClient {
     }
 
     /// Delegate to [`resources::ChatsResource::get`].
+    /// # Errors
+    /// As documented there.
     pub async fn get_chat(&self, chat_id: &str) -> Result<ChatDoc, OwuiError> {
         self.chats().get(chat_id).await
     }
@@ -147,6 +158,8 @@ impl OwuiClient {
     }
 
     /// Delegate to [`resources::KnowledgeResource::list`].
+    /// # Errors
+    /// As documented there.
     pub async fn list_knowledge(&self) -> Result<Vec<KnowledgeEntry>, OwuiError> {
         self.knowledge().list().await
     }
