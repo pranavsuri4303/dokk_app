@@ -67,16 +67,11 @@ pub async fn create_session_request(
 
     state.session_store.create_session(record).await?;
 
-    // Store the code challenge and computed hash (vendor :122-130, :160).
-    let code_hash = sha256_hex(&form.code_challenge);
+    // Store challenge + redirect (vendor :122-130). code_hash is NOT set
+    // here — the authorize handler persists digest(code) (vendor :297).
     state
         .session_store
-        .set_pkce_challenge(
-            session_id,
-            &form.code_challenge,
-            &form.redirect_uri,
-            &code_hash,
-        )
+        .set_pkce_challenge(session_id, &form.code_challenge, &form.redirect_uri)
         .await?;
 
     Ok(Json(SessionRequestResponse {
@@ -168,6 +163,14 @@ pub async fn authorize_session(
     // Mint a session_code JWT with 60 s expiry (vendor sessions.py:287).
     let code = tokens::create_session_code(session_id, &state.jwt_secret)
         .map_err(|e| ServerError::Internal(format!("failed to create session code: {e}")))?;
+
+    // Persist digest(code) for the single-use exchange guard (vendor :297
+    // sets it atomically with user_id; user_id lands with S4/S5 browser auth).
+    let code_hash = sha256_hex(&code);
+    state
+        .session_store
+        .set_code_hash(session_id, &code_hash)
+        .await?;
 
     let callback_url = format!("{redirect_uri}?code={code}&state={stored_state}");
 
@@ -280,7 +283,9 @@ pub async fn exchange_session(
 ///
 /// Vendor: `routers/sessions.py:176-179`; `utils/sessions.py:246-289`.
 /// Every successful call rotates the refresh token. A replayed consumed
-/// token without a matching `request_id` revokes the session.
+/// token fails the old-hash match and returns 401; the vendor's
+/// `request_id` retry/replay-revocation path lands with S5 (the port
+/// already carries `request_hash`).
 pub async fn refresh_session(
     State(state): State<AppState>,
     Json(form): Json<RefreshForm>,

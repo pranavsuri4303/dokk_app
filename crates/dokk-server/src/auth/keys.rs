@@ -11,10 +11,10 @@ use axum::extract::State;
 use axum::Json;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::app::AppState;
+use crate::auth::sessions_types::sha256_hex;
 use crate::error::ServerError;
 use crate::store::ApiKeyRecord;
 
@@ -163,18 +163,6 @@ fn generate_api_key() -> String {
     let bytes: [u8; 36] = rand::random();
     let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
     format!("sk-{encoded}")
-}
-
-/// SHA-256 hex digest (vendor `models/users.py:255,464` uses `hashlib.sha256`).
-#[must_use]
-fn sha256_hex(input: &str) -> String {
-    let digest = Sha256::digest(input.as_bytes());
-    let mut s = String::with_capacity(64);
-    for b in &digest {
-        use std::fmt::Write;
-        let _ = write!(s, "{b:02x}");
-    }
-    s
 }
 
 /// Convert a Unix timestamp (seconds) to `DateTime<Utc>`.

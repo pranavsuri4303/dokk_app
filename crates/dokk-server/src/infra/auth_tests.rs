@@ -88,4 +88,65 @@ mod tests {
         let after = store.get_key_by_hash("hash123").await.unwrap();
         assert!(after.is_none());
     }
+
+    #[tokio::test]
+    async fn mock_code_hash_flow_single_use() {
+        let store = MockSessionStore::default();
+        let sid = Uuid::now_v7();
+        let record = SessionRecord {
+            id: sid,
+            user_id: None,
+            token_hash: None,
+            refresh_token_hash: None,
+            data: serde_json::json!({"name": "Test"}),
+            expires_at: Utc::now() + chrono::Duration::seconds(600),
+            idle_timeout_sec: None,
+            created_at: Utc::now(),
+        };
+        store.create_session(record).await.unwrap();
+        store
+            .set_pkce_challenge(sid, &"c".repeat(43), "http://127.0.0.1:9000/cb")
+            .await
+            .unwrap();
+        // The request step must NOT set code_hash (vendor sessions.py:122-130).
+        assert!(store
+            .consume_code(sid, "digest-of-code")
+            .await
+            .unwrap()
+            .is_none());
+        // Authorize persists digest(code) (vendor :297); exchange consumes once.
+        store.set_code_hash(sid, "digest-of-code").await.unwrap();
+        assert!(store
+            .consume_code(sid, "digest-of-code")
+            .await
+            .unwrap()
+            .is_some());
+        assert!(store
+            .consume_code(sid, "digest-of-code")
+            .await
+            .unwrap()
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn mock_expired_api_key_rejected() {
+        let store = MockApiKeyStore::default();
+        let record = ApiKeyRecord {
+            id: Uuid::now_v7(),
+            user_id: Uuid::now_v7(),
+            key_hash: "expired-hash".into(),
+            hint: None,
+            name: Some("expired".into()),
+            expires_at: Some(Utc::now() - chrono::Duration::seconds(60)),
+            last_used_at: None,
+            revoked_at: None,
+            created_at: Utc::now(),
+        };
+        store.create_key(record).await.unwrap();
+        assert!(store
+            .get_key_by_hash("expired-hash")
+            .await
+            .unwrap()
+            .is_none());
+    }
 }

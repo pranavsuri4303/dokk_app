@@ -93,12 +93,21 @@ pub trait SessionStore: Send + Sync {
         id: Uuid,
     ) -> Result<Option<SessionRecord>, crate::error::ServerError>;
 
-    /// Store the code challenge and `redirect_uri` after a PKCE request.
+    /// Store the code challenge and `redirect_uri` after a PKCE request
+    /// (vendor `sessions.py:122-130` — no `code_hash` at this step).
     async fn set_pkce_challenge(
         &self,
         id: Uuid,
         code_challenge: &str,
         redirect_uri: &str,
+    ) -> Result<(), crate::error::ServerError>;
+
+    /// Persist SHA-256 of the minted `session_code` at authorize time
+    /// (vendor `sessions.py:297` sets it atomically with `user_id`; `user_id`
+    /// lands with S4/S5 browser auth). `consume_code` matches this hash.
+    async fn set_code_hash(
+        &self,
+        id: Uuid,
         code_hash: &str,
     ) -> Result<(), crate::error::ServerError>;
 

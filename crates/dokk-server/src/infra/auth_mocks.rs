@@ -100,13 +100,21 @@ impl SessionStore for MockSessionStore {
         id: Uuid,
         code_challenge: &str,
         redirect_uri: &str,
-        code_hash: &str,
     ) -> Result<(), ServerError> {
         let mut map = self.sessions.lock().await;
         if let Some(rec) = map.get_mut(&id) {
             if let serde_json::Value::Object(ref mut obj) = rec.data {
                 obj.insert("code_challenge".into(), code_challenge.into());
                 obj.insert("redirect_uri".into(), redirect_uri.into());
+            }
+        }
+        Ok(())
+    }
+
+    async fn set_code_hash(&self, id: Uuid, code_hash: &str) -> Result<(), ServerError> {
+        let mut map = self.sessions.lock().await;
+        if let Some(rec) = map.get_mut(&id) {
+            if let serde_json::Value::Object(ref mut obj) = rec.data {
                 obj.insert("code_hash".into(), code_hash.into());
             }
         }
@@ -215,7 +223,11 @@ impl ApiKeyStore for MockApiKeyStore {
             .lock()
             .await
             .values()
-            .find(|k| k.key_hash == key_hash && k.revoked_at.is_none())
+            .find(|k| {
+                k.key_hash == key_hash
+                    && k.revoked_at.is_none()
+                    && k.expires_at.is_none_or(|e| e > Utc::now())
+            })
             .cloned())
     }
 

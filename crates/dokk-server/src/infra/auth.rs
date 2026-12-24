@@ -138,13 +138,22 @@ impl SessionStore for PgSessionStore {
         id: Uuid,
         code_challenge: &str,
         redirect_uri: &str,
-        code_hash: &str,
     ) -> Result<(), ServerError> {
         let data = serde_json::json!({
             "code_challenge": code_challenge,
             "redirect_uri": redirect_uri,
-            "code_hash": code_hash,
         });
+        sqlx::query("UPDATE sessions SET data = data || $2 WHERE id = $1")
+            .bind(id)
+            .bind(&data)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| ServerError::Database(e.to_string()))?;
+        Ok(())
+    }
+
+    async fn set_code_hash(&self, id: Uuid, code_hash: &str) -> Result<(), ServerError> {
+        let data = serde_json::json!({ "code_hash": code_hash });
         sqlx::query("UPDATE sessions SET data = data || $2 WHERE id = $1")
             .bind(id)
             .bind(&data)
@@ -298,7 +307,8 @@ impl ApiKeyStore for PgApiKeyStore {
         let row = sqlx::query_as::<_, ApiKeyRow>(
             r"SELECT id, user_id, key_hash, hint, name, expires_at,
                       last_used_at, revoked_at, created_at
-               FROM api_keys WHERE key_hash = $1 AND revoked_at IS NULL",
+               FROM api_keys WHERE key_hash = $1 AND revoked_at IS NULL
+                 AND (expires_at IS NULL OR expires_at > now())",
         )
         .bind(key_hash)
         .fetch_optional(&self.pool)
