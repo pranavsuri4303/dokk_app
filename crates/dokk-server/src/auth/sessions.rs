@@ -253,10 +253,8 @@ pub async fn exchange_session(
         ));
     }
 
-    // The session needs a user_id. In the vendor flow, the user is determined
-    // by the browser session cookie (which we don't have in S3 — S4/S5 follow).
-    // For S3, we use the user from the session data (set by a placeholder
-    // "logged-in" flow). In practice, the authorize endpoint sets user_id.
+    // authorize bound the approving user (vendor sessions.py:297); exchange
+    // requires it.
     let user_id = session.user_id.ok_or_else(|| {
         ServerError::Unauthorized("Session not yet associated with a user.".into())
     })?;
@@ -270,9 +268,11 @@ pub async fn exchange_session(
     let token_hash = sha256_hex(&access_token);
     let refresh_hash = sha256_hex(&refresh_token);
 
-    let access_expires =
-        (Utc::now() + Duration::seconds(tokens::access_token_max_age())).timestamp();
-    let refresh_expires = session.expires_at.timestamp();
+    let now = Utc::now();
+    let access_expires = (now + Duration::seconds(tokens::access_token_max_age())).timestamp();
+    // Activated session lives session_max_age (90d), not the request's 600s
+    // pending window — matches browser sessions + refresh (vendor start_session).
+    let session_expires = now + Duration::seconds(tokens::SESSION_MAX_AGE_SECONDS);
 
     state
         .stores
@@ -282,7 +282,7 @@ pub async fn exchange_session(
             user_id,
             &token_hash,
             &refresh_hash,
-            session.expires_at,
+            session_expires,
         )
         .await?;
 
@@ -292,7 +292,7 @@ pub async fn exchange_session(
         token_type: "Bearer".to_string(),
         expires_at: access_expires,
         refresh_token,
-        refresh_expires_at: refresh_expires,
+        refresh_expires_at: session_expires.timestamp(),
     }))
 }
 

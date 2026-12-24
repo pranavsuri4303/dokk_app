@@ -236,6 +236,13 @@ async fn pkce_full_happy_path() {
     assert_eq!(claims.sid, sid);
     let refresh = creds["refresh_token"].as_str().unwrap().to_string();
 
+    // Activated session lives ~90d, not the request's 600s pending window.
+    let now = chrono::Utc::now().timestamp();
+    assert!(
+        creds["refresh_expires_at"].as_i64().unwrap() > now + 89 * 24 * 3600,
+        "PKCE session must activate with session_max_age, not the 600s request window"
+    );
+
     // Refresh rotates tokens.
     let req = json_req(
         "POST",
