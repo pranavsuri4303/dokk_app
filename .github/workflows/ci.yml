@@ -217,3 +217,21 @@ jobs:
           DOKK_DATABASE_URL: postgres://dokk_smoke:dokk_smoke_pw@localhost:5432/dokk_smoke
           DOKK_JWT_SECRET: ci-smoke-jwt-secret-material-at-least-256-bits!!
         run: ./scripts/server-smoke.sh
+
+  web-check:
+    name: Web app (build + svelte-check + audits)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Web gates
+        run: make web-check

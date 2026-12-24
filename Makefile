@@ -4,7 +4,7 @@
 CARGO ?= cargo
 PYTHON ?= python3
 
-.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint db-up db-down db-reset server server-smoke
+.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint db-up db-down db-reset server server-smoke web-check
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -88,6 +88,9 @@ shell-check: ## shellcheck all shell scripts
 
 ci-lint: ## actionlint the CI workflow
 	actionlint .github/workflows/*.yml
+
+web-check: ## Web app gates (Node 22): build + svelte-check + token/a11y audits
+	cd web && npm ci && npx playwright install chromium --with-deps && npm run build && npm run check && npm run audit:computed-styles && npm run audit:axe
 
 check: fmt-check lint test tokens-check contract-check secret-check citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check contrast-check ui-tokens-check swift-lint shell-check ## Full pre-commit gate (what CI runs)
 
