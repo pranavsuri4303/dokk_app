@@ -6,6 +6,7 @@ members = [
     "crates/dokk-core",
     "crates/dokk-local",
     "crates/dokk-cli",
+    "crates/dokk-server",
 ]
 
 [workspace.package]

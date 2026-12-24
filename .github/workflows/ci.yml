@@ -134,3 +134,43 @@ jobs:
 
       - name: UI token-usage ratchet (no hardcoded styling outside Theme/)
         run: make ui-tokens-check
+
+  server-db:
+    name: Server DB integration (dokk-server)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:16
+        env:
+          POSTGRES_USER: dokk_test
+          POSTGRES_PASSWORD: dokk_test_pw
+          POSTGRES_DB: dokk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - name: Set up Rust toolchain
+        run: |
+          rustup show
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-server-db-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Run dokk-server tests (with Postgres)
+        env:
+          DOKK_TEST_DATABASE_URL: postgres://dokk_test:dokk_test_pw@localhost:5432/dokk_test
+        run: cargo test -p dokk-server

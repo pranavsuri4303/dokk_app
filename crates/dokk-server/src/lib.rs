@@ -1,0 +1,11 @@
+//! dokk-server — owned Dokk server. axum HTTP, Postgres/pgvector
+//! persistence, server-side agentic loop (rules 3/5).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod app;
+pub mod config;
+pub mod error;
+pub mod infra;
+pub mod store;

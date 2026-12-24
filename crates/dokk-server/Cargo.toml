@@ -1,0 +1,34 @@
+[package]
+name = "dokk-server"
+description = "Dokk owned server — axum HTTP + Postgres/pgvector (S2 scaffold)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+dokk-domain = { path = "../dokk-domain" }
+
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+
+# Server runtime: axum + tokio with full features (net, signal for graceful shutdown).
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "cors"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Database: sqlx 0.9 (runtime query_as, NOT compile-time macros). pgvector 0.4
+# for vector(384) embeddings. uuid v7 for time-ordered PKs.
+sqlx = { version = "0.9", features = ["postgres", "runtime-tokio", "migrate", "macros", "uuid"] }
+pgvector = { version = "0.4", features = ["sqlx"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+
+[lints]
+workspace = true

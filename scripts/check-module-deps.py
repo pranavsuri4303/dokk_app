@@ -32,6 +32,7 @@ CRATE_RULES = [
     ("crates/dokk-cli", r"\bdokk_(core|local)\b|\buniffi\b"),
     ("crates/dokk-core", r"\bdokk_(cli|local)\b"),
     ("crates/dokk-local", r"\bdokk_(owui|core|cli)\b"),
+    ("crates/dokk-server", r"\bdokk_(owui|core|cli|local)\b"),
 ]
 # P2: owui wire type names must never appear in Swift product code.
 WIRE_NAMES = (r"\b(ChatDoc|ChatBody|RawMessage|ChatListEntry|CompletionRequest|ChatChunk|"
@@ -115,6 +116,12 @@ LAYERS = {
     "crates/dokk-owui/src/resources/models/client.rs": "application",
     "crates/dokk-owui/src/resources/models/types.rs": "application",
     "crates/dokk-owui/src/resources/models/tests.rs": "infrastructure",
+    # ── dokk-server (S2 scaffold) ─────────────────────────────────────
+    "crates/dokk-server/src/config.rs": "application",
+    "crates/dokk-server/src/app.rs": "application",
+    "crates/dokk-server/src/store.rs": "application",
+    "crates/dokk-server/src/error.rs": "application",
+    "crates/dokk-server/src/infra.rs": "infrastructure",
 }
 FORBIDDEN = {
     "reqwest": r"\breqwest\b",
