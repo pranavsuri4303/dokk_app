@@ -162,6 +162,22 @@ LAYERS = {
     "crates/dokk-server/src/models/routes.rs": "application",
     "crates/dokk-server/src/models/types.rs": "application",
     "crates/dokk-server/src/models/flow_tests.rs": "infrastructure",
+    # ── dokk-server folders + pins (S4 Wave B) ──────────────────────────
+    "crates/dokk-server/src/store/folders.rs": "application",
+    "crates/dokk-server/src/store/pins.rs": "application",
+    "crates/dokk-server/src/folders/mod.rs": "application",
+    "crates/dokk-server/src/folders/routes.rs": "application",
+    "crates/dokk-server/src/folders/extra.rs": "application",
+    "crates/dokk-server/src/folders/types.rs": "application",
+    "crates/dokk-server/src/pins/mod.rs": "application",
+    "crates/dokk-server/src/pins/routes.rs": "application",
+    "crates/dokk-server/src/pins/types.rs": "application",
+    "crates/dokk-server/src/infra/folders_pg.rs": "infrastructure",
+    "crates/dokk-server/src/infra/folders_mocks.rs": "infrastructure",
+    "crates/dokk-server/src/infra/pins_pg.rs": "infrastructure",
+    "crates/dokk-server/src/infra/pins_mocks.rs": "infrastructure",
+    "crates/dokk-server/src/folders/flow_tests.rs": "infrastructure",
+    "crates/dokk-server/src/pins/flow_tests.rs": "infrastructure",
 }
 FORBIDDEN = {
     "reqwest": r"\breqwest\b",

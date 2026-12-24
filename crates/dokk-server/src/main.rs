@@ -10,8 +10,8 @@ use std::sync::Arc;
 use dokk_server::app::{build_router, AppState, StoreSet};
 use dokk_server::config;
 use dokk_server::infra::{
-    PgApiKeyStore, PgChatStore, PgCredentialStore, PgMessageStore, PgModelStore, PgSessionStore,
-    PgUserStore,
+    PgApiKeyStore, PgChatStore, PgCredentialStore, PgFolderStore, PgMessageStore, PgModelStore,
+    PgPinStore, PgSessionStore, PgUserStore,
 };
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
@@ -44,8 +44,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             sessions: Arc::new(PgSessionStore::new(pool.clone())),
             api_keys: Arc::new(PgApiKeyStore::new(pool.clone())),
             chats: Arc::new(PgChatStore::new(pool.clone())),
+            folders: Arc::new(PgFolderStore::new(pool.clone())),
             messages: Arc::new(PgMessageStore::new(pool.clone())),
             models: Arc::new(PgModelStore::new(pool.clone())),
+            pins: Arc::new(PgPinStore::new(pool.clone())),
         }),
         jwt_secret: cfg.jwt_secret.clone(),
         default_user_role: cfg.default_user_role.clone(),

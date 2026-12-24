@@ -12,7 +12,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use crate::store::{
-    ApiKeyStore, ChatStore, CredentialStore, MessageStore, ModelStore, SessionStore, UserStore,
+    ApiKeyStore, ChatStore, CredentialStore, FolderStore, MessageStore, ModelStore, PinStore,
+    SessionStore, UserStore,
 };
 
 /// Aggregated store facade: every persistence port behind one [`Arc`].
@@ -28,10 +29,14 @@ pub struct StoreSet {
     pub api_keys: Arc<dyn ApiKeyStore>,
     /// Chat store (real or mock).
     pub chats: Arc<dyn ChatStore>,
+    /// Folder store (real or mock).
+    pub folders: Arc<dyn FolderStore>,
     /// Message store (real or mock).
     pub messages: Arc<dyn MessageStore>,
     /// Model store (real or mock).
     pub models: Arc<dyn ModelStore>,
+    /// Pin store (real or mock).
+    pub pins: Arc<dyn PinStore>,
 }
 
 /// Shared application state passed to every handler via [`State`].
@@ -48,10 +53,13 @@ pub struct AppState {
 }
 
 /// Build the axum [`Router`] with all routes wired.
+#[allow(clippy::too_many_lines)]
 pub fn build_router(state: AppState) -> Router {
     use crate::auth::{account, keys, sessions};
     use crate::chats::{routes as chat_routes, routes_extras};
+    use crate::folders;
     use crate::models::routes as model_routes;
+    use crate::pins;
     use tower_http::trace::TraceLayer;
     use tracing::Level;
 
@@ -121,6 +129,84 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/models", get(model_routes::list_available_models))
         .route("/api/models/base", get(model_routes::stub_not_implemented))
         .route("/api/models/unload", post(model_routes::stub_not_implemented))
+        // Folder endpoints.
+        .route(
+            "/api/v1/folders",
+            get(folders::routes::list_folders).post(folders::routes::create_folder),
+        )
+        .route(
+            "/api/v1/folders/active",
+            get(folders::routes::list_active_folders),
+        )
+        .route(
+            "/api/v1/folders/{id}",
+            get(folders::routes::get_folder).delete(folders::routes::delete_folder),
+        )
+        .route(
+            "/api/v1/folders/{id}/update",
+            post(folders::routes::update_folder),
+        )
+        .route(
+            "/api/v1/folders/{id}/update/parent",
+            post(folders::routes::update_folder_parent),
+        )
+        .route(
+            "/api/v1/folders/{id}/update/expanded",
+            post(folders::routes::update_folder_expanded),
+        )
+        .route(
+            "/api/v1/folders/{id}/access/update",
+            post(folders::extra::update_folder_access),
+        )
+        .route(
+            "/api/v1/folders/{id}/shared/chats",
+            get(folders::extra::list_folder_chats),
+        )
+        .route(
+            "/api/v1/folders/{id}/read",
+            post(folders::extra::mark_folder_read),
+        )
+        .route(
+            "/api/v1/folders/{id}/view",
+            get(folders::extra::get_folder_view).post(folders::extra::update_folder_view),
+        )
+        .route(
+            "/api/v1/folders/{id}/automations",
+            get(folders::extra::list_folder_automations),
+        )
+        .route(
+            "/api/v1/folders/{id}/notes",
+            get(folders::extra::list_folder_notes),
+        )
+        .route(
+            "/api/v1/folders/{id}/library",
+            get(folders::extra::list_folder_library),
+        )
+        .route(
+            "/api/v1/folders/{id}/users",
+            get(folders::extra::list_folder_participants),
+        )
+        .route(
+            "/api/v1/folders/{id}/tags",
+            get(folders::extra::list_folder_tag_counts),
+        )
+        .route(
+            "/api/v1/folders/{id}/chats/{chat_id}/status",
+            patch(folders::extra::set_folder_chat_status),
+        )
+        .route(
+            "/api/v1/folders/{id}/chats/{chat_id}/priority",
+            patch(folders::extra::set_folder_chat_priority),
+        )
+        // Pin endpoints.
+        .route(
+            "/api/v1/pins",
+            get(pins::routes::list_pins).post(pins::routes::create_pin),
+        )
+        .route(
+            "/api/v1/pins/{resource_type}/{resource_id}",
+            delete(pins::routes::delete_pin),
+        )
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(|request: &axum::http::Request<_>| {
@@ -150,8 +236,8 @@ async fn health() -> Json<HealthResponse> {
 mod tests {
     use super::*;
     use crate::infra::{
-        MockApiKeyStore, MockChatStore, MockCredentialStore, MockMessageStore, MockModelStore,
-        MockSessionStore, MockUserStore,
+        MockApiKeyStore, MockChatStore, MockCredentialStore, MockFolderStore, MockMessageStore,
+        MockModelStore, MockPinStore, MockSessionStore, MockUserStore,
     };
     use axum::body::Body;
     use axum::http::Request;
@@ -166,8 +252,10 @@ mod tests {
                 sessions: Arc::new(MockSessionStore::default()),
                 api_keys: Arc::new(MockApiKeyStore::default()),
                 chats: Arc::new(MockChatStore::default()),
+                folders: Arc::new(MockFolderStore::default()),
                 messages: Arc::new(MockMessageStore::default()),
                 models: Arc::new(MockModelStore::default()),
+                pins: Arc::new(MockPinStore::default()),
             }),
             jwt_secret: "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!".into(),
             default_user_role: "pending".into(),

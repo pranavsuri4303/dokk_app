@@ -11,7 +11,9 @@ pub mod auth;
 pub mod chats;
 pub mod config;
 pub mod error;
+pub mod folders;
 pub mod infra;
 #[allow(missing_docs)]
 pub mod models;
+pub mod pins;
 pub mod store;

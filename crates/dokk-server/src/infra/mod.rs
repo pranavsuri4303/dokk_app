@@ -20,18 +20,26 @@ pub mod chats_mocks;
 pub mod chats_pg;
 pub(crate) mod chats_rows;
 pub mod db_tests;
+pub mod folders_mocks;
+pub mod folders_pg;
 pub mod mocks;
 pub mod models_mocks;
 pub mod models_pg;
+pub mod pins_mocks;
+pub mod pins_pg;
 pub mod users_pg;
 
 pub use auth::{PgApiKeyStore, PgCredentialStore, PgSessionStore};
 pub use auth_mocks::{MockApiKeyStore, MockCredentialStore, MockSessionStore};
 pub use chats_mocks::{MockChatStore, MockMessageStore};
 pub use chats_pg::{PgChatStore, PgMessageStore};
+pub use folders_mocks::MockFolderStore;
+pub use folders_pg::PgFolderStore;
 pub use mocks::MockUserStore;
 pub use models_mocks::MockModelStore;
 pub use models_pg::PgModelStore;
+pub use pins_mocks::MockPinStore;
+pub use pins_pg::PgPinStore;
 pub use users_pg::PgUserStore;
 
 /// Integration tests that need a live Postgres set `DOKK_TEST_DATABASE_URL`.
