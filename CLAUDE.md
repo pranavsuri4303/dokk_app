@@ -116,8 +116,9 @@ parallel/swarm work is governed by it. Key points every agent must know:
   `git submodule update --init --depth 1` before reading it. Never modify vendor/.
 - **Process:** lanes branch `feat/<domain>-<layer>`, work in isolated worktrees,
   pass `make check` + reviewer APPROVE, and merge one at a time via the
-  integrator's merge train (plan §7). PRs are merged by the user via printed
-  `gh` commands.
+  integrator's merge train (plan §7). Merges and pushes execute after explicit
+  operator checkpoint approval (2026-12-24 directive); `gh` PR commands, when
+  wanted, are printed for the user's TTY.
 
 ## Root-cause & deterministic-gates policy (binding — user directives 2026-12-23)
 
@@ -188,6 +189,12 @@ make ffi          # ./scripts/build-xcframework.sh → Swift XCFramework
   imperative summary`. Keep commits atomic — one logical change each.
 - Checkpoint commits only after `make check` is green. A failing gate means no commit.
 - Never `--force` push `main`.
+- **Checkpoint approval (operator directive 2026-12-24):** the agent may commit,
+  ff-merge reviewed lanes into `main`, and push (including `main`) — but ALWAYS
+  explicitly ask the operator at each checkpoint (commit-ready, merge-ready,
+  push-ready) and act only on that approval. One approval covers the checkpoint
+  it was asked for, not later ones. Direct commits to `main` stay forbidden
+  (ff-merge of reviewed branches only); `gh` still needs the user's TTY.
 - Never commit secrets: `.env`, API keys (`sk-...`), PKCE tokens, Tailscale keys.
   Zero secrets in logs, fixtures, or test data. `.gitignore` excludes them; reviewers
   still treat any leaked secret as a blocking finding.
