@@ -200,7 +200,7 @@ to open-webui), combinations allowed.
   (`timer_at` ns).
 - Why it's odd: three units across one storage layer, with a heuristic
   read-time repair — a value written in the wrong unit is silently
-  reinterpreted, and analytics straddle both ranges (`chat_messages.py:2200`).
+  reinterpreted, and analytics straddle both ranges (`chats.py:2200`).
 - Dokk resolution: owned server stores `timestamptz` exclusively; unit
   conversion happens only at the wire edge (contract v1: message SECONDS,
   chat MILLISECONDS). Status: `upstream-candidate` (owned-server fix, v0
