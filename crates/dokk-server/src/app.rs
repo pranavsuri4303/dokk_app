@@ -5,13 +5,15 @@
 //! response shapes without a running server.
 
 use axum::response::Json;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::Router;
 use serde::Serialize;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-use crate::store::{ApiKeyStore, ChatStore, CredentialStore, SessionStore, UserStore};
+use crate::store::{
+    ApiKeyStore, ChatStore, CredentialStore, MessageStore, ModelStore, SessionStore, UserStore,
+};
 
 /// Aggregated store facade: every persistence port behind one [`Arc`].
 #[derive(Clone)]
@@ -26,6 +28,10 @@ pub struct StoreSet {
     pub api_keys: Arc<dyn ApiKeyStore>,
     /// Chat store (real or mock).
     pub chats: Arc<dyn ChatStore>,
+    /// Message store (real or mock).
+    pub messages: Arc<dyn MessageStore>,
+    /// Model store (real or mock).
+    pub models: Arc<dyn ModelStore>,
 }
 
 /// Shared application state passed to every handler via [`State`].
@@ -44,6 +50,8 @@ pub struct AppState {
 /// Build the axum [`Router`] with all routes wired.
 pub fn build_router(state: AppState) -> Router {
     use crate::auth::{account, keys, sessions};
+    use crate::chats::{routes as chat_routes, routes_extras};
+    use crate::models::routes as model_routes;
     use tower_http::trace::TraceLayer;
     use tracing::Level;
 
@@ -75,6 +83,44 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/auths/sessions/refresh",
             post(sessions::refresh_session),
         )
+        // Chat endpoints.
+        .route("/api/v1/chats/", get(chat_routes::list_chats))
+        .route("/api/v1/chats/list", get(chat_routes::list_chats))
+        .route("/api/v1/chats/pinned", get(chat_routes::list_pinned))
+        .route("/api/v1/chats/new", post(chat_routes::create_chat))
+        .route("/api/v1/chats/{id}", get(chat_routes::get_chat).post(chat_routes::update_chat).delete(chat_routes::delete_chat))
+        .route("/api/v1/chats/{id}/pinned", get(routes_extras::get_pin_status))
+        .route("/api/v1/chats/{id}/pin", post(routes_extras::toggle_pin))
+        .route("/api/v1/chats/{id}/children", get(routes_extras::list_children))
+        .route("/api/v1/chats/{id}/folder", post(routes_extras::move_to_folder))
+        .route("/api/v1/chats/{id}/params", patch(routes_extras::update_params))
+        .route("/api/v1/chats/{id}/tags", patch(routes_extras::update_tag_color))
+        // Model endpoints.
+        .route("/api/v1/models", get(model_routes::list_available_models))
+        .route("/api/v1/models/model", get(model_routes::get_model_by_id))
+        .route("/api/v1/models/create", post(model_routes::create_model))
+        .route("/api/v1/models/model/update", post(model_routes::update_model))
+        .route("/api/v1/models/model/delete", post(model_routes::delete_model))
+        .route("/api/v1/models/model/toggle", post(model_routes::toggle_model))
+        // Model stub endpoints (R6 NotImplemented).
+        .route("/api/v1/models/list", get(model_routes::stub_not_implemented))
+        .route("/api/v1/models/tags", get(model_routes::stub_not_implemented))
+        .route("/api/v1/models/owners", get(model_routes::stub_not_implemented))
+        .route("/api/v1/models/all", get(model_routes::stub_not_implemented))
+        .route("/api/v1/models/base", get(model_routes::stub_not_implemented))
+        .route("/api/v1/models/base/tags", get(model_routes::stub_not_implemented))
+        .route("/api/v1/models/model/access/update", post(model_routes::stub_not_implemented))
+        .route("/api/v1/models/model/history", get(model_routes::stub_not_implemented))
+        .route("/api/v1/models/model/history/{history_id}", get(model_routes::stub_not_implemented))
+        .route("/api/v1/models/model/history/{history_id}", delete(model_routes::stub_not_implemented))
+        .route("/api/v1/models/model/update/version", post(model_routes::stub_not_implemented))
+        .route("/api/v1/models/model/profile/image", get(model_routes::stub_not_implemented))
+        .route("/api/v1/models/export", get(model_routes::stub_not_implemented))
+        .route("/api/v1/models/import", post(model_routes::stub_not_implemented))
+        .route("/api/v1/models/sync", post(model_routes::stub_not_implemented))
+        .route("/api/models", get(model_routes::list_available_models))
+        .route("/api/models/base", get(model_routes::stub_not_implemented))
+        .route("/api/models/unload", post(model_routes::stub_not_implemented))
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(|request: &axum::http::Request<_>| {
@@ -104,7 +150,8 @@ async fn health() -> Json<HealthResponse> {
 mod tests {
     use super::*;
     use crate::infra::{
-        MockApiKeyStore, MockChatStore, MockCredentialStore, MockSessionStore, MockUserStore,
+        MockApiKeyStore, MockChatStore, MockCredentialStore, MockMessageStore, MockModelStore,
+        MockSessionStore, MockUserStore,
     };
     use axum::body::Body;
     use axum::http::Request;
@@ -119,6 +166,8 @@ mod tests {
                 sessions: Arc::new(MockSessionStore::default()),
                 api_keys: Arc::new(MockApiKeyStore::default()),
                 chats: Arc::new(MockChatStore::default()),
+                messages: Arc::new(MockMessageStore::default()),
+                models: Arc::new(MockModelStore::default()),
             }),
             jwt_secret: "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!".into(),
             default_user_role: "pending".into(),

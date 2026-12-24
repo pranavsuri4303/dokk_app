@@ -12,6 +12,6 @@ pub mod sessions_types;
 pub mod tokens;
 
 #[cfg(test)]
-mod flow_tests;
+pub(crate) mod flow_tests;
 #[cfg(test)]
-mod flow_tests_account;
+pub(crate) mod flow_tests_account;

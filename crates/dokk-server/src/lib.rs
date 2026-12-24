@@ -7,7 +7,11 @@
 pub mod app;
 /// Auth application layer: passwords, JWT, PKCE sessions, API keys.
 pub mod auth;
+#[allow(missing_docs)]
+pub mod chats;
 pub mod config;
 pub mod error;
 pub mod infra;
+#[allow(missing_docs)]
+pub mod models;
 pub mod store;

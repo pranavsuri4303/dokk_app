@@ -1,6 +1,6 @@
-//! In-memory mock stores for the core ports ([`UserStore`], [`ChatStore`]).
-//! Used by unit tests in [`crate::app`] and [`crate::error`]; auth mocks
-//! live in [`super::auth_mocks`].
+//! In-memory mock store for `UserStore`. Chat and message mocks live in
+//! [`super::chats_mocks`]; auth mocks live in [`super::auth_mocks`].
+#![allow(missing_docs, clippy::doc_markdown)]
 
 use async_trait::async_trait;
 use std::collections::HashMap;
@@ -8,16 +8,14 @@ use tokio::sync::Mutex as AsyncMutex;
 use uuid::Uuid;
 
 use crate::error::ServerError;
-use crate::store::{ChatRecord, ChatStore, MessageRecord, UserRecord, UserStore};
+use crate::store::{UserRecord, UserStore};
 
-/// In-memory mock [`UserStore`] for unit tests.
 #[derive(Default)]
 pub struct MockUserStore {
     users: AsyncMutex<HashMap<Uuid, UserRecord>>,
 }
 
 impl MockUserStore {
-    /// Insert a user into the mock store (for test setup).
     pub async fn insert(&self, user: UserRecord) {
         self.users.lock().await.insert(user.id, user);
     }
@@ -62,57 +60,5 @@ impl UserStore for MockUserStore {
 
     async fn list_users(&self) -> Result<Vec<UserRecord>, ServerError> {
         Ok(self.users.lock().await.values().cloned().collect())
-    }
-}
-
-/// In-memory mock [`ChatStore`] for unit tests.
-#[derive(Default)]
-pub struct MockChatStore {
-    chats: AsyncMutex<HashMap<Uuid, ChatRecord>>,
-    messages: AsyncMutex<HashMap<Uuid, Vec<MessageRecord>>>,
-}
-
-impl MockChatStore {
-    /// Insert a chat into the mock store (for test setup).
-    pub async fn insert_chat(&self, chat: ChatRecord) {
-        self.chats.lock().await.insert(chat.id, chat);
-    }
-
-    /// Insert a message into the mock store (for test setup).
-    pub async fn insert_message(&self, msg: MessageRecord) {
-        self.messages
-            .lock()
-            .await
-            .entry(msg.chat_id)
-            .or_default()
-            .push(msg);
-    }
-}
-
-#[async_trait]
-impl ChatStore for MockChatStore {
-    async fn get_chat(&self, id: Uuid) -> Result<Option<ChatRecord>, ServerError> {
-        Ok(self.chats.lock().await.get(&id).cloned())
-    }
-
-    async fn list_messages(&self, chat_id: Uuid) -> Result<Vec<MessageRecord>, ServerError> {
-        Ok(self
-            .messages
-            .lock()
-            .await
-            .get(&chat_id)
-            .cloned()
-            .unwrap_or_default())
-    }
-
-    async fn get_message(&self, id: Uuid) -> Result<Option<MessageRecord>, ServerError> {
-        Ok(self
-            .messages
-            .lock()
-            .await
-            .values()
-            .flatten()
-            .find(|m| m.id == id)
-            .cloned())
     }
 }

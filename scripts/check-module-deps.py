@@ -125,6 +125,7 @@ LAYERS = {
     "crates/dokk-server/src/store/sessions.rs": "application",
     "crates/dokk-server/src/store/api_keys.rs": "application",
     "crates/dokk-server/src/store/chats.rs": "application",
+    "crates/dokk-server/src/store/models.rs": "application",
     "crates/dokk-server/src/error.rs": "application",
     "crates/dokk-server/src/infra/mod.rs": "infrastructure",
     "crates/dokk-server/src/infra/auth.rs": "infrastructure",
@@ -133,6 +134,11 @@ LAYERS = {
     "crates/dokk-server/src/infra/auth_rows.rs": "infrastructure",
     "crates/dokk-server/src/infra/auth_tests.rs": "infrastructure",
     "crates/dokk-server/src/infra/mocks.rs": "infrastructure",
+    "crates/dokk-server/src/infra/chats_pg.rs": "infrastructure",
+    "crates/dokk-server/src/infra/chats_rows.rs": "infrastructure",
+    "crates/dokk-server/src/infra/chats_mocks.rs": "infrastructure",
+    "crates/dokk-server/src/infra/models_pg.rs": "infrastructure",
+    "crates/dokk-server/src/infra/models_mocks.rs": "infrastructure",
     # ── dokk-server auth (S3) ──────────────────────────────────────────
     "crates/dokk-server/src/auth/mod.rs": "application",
     "crates/dokk-server/src/auth/passwords.rs": "application",
@@ -145,6 +151,17 @@ LAYERS = {
     "crates/dokk-server/src/auth/flow_tests.rs": "infrastructure",
     "crates/dokk-server/src/auth/flow_tests_account.rs": "infrastructure",
     "crates/dokk-server/src/infra/users_pg.rs": "infrastructure",
+    # ── dokk-server chats (Wave B) ──────────────────────────────────────
+    "crates/dokk-server/src/chats/mod.rs": "application",
+    "crates/dokk-server/src/chats/routes.rs": "application",
+    "crates/dokk-server/src/chats/routes_extras.rs": "application",
+    "crates/dokk-server/src/chats/types.rs": "application",
+    "crates/dokk-server/src/chats/flow_tests.rs": "infrastructure",
+    # ── dokk-server models (Wave B) ─────────────────────────────────────
+    "crates/dokk-server/src/models/mod.rs": "application",
+    "crates/dokk-server/src/models/routes.rs": "application",
+    "crates/dokk-server/src/models/types.rs": "application",
+    "crates/dokk-server/src/models/flow_tests.rs": "infrastructure",
 }
 FORBIDDEN = {
     "reqwest": r"\breqwest\b",

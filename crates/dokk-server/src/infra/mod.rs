@@ -16,116 +16,23 @@ pub mod auth_mocks;
 mod auth_rows;
 #[cfg(test)]
 mod auth_tests;
+pub mod chats_mocks;
+pub mod chats_pg;
+pub(crate) mod chats_rows;
 pub mod db_tests;
 pub mod mocks;
+pub mod models_mocks;
+pub mod models_pg;
 pub mod users_pg;
 
 pub use auth::{PgApiKeyStore, PgCredentialStore, PgSessionStore};
 pub use auth_mocks::{MockApiKeyStore, MockCredentialStore, MockSessionStore};
-pub use mocks::{MockChatStore, MockUserStore};
+pub use chats_mocks::{MockChatStore, MockMessageStore};
+pub use chats_pg::{PgChatStore, PgMessageStore};
+pub use mocks::MockUserStore;
+pub use models_mocks::MockModelStore;
+pub use models_pg::PgModelStore;
 pub use users_pg::PgUserStore;
-
-use async_trait::async_trait;
-use sqlx::PgPool;
-use uuid::Uuid;
-
-use crate::error::ServerError;
-use crate::store::{ChatRecord, ChatStore, MessageRecord};
-
-/// Postgres-backed [`ChatStore`].
-pub struct PgChatStore {
-    pool: PgPool,
-}
-
-impl PgChatStore {
-    /// Create a new [`PgChatStore`] backed by `pool`.
-    #[must_use]
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
-    }
-}
-
-#[async_trait]
-impl ChatStore for PgChatStore {
-    async fn get_chat(&self, id: Uuid) -> Result<Option<ChatRecord>, ServerError> {
-        let row = sqlx::query_as::<_, ChatRow>(
-            "SELECT id, user_id, title, chat, current_message_id FROM chats WHERE id = $1",
-        )
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|e| ServerError::Database(e.to_string()))?;
-        Ok(row.map(Into::into))
-    }
-
-    async fn list_messages(&self, chat_id: Uuid) -> Result<Vec<MessageRecord>, ServerError> {
-        let rows = sqlx::query_as::<_, MessageRow>(
-            "SELECT id, chat_id, user_id, parent_id, role, content, done FROM messages WHERE chat_id = $1 ORDER BY created_at",
-        )
-        .bind(chat_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| ServerError::Database(e.to_string()))?;
-        Ok(rows.into_iter().map(Into::into).collect())
-    }
-
-    async fn get_message(&self, id: Uuid) -> Result<Option<MessageRecord>, ServerError> {
-        let row = sqlx::query_as::<_, MessageRow>(
-            "SELECT id, chat_id, user_id, parent_id, role, content, done FROM messages WHERE id = $1",
-        )
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|e| ServerError::Database(e.to_string()))?;
-        Ok(row.map(Into::into))
-    }
-}
-
-#[derive(Debug, sqlx::FromRow)]
-struct ChatRow {
-    id: Uuid,
-    user_id: Uuid,
-    title: Option<String>,
-    chat: serde_json::Value,
-    current_message_id: Option<Uuid>,
-}
-
-impl From<ChatRow> for ChatRecord {
-    fn from(r: ChatRow) -> Self {
-        Self {
-            id: r.id,
-            user_id: r.user_id,
-            title: r.title,
-            chat: r.chat,
-            current_message_id: r.current_message_id,
-        }
-    }
-}
-
-#[derive(Debug, sqlx::FromRow)]
-struct MessageRow {
-    id: Uuid,
-    chat_id: Uuid,
-    user_id: Uuid,
-    parent_id: Option<Uuid>,
-    role: String,
-    content: serde_json::Value,
-    done: Option<bool>,
-}
-
-impl From<MessageRow> for MessageRecord {
-    fn from(r: MessageRow) -> Self {
-        Self {
-            id: r.id,
-            chat_id: r.chat_id,
-            user_id: r.user_id,
-            parent_id: r.parent_id,
-            role: r.role,
-            content: r.content,
-            done: r.done,
-        }
-    }
-}
 
 /// Integration tests that need a live Postgres set `DOKK_TEST_DATABASE_URL`.
 #[must_use]
@@ -147,50 +54,259 @@ macro_rules! require_db {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::{UserRecord, UserStore};
+    use crate::store::{
+        ChatListParams, ChatRecord, ChatStore, MessageRecord, MessageStore, ModelRecord,
+        ModelStore, UserRecord, UserStore,
+    };
+    use chrono::Utc;
+    use uuid::Uuid;
+
+    // ── ChatStore mock tests ───────────────────────────────────────────
 
     #[tokio::test]
-    async fn mock_chat_store_get_chat() {
+    async fn mock_chat_crud_roundtrip() {
         let store = MockChatStore::default();
+        let uid = Uuid::now_v7();
         let cid = Uuid::now_v7();
-        store
-            .insert_chat(ChatRecord {
-                id: cid,
-                user_id: Uuid::now_v7(),
-                title: Some("hello".into()),
-                chat: serde_json::json!({}),
-                current_message_id: None,
-            })
-            .await;
+        let now = Utc::now();
+        let chat = ChatRecord {
+            id: cid,
+            user_id: uid,
+            title: Some("hello".into()),
+            chat: serde_json::json!({}),
+            current_message_id: None,
+            folder_id: None,
+            share_id: None,
+            archived_at: None,
+            meta: None,
+            created_at: now,
+            updated_at: now,
+        };
+        let created = store.create_chat(chat.clone()).await.unwrap();
+        assert_eq!(created.id, cid);
         let found = store.get_chat(cid).await.unwrap().unwrap();
         assert_eq!(found.title.as_deref(), Some("hello"));
+        let listed = store
+            .list_chats(
+                uid,
+                ChatListParams {
+                    status: Some("all".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        let deleted = store.delete_chat(cid).await.unwrap();
+        assert!(deleted);
+        assert!(store.get_chat(cid).await.unwrap().is_none());
     }
 
     #[tokio::test]
-    async fn mock_chat_store_list_messages() {
-        let store = MockChatStore::default();
-        let cid = Uuid::now_v7();
-        store
-            .insert_message(MessageRecord {
-                id: Uuid::now_v7(),
-                chat_id: cid,
-                user_id: Uuid::now_v7(),
-                parent_id: None,
-                role: "user".into(),
-                content: serde_json::json!("hi"),
-                done: None,
-            })
-            .await;
-        let msgs = store.list_messages(cid).await.unwrap();
-        assert_eq!(msgs.len(), 1);
-        assert_eq!(msgs[0].role, "user");
-    }
-
-    #[tokio::test]
-    async fn mock_chat_store_missing() {
+    async fn mock_chat_missing_returns_none() {
         let store = MockChatStore::default();
         assert!(store.get_chat(Uuid::now_v7()).await.unwrap().is_none());
     }
+
+    #[tokio::test]
+    async fn mock_chat_archive_and_pin() {
+        let store = MockChatStore::default();
+        let uid = Uuid::now_v7();
+        let cid = Uuid::now_v7();
+        let now = Utc::now();
+        store
+            .create_chat(ChatRecord {
+                id: cid,
+                user_id: uid,
+                title: Some("test".into()),
+                chat: serde_json::json!({}),
+                current_message_id: None,
+                folder_id: None,
+                share_id: None,
+                archived_at: None,
+                meta: None,
+                created_at: now,
+                updated_at: now,
+            })
+            .await
+            .unwrap();
+        let archived = store.archive_chat(cid, true).await.unwrap().unwrap();
+        assert!(archived.archived_at.is_some());
+        let unarchived = store.archive_chat(cid, false).await.unwrap().unwrap();
+        assert!(unarchived.archived_at.is_none());
+        let toggled = store.toggle_pin(cid).await.unwrap().unwrap();
+        let pinned = toggled
+            .meta
+            .as_ref()
+            .and_then(|m| m.get("pinned")?.as_bool())
+            .unwrap();
+        assert!(pinned);
+        let toggled2 = store.toggle_pin(cid).await.unwrap().unwrap();
+        let unpinned = toggled2
+            .meta
+            .as_ref()
+            .and_then(|m| m.get("pinned")?.as_bool())
+            .unwrap();
+        assert!(!unpinned);
+    }
+
+    #[tokio::test]
+    async fn mock_chat_list_filters() {
+        let store = MockChatStore::default();
+        let uid = Uuid::now_v7();
+        let now = Utc::now();
+        for i in 0..5 {
+            store
+                .create_chat(ChatRecord {
+                    id: Uuid::now_v7(),
+                    user_id: uid,
+                    title: Some(format!("chat {i}")),
+                    chat: serde_json::json!({}),
+                    current_message_id: None,
+                    folder_id: None,
+                    share_id: None,
+                    archived_at: None,
+                    meta: None,
+                    created_at: now,
+                    updated_at: now,
+                })
+                .await
+                .unwrap();
+        }
+        let all = store
+            .list_chats(
+                uid,
+                ChatListParams {
+                    status: Some("all".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(all.len(), 5);
+        let paged = store
+            .list_chats(
+                uid,
+                ChatListParams {
+                    page: Some(1),
+                    limit: Some(2),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(paged.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn mock_chat_cross_user_ownership() {
+        let store = MockChatStore::default();
+        let uid_a = Uuid::now_v7();
+        let uid_b = Uuid::now_v7();
+        let now = Utc::now();
+        store
+            .create_chat(ChatRecord {
+                id: Uuid::now_v7(),
+                user_id: uid_a,
+                title: Some("A's chat".into()),
+                chat: serde_json::json!({}),
+                current_message_id: None,
+                folder_id: None,
+                share_id: None,
+                archived_at: None,
+                meta: None,
+                created_at: now,
+                updated_at: now,
+            })
+            .await
+            .unwrap();
+        let a_list = store
+            .list_chats(uid_a, ChatListParams::default())
+            .await
+            .unwrap();
+        assert_eq!(a_list.len(), 1);
+        let b_list = store
+            .list_chats(uid_b, ChatListParams::default())
+            .await
+            .unwrap();
+        assert_eq!(b_list, []);
+    }
+
+    // ── MessageStore mock tests ────────────────────────────────────────
+
+    #[tokio::test]
+    async fn mock_message_append_and_list() {
+        let store = MockMessageStore::default();
+        let cid = Uuid::now_v7();
+        let mid = Uuid::now_v7();
+        let now = Utc::now();
+        store
+            .append_message(MessageRecord {
+                id: mid,
+                chat_id: cid,
+                user_id: None,
+                parent_id: None,
+                role: "user".into(),
+                content: Some(serde_json::json!("hi")),
+                output: None,
+                model_id: None,
+                files: None,
+                sources: None,
+                meta: None,
+                usage: None,
+                error: None,
+                status_history: None,
+                done: None,
+                created_at: now,
+                updated_at: now,
+            })
+            .await
+            .unwrap();
+        let msgs = store.list_messages(cid).await.unwrap();
+        assert_eq!(msgs.len(), 1);
+        assert_eq!(msgs[0].role, "user");
+        let found = store.get_message(mid).await.unwrap().unwrap();
+        assert_eq!(found.id, mid);
+    }
+
+    // ── ModelStore mock tests ──────────────────────────────────────────
+
+    #[tokio::test]
+    async fn mock_model_crud_roundtrip() {
+        let store = MockModelStore::default();
+        let uid = Uuid::now_v7();
+        let now = Utc::now();
+        let rec = ModelRecord {
+            id: "test-model-1".into(),
+            user_id: uid,
+            base_model_id: Some("gpt-4".into()),
+            name: "Test Model".into(),
+            meta: None,
+            params: None,
+            is_active: true,
+            created_at: now,
+            updated_at: now,
+        };
+        store.create_model(rec).await.unwrap();
+        let found = store.get_model("test-model-1").await.unwrap().unwrap();
+        assert_eq!(found.name, "Test Model");
+        let listed = store.list_models().await.unwrap();
+        assert_eq!(listed.len(), 1);
+        let toggled = store.toggle_model("test-model-1").await.unwrap().unwrap();
+        assert!(!toggled.is_active);
+        let gone = store.delete_model("test-model-1").await.unwrap();
+        assert!(gone);
+        assert!(store.get_model("test-model-1").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn mock_model_missing_returns_none() {
+        let store = MockModelStore::default();
+        assert!(store.get_model("no-such-model").await.unwrap().is_none());
+        assert!(!store.delete_model("no-such-model").await.unwrap());
+    }
+
+    // ── UserStore tests (existing) ─────────────────────────────────────
 
     #[tokio::test]
     async fn mock_user_store_get_by_id() {
