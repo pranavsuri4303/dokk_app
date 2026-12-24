@@ -140,7 +140,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:16
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: dokk_test
           POSTGRES_PASSWORD: dokk_test_pw
@@ -181,7 +181,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:16
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: dokk_smoke
           POSTGRES_PASSWORD: dokk_smoke_pw

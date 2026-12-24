@@ -2,7 +2,7 @@
 # Ephemeral dev credentials — not secrets. Usage: make db-up, then make server.
 services:
   db:
-    image: pgvector/pgvector:16
+    image: pgvector/pgvector:pg16
     container_name: dokk-dev-pg
     environment:
       POSTGRES_USER: dokk
