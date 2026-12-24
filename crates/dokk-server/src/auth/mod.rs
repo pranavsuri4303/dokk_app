@@ -10,3 +10,8 @@ pub mod passwords;
 pub mod sessions;
 pub mod sessions_types;
 pub mod tokens;
+
+#[cfg(test)]
+mod flow_tests;
+#[cfg(test)]
+mod flow_tests_account;
