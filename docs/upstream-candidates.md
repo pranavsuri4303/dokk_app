@@ -25,7 +25,8 @@ to open-webui), combinations allowed.
   inventory is re-verified when the 0.6 slices land.
 - Dokk resolution: normalize ns→s in `dokk-owui` pins resource; FFI record
   names unit-explicit (R5). Status: `upstream-candidate` (pending 1.2 lane
-  implementation).
+  implementation). Owned server: `resource_pins.pinned_at` is
+  `timestamptz`; ns never reaches storage (`docs/plans/owned-server-v0.md`, S2).
 
 ## UC-2 — Unknown/inaccessible chat GET/POST returns 401, not 404
 
@@ -97,6 +98,8 @@ to open-webui), combinations allowed.
   reconcile from server truth. That read (and the toggle itself) can 401
   with the generic `'Something went wrong :/'` detail — handle per UC-2,
   route-scoped. Status: `upstream-candidate` (idempotent pin/unpin).
+  Owned server: explicit pin/unpin routes + one `resource_pins` mechanism
+  including chats (v0 plan, S6).
 
 ## UC-4 — Chat list `sort_by` silently ignores unknown values
 
@@ -139,6 +142,8 @@ to open-webui), combinations allowed.
   `access_control` (owner-only `{}` or scoped grants); normalize at the owui
   layer and surface a privacy affordance natively (P1). **Blocking review
   rule for multi-user lanes.** Status: `upstream-candidate` (private-by-default).
+  Owned server: native `access_grants`, private-by-default from day one —
+  root fix (v0 plan, S2).
 
 ## UC-8 — Completions 404s for client-fabricated chat ids; vendor-native new-chat path is `parent_id:null` without `chat_id`
 
@@ -181,7 +186,72 @@ to open-webui), combinations allowed.
   tracked as TD-6. Status: `improved` (Dokk-native socket streaming +
   explicit TD-4 verdict in completions.json x-dokk-note) +
   `upstream-candidate` (REST SSE should carry the delta stream or the
-  socket-only routing should be documented).
+  socket-only routing should be documented). Owned server: REST SSE
+  streams real deltas — fixed at the root (v0 plan, S4); clients stay
+  socket-first until updated.
+
+## UC-10 — Storage-layer timestamp chaos (s / ms / ns + read-time normalization)
+
+- Evidence: `models/chat_messages.py:43-61` (`_normalize_timestamp` divides
+  by 1000 when `> 10_000_000_000`), `:311-312` (created_at ms for analytics)
+  vs `:444` (updated_at always seconds); `models/chats.py:749-750` (chat row
+  seconds) vs the ms wire contract; `models/messages.py:185` (channel
+  messages `time_ns`); `models/pins.py:60` (ns); `models/chats.py:221`
+  (`timer_at` ns).
+- Why it's odd: three units across one storage layer, with a heuristic
+  read-time repair — a value written in the wrong unit is silently
+  reinterpreted, and analytics straddle both ranges (`chat_messages.py:2200`).
+- Dokk resolution: owned server stores `timestamptz` exclusively; unit
+  conversion happens only at the wire edge (contract v1: message SECONDS,
+  chat MILLISECONDS). Status: `upstream-candidate` (owned-server fix, v0
+  plan S2).
+
+## UC-11 — No referential integrity; manual cascade orchestration
+
+- Evidence: `models/auths.py:27-37` (auth↔user coupled by convention, no
+  FK); bare `user_id` Text columns across resource tables;
+  `models/users.py:916-952` (user deletion manually traverses chats,
+  comments, notifications, views, pins, grants, tasks, memberships).
+- Why it's odd: integrity lives in application code; a missed table in the
+  deletion walk orphans rows, and polymorphic joins have no CHECKs.
+- Dokk resolution: real FKs with deliberate ON DELETE behavior on every
+  relationship; CHECK constraints on polymorphic type columns. Status:
+  `upstream-candidate` (owned-server fix, v0 plan S2).
+
+## UC-12 — JSON grab-bag columns hold queried/structured data
+
+- Evidence: `models/chats.py:195-248` (`meta` queried via subscript:
+  `internal`, `parent_chat_id`, `type`, `folder_status`, …);
+  `models/chat_messages.py:272-319` (`data` stores `childrenIds` redundantly
+  while reads reconstruct it from parent links, `:593-604`);
+  `models/files.py:18-31` (`data.content` can be megabytes; reads need
+  `defer(File.data)`); `models/users.py:150-188` (`oauth`/`scim` queried via
+  subscript).
+- Why it's odd: index-hostile queries, redundant DAG state that can drift,
+  and row bloat that forces column-deferral hacks.
+- Dokk resolution: queried fields become columns; `childrenIds` derived,
+  never stored; extracted file content out of the metadata row; identity
+  providers a proper table when OAuth lands. Status: `upstream-candidate`
+  (owned-server fix, v0 plan S2/S6).
+
+## UC-13 — Fresh-schema baggage bundle (keys, locking, tags, soft-delete, avatar)
+
+- Evidence: `models/users.py:961` (inserting an API key deletes the old one
+  — one key per user); `models/auths.py:278-295` (`session_stamp`
+  compare-and-swap fails if any concurrent write touches password/stamp/mfa);
+  `models/tags.py:84` (tag id derived from sanitized name; composite PK
+  `(id, user_id)`); soft-delete inconsistency (`users.py:182-183`
+  archived_at/by vs `channels.py:61-65` archived+deleted vs `chats.py:207`
+  bare `archived` bool); `models/users.py:191,236-240`
+  (`profile_image_url` defaults to a route pattern, not a URL).
+- Why it's odd: each forces workaround code (key rotation destroys
+  integrations, CAS retries, rename-unsafe tag ids, three delete semantics,
+  avatar URLs that are actually API routes).
+- Dokk resolution: multiple named keys + individual revocation;
+  `credentials.version` optimistic concurrency; uuid tag PK +
+  `unique(user_id, name)`; one soft-delete pattern (`archived_at`);
+  avatar = real URL or file reference. Status: `upstream-candidate`
+  (owned-server fixes, v0 plan S2/S3).
 
 > Provenance: head-start J1 mining drafts (2026-12-23; 302/302 draft
 > file:line refs machine-verified). Register citations re-verified against
