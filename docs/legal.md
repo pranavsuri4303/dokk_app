@@ -50,3 +50,15 @@ OWUI license terms (`vendor/open-webui/LICENSE`, "Open WebUI License"):
   code; its terms apply to the hosted service only.
 - Mac Ollama, Tailscale, model-provider APIs: separate services with their
   own terms; not relicensed by this file.
+
+## Bundled fonts (OFL)
+
+- **Inter Variable** (`design/fonts/Inter-Variable.ttf`): SIL OFL 1.1,
+  copyright The Inter Project Authors. Copied from `vendor/open-webui`
+  distribution. Inter is the web/UI system font stack.
+- **JetBrains Mono** (`design/fonts/JetBrainsMono-{Regular,Bold}.ttf`):
+  SIL OFL 1.1, copyright JetBrains s.r.o. Bundled for code rendering on all
+  platforms — SF Mono cannot be redistributed. Downloaded from the official
+  GitHub repository (`github.com/JetBrains/JetBrainsMono`).
+- Full license details in `design/fonts/OFL.txt`. OFL permits bundling,
+  embedding, and redistribution with free and commercial software.

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dokk.dev/design/tokens.schema.json",
-  "title": "Dokk Design Tokens v2",
-  "description": "Schema for design/tokens.json — three-layer (primitive → semantic → component) design tokens with paired surface/on-* semantic roles for structural contrast validation.",
+  "title": "Dokk Design Tokens v3",
+  "description": "Schema for design/tokens.json — three-layer (primitive → semantic → component) design tokens with paired surface/on-* roles for structural contrast validation.",
   "type": "object",
   "required": ["meta", "color", "spacing", "radius", "font"],
   "properties": {
@@ -72,6 +72,38 @@
             }
           },
           "additionalProperties": false
+        },
+        "component": {
+          "type": "object",
+          "required": ["light", "dark", "contrastPairs"],
+          "properties": {
+            "light": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {"type": "string"},
+              "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+            },
+            "dark": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {"type": "string"},
+              "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+            },
+            "contrastPairs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["surface", "on"],
+                "properties": {
+                  "surface": {"type": "string"},
+                  "on": {"type": "string"},
+                  "threshold": {"type": "number"}
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -114,6 +146,20 @@
           "type": "object",
           "minProperties": 1,
           "additionalProperties": {"type": "string"},
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        },
+        "spring": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["response", "dampingFraction"],
+            "properties": {
+              "response": {"type": "number"},
+              "dampingFraction": {"type": "number"}
+            },
+            "additionalProperties": false
+          },
           "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
         }
       },
@@ -266,6 +312,76 @@
             "additionalProperties": false
           },
           "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "component": {
+      "type": "object",
+      "properties": {
+        "button": {
+          "type": "object",
+          "required": ["height", "paddingX", "paddingY", "radius", "font"],
+          "properties": {
+            "height": {"type": "number"},
+            "paddingX": {"type": "number"},
+            "paddingY": {"type": "number"},
+            "radius": {"type": "string"},
+            "font": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "input": {
+          "type": "object",
+          "required": ["height", "paddingX", "radius", "border", "font"],
+          "properties": {
+            "height": {"type": "number"},
+            "paddingX": {"type": "number"},
+            "radius": {"type": "string"},
+            "border": {"type": "string"},
+            "font": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "card": {
+          "type": "object",
+          "required": ["radius", "padding", "elevation"],
+          "properties": {
+            "radius": {"type": "string"},
+            "padding": {"type": "number"},
+            "elevation": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "sidebarItem": {
+          "type": "object",
+          "required": ["height", "paddingX", "radius"],
+          "properties": {
+            "height": {"type": "number"},
+            "paddingX": {"type": "number"},
+            "radius": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "chatBubble": {
+          "type": "object",
+          "required": ["radius", "paddingX", "paddingY", "maxWidth"],
+          "properties": {
+            "radius": {"type": "string"},
+            "paddingX": {"type": "number"},
+            "paddingY": {"type": "number"},
+            "maxWidth": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "emptyState": {
+          "type": "object",
+          "required": ["iconSize", "gap"],
+          "properties": {
+            "iconSize": {"type": "number"},
+            "gap": {"type": "number"}
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

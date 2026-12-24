@@ -82,24 +82,43 @@ _self_test()
 # -- pair enumeration from contrastPairs ----------------------------------------
 
 
-def enumerate_pairs(semantic: dict) -> list[tuple[str, str, str, float]]:
-    """Return (label, fg, bg, threshold) from the contrastPairs array in semantic.
+def enumerate_pairs(semantic: dict, component: dict | None = None) -> list[tuple[str, str, str, float]]:
+    """Return (label, fg, bg, threshold) from contrastPairs arrays.
 
-    Reads color.semantic.contrastPairs which defines explicit (surface, on, threshold?)
-    triples. For each pair, checks both light and dark modes.
+    Reads color.semantic.contrastPairs and (if present) color.component.contrastPairs.
+    For each pair, checks both light and dark modes. Surface/on references are resolved
+    against their owning section first, then fall back to the semantic section (for
+    cross-references like border on background).
     Default threshold is 4.5 (WCAG AA text).
     """
     pairs: list[tuple[str, str, str, float]] = []
-    contrast_pairs = semantic.get("contrastPairs", [])
 
-    for mode in ("light", "dark"):
-        colors = semantic[mode]
-        for entry in contrast_pairs:
-            surface_role = entry["surface"]
-            on_role = entry["on"]
-            threshold = float(entry.get("threshold", 4.5))
-            label = f"{on_role}/{surface_role} ({mode})"
-            pairs.append((label, colors[on_role], colors[surface_role], threshold))
+    def add_pairs(colors_section: dict, contrast_pairs: list, label_prefix: str, semantic_colors: dict | None = None) -> None:
+        if not isinstance(contrast_pairs, list):
+            return
+        for mode in ("light", "dark"):
+            colors = colors_section[mode]
+            for entry in contrast_pairs:
+                surface_role = entry["surface"]
+                on_role = entry["on"]
+                threshold = float(entry.get("threshold", 4.5))
+                on_color = colors.get(on_role)
+                if on_color is None and semantic_colors is not None:
+                    on_color = semantic_colors[mode].get(on_role)
+                surface_color = colors.get(surface_role)
+                if surface_color is None and semantic_colors is not None:
+                    surface_color = semantic_colors[mode].get(surface_role)
+                if on_color is None or surface_color is None:
+                    continue
+                if on_color == "transparent" or surface_color == "transparent":
+                    continue
+                label = f"{label_prefix}{on_role}/{surface_role} ({mode})"
+                pairs.append((label, on_color, surface_color, threshold))
+
+    add_pairs(semantic, semantic.get("contrastPairs", []), "")
+
+    if isinstance(component, dict) and "light" in component and "dark" in component:
+        add_pairs(component, component.get("contrastPairs", []), "comp:", semantic)
 
     return pairs
 
@@ -181,7 +200,8 @@ def main() -> None:
 
     tokens = json.loads(TOKENS_PATH.read_text(encoding="utf-8"))
     semantic = tokens["color"]["semantic"]
-    pairs = enumerate_pairs(semantic)
+    component = tokens["color"].get("component")
+    pairs = enumerate_pairs(semantic, component)
 
     failures: list[str] = []
     for label, fg, bg, threshold in pairs:
@@ -209,17 +229,22 @@ def main() -> None:
                 continue
             # Find which role and mode this fg belongs to
             for mode in ("light", "dark"):
-                for role, val in updated["color"]["semantic"][mode].items():
-                    if val == fg and f"{role}/" in label and f"({mode})" in label:
-                        parts = label.split("/")
-                        fg_role = parts[0]
-                        if role == fg_role:
-                            updated["color"]["semantic"][mode][role] = adjusted
-                            adjustments.append(
-                                f"  {role} ({mode}): {fg} -> {adjusted} "
-                                f"(ratio {ratio:.2f} -> {contrast_ratio(adjusted, bg):.2f})"
-                            )
-                            break
+                # Check both semantic and component color sections
+                for color_section in ("semantic", "component"):
+                    section = updated["color"].get(color_section)
+                    if not isinstance(section, dict):
+                        continue
+                    for role, val in section[mode].items():
+                        if val == fg and f"{role}/" in label and f"({mode})" in label:
+                            parts = label.split("/")
+                            fg_role = parts[0].removeprefix("comp:")
+                            if role == fg_role:
+                                section[mode][role] = adjusted
+                                adjustments.append(
+                                    f"  {color_section}.{role} ({mode}): {fg} -> {adjusted} "
+                                    f"(ratio {ratio:.2f} -> {contrast_ratio(adjusted, bg):.2f})"
+                                )
+                                break
         if adjustments:
             TOKENS_PATH.write_text(
                 json.dumps(updated, indent=2, ensure_ascii=False) + "\n",

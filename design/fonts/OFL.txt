@@ -1,0 +1,24 @@
+# Font License Notices
+
+## Inter Variable
+
+Inter is copyright (c) 2016-2020 The Inter Project Authors.
+Licensed under the SIL Open Font License, Version 1.1.
+Full license text: https://scripts.sil.org/OFL
+
+Inter-Variable.ttf is bundled from the Open WebUI vendor distribution
+(`vendor/open-webui/static/assets/fonts/Inter-Variable.ttf`).
+
+## JetBrains Mono
+
+JetBrains Mono is copyright (c) 2020 JetBrains s.r.o.
+Licensed under the SIL Open Font License, Version 1.1.
+Full license text: https://scripts.sil.org/OFL
+
+JetBrainsMono-Regular.ttf and JetBrainsMono-Bold.ttf are bundled from
+the official JetBrains Mono GitHub repository:
+https://github.com/JetBrains/JetBrainsMono
+
+OFL license terms permit bundling, embedding, and redistribution
+with both free and commercial software, provided the font files are
+not sold on their own.

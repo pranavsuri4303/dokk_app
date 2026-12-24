@@ -46,8 +46,8 @@ def check_ident(kind: str, key: str, where: str) -> None:
 
 
 def check_hex(kind: str, key: str, value: str, where: str) -> None:
-    if not isinstance(value, str) or not HEX_RE.match(value):
-        fail(f"{kind} '{key}' in {where} must be a lowercase hex string #RRGGBB, got {value!r}")
+    if not isinstance(value, str) or (not HEX_RE.match(value) and value != "transparent"):
+        fail(f"{kind} '{key}' in {where} must be a lowercase hex string #RRGGBB (or 'transparent'), got {value!r}")
 
 
 def check_number(kind: str, key: str, value: object, where: str) -> float:
@@ -57,7 +57,6 @@ def check_number(kind: str, key: str, value: object, where: str) -> float:
 
 
 def fmt_num(value: float) -> str:
-    """Render a number without a trailing .0 for integral values."""
     if value == int(value):
         return str(int(value))
     return repr(value)
@@ -71,20 +70,6 @@ def hex_to_u32(value: str) -> str:
 
 
 def validate_schema_instance(schema: object, instance: object, path: str = "$") -> list[str]:
-    """Validate *instance* against a JSON Schema *schema* (draft 2020-12 subset).
-
-    Coverage: type (string, number, integer, object, array, boolean),
-    required (array of strings), properties (object), additionalProperties
-    (boolean only — not object-schema), minProperties / minItems / maxItems
-    (integer), pattern (string regex), propertyNames (object with pattern
-    only), enum (array).
-
-    Gaps (by design — not needed for this schema): allOf/anyOf/oneOf,
-    $ref/$defs, additionalProperties as object-schema, if/then/else,
-    dependentRequired, dependentSchemas, format, const, items (tuple),
-    contains, minLength/maxLength, patternProperties, unevaluatedProperties.
-    """
-
     errors: list[str] = []
 
     def _err(msg: str) -> None:
@@ -114,56 +99,41 @@ def validate_schema_instance(schema: object, instance: object, path: str = "$") 
         if not type_ok:
             expected = s_type if isinstance(s_type, str) else " | ".join(s_type)
             _err(f"expected type {expected}, got {_type_name(instance)}")
-            return errors  # stop on type mismatch
+            return errors
 
     if isinstance(instance, dict):
-        # required
         for req_key in schema.get("required", []):
             if req_key not in instance:
                 _err(f"missing required property '{req_key}'")
-
-        # minProperties
         mins = schema.get("minProperties")
         if isinstance(mins, int) and len(instance) < mins:
             _err(f"expected at least {mins} properties, got {len(instance)}")
-
-        # propertyNames
         pn = schema.get("propertyNames")
         if isinstance(pn, dict) and "pattern" in pn:
             pn_re = re.compile(pn["pattern"])
             for k in instance:
                 if not pn_re.match(str(k)):
                     _err(f"property name '{k}' does not match pattern '{pn['pattern']}'")
-
-        # properties
         props = schema.get("properties")
         if isinstance(props, dict):
             for prop_key, prop_schema in props.items():
                 if prop_key in instance:
                     sub_errors = validate_schema_instance(prop_schema, instance[prop_key], f"{path}.{prop_key}")
                     errors.extend(sub_errors)
-
-        # additionalProperties
         ap = schema.get("additionalProperties")
         if ap is False:
             allowed = set(props.keys()) if isinstance(props, dict) else set()
             for k in instance:
                 if k not in allowed:
                     _err(f"additional property '{k}' not allowed")
-
-        # pattern (for string values in object context — edge case, not typically used)
         pat = schema.get("pattern")
         if isinstance(pat, str) and isinstance(instance, str):
             if not re.compile(pat).match(instance):
                 _err(f"value '{instance}' does not match pattern '{pat}'")
-
-        # enum
         enum_vals = schema.get("enum")
         if isinstance(enum_vals, list):
             if instance not in enum_vals:
                 _err(f"value {instance!r} not in enum {enum_vals}")
-
-        # nested additionalProperties as schema (when values are discrete types)
         if isinstance(ap, dict) and ap.get("type"):
             allowed_props = set(props.keys()) if isinstance(props, dict) else set()
             for k, v in instance.items():
@@ -229,9 +199,7 @@ def _type_name(instance: object) -> str:
     return type(instance).__name__
 
 
-# ── old-name → new-name alias map for backward-compatible Swift API ──────
-# These aliases let existing Swift consumers (e.g. DokkTheme.Palette.text)
-# compile unchanged while the canonical names follow M3 on-* pairing.
+# ── alias map ────────────────────────────────────────────────────────────
 
 OLD_NAME_ALIASES: dict[str, str] = {
     "text": "onBackground",
@@ -244,20 +212,17 @@ OLD_NAME_ALIASES: dict[str, str] = {
     "citationBackground": "citationSurface",
 }
 
-
-# ── appleTextStyle → SwiftUI Font.TextStyle mapping ──────────────────────
-
 APPLE_TEXT_STYLE_SWIFT: dict[str, str] = {
     "caption": ".caption",
     "body": ".body",
     "headline": ".headline",
     "title2": ".title2",
     "title": ".title",
+    "largeTitle": ".largeTitle",
 }
 
 
 def validate_flat_number_map(section: object, label: str, required: bool = True) -> None:
-    """Validate a top-level object whose values are all numbers."""
     if section is None:
         if required:
             fail(f"tokens.json must define a '{label}' object")
@@ -272,39 +237,33 @@ def validate_flat_number_map(section: object, label: str, required: bool = True)
 
 
 def validate_layout(layout: object) -> None:
-    """Validate the layout section (optional nested objects)."""
     if layout is None:
         return
     if not isinstance(layout, dict):
         fail("tokens.json 'layout' must be an object")
-
     window = layout.get("window")
     if isinstance(window, dict):
         for field in ("minWidth", "idealWidth", "minHeight", "idealHeight"):
             if field not in window:
                 fail(f"layout.window must define '{field}'")
             check_number("layout.window", field, window[field], "layout.window")
-
     sign_in = layout.get("signIn")
     if isinstance(sign_in, dict):
         for field in ("fieldMaxWidth", "buttonMaxWidth"):
             if field not in sign_in:
                 fail(f"layout.signIn must define '{field}'")
             check_number("layout.signIn", field, sign_in[field], "layout.signIn")
-
     sidebar = layout.get("sidebar")
     if isinstance(sidebar, dict):
         for field in ("minWidth", "maxWidth", "defaultWidth"):
             if field not in sidebar:
                 fail(f"layout.sidebar must define '{field}'")
             check_number("layout.sidebar", field, sidebar[field], "layout.sidebar")
-
     content = layout.get("content")
     if isinstance(content, dict):
         if "maxWidth" not in content:
             fail("layout.content must define 'maxWidth'")
         check_number("layout.content", "maxWidth", content["maxWidth"], "layout.content")
-
     breakpoints = layout.get("breakpoints")
     if isinstance(breakpoints, dict):
         for key, value in breakpoints.items():
@@ -322,7 +281,6 @@ def load_tokens() -> dict:
     if not isinstance(tokens, dict):
         fail("tokens.json must be a JSON object")
 
-    # Schema validation (minimal JSON Schema validator — stdlib only)
     if SCHEMA_PATH.is_file():
         try:
             schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -359,7 +317,6 @@ def load_tokens() -> dict:
             check_ident("semantic role", role, f"color.semantic.{mode}")
             check_hex("semantic color", role, value, f"color.semantic.{mode}")
 
-    # Validate contrastPairs
     contrast_pairs = semantic.get("contrastPairs")
     if not isinstance(contrast_pairs, list) or not contrast_pairs:
         fail("color.semantic must define a non-empty 'contrastPairs' array")
@@ -378,6 +335,18 @@ def load_tokens() -> dict:
         if threshold is not None:
             check_number("contrastPairs threshold", f"[{i}]", threshold, "contrastPairs")
 
+    # Validate component colors (optional)
+    component_colors = color.get("component")
+    if isinstance(component_colors, dict):
+        if "light" not in component_colors or "dark" not in component_colors:
+            fail("color.component must define 'light' and 'dark' if present")
+        if list(component_colors["light"].keys()) != list(component_colors["dark"].keys()):
+            fail("color.component.light and color.component.dark must define the same role names, in the same order")
+        for mode in ("light", "dark"):
+            for role, value in component_colors[mode].items():
+                check_ident("component color role", role, f"color.component.{mode}")
+                check_hex("component color", role, value, f"color.component.{mode}")
+
     for family, scale in primitive.items():
         check_ident("primitive family", family, "color.primitive")
         if not isinstance(scale, dict) or not scale:
@@ -389,14 +358,11 @@ def load_tokens() -> dict:
 
     for group in ("spacing", "radius"):
         validate_flat_number_map(tokens.get(group), group, required=True)
-
-    # Optional categories.
     for group in ("borderWidth", "iconSize", "opacity", "zIndex"):
         validate_flat_number_map(tokens.get(group), group, required=False)
     validate_layout(tokens.get("layout"))
     validate_flat_number_map(tokens.get("lineHeight"), "lineHeight", required=False)
 
-    # motion
     motion = tokens.get("motion")
     if isinstance(motion, dict):
         duration = motion.get("duration")
@@ -410,8 +376,17 @@ def load_tokens() -> dict:
                 check_ident("motion.easing", key, "motion.easing")
                 if not isinstance(value, str):
                     fail(f"motion.easing.{key} must be a string")
+        spring = motion.get("spring")
+        if isinstance(spring, dict):
+            for key, value in spring.items():
+                check_ident("motion.spring", key, "motion.spring")
+                if not isinstance(value, dict):
+                    fail(f"motion.spring.{key} must be an object")
+                for field in ("response", "dampingFraction"):
+                    if field not in value:
+                        fail(f"motion.spring.{key} must define '{field}'")
+                    check_number("motion.spring", f"{key}.{field}", value[field], f"motion.spring.{key}")
 
-    # elevation
     elevation = tokens.get("elevation")
     if isinstance(elevation, dict):
         shadow = elevation.get("shadow")
@@ -421,7 +396,6 @@ def load_tokens() -> dict:
                 if not isinstance(value, str):
                     fail(f"elevation.shadow.{key} must be a string")
 
-    # density
     density = tokens.get("density")
     if isinstance(density, dict):
         multipliers = density.get("multipliers")
@@ -435,7 +409,6 @@ def load_tokens() -> dict:
                 check_ident("density.rowHeight", key, "density.rowHeight")
                 check_number("density.rowHeight", key, value, "density.rowHeight")
 
-    # hitTarget
     hit_target = tokens.get("hitTarget")
     if isinstance(hit_target, dict):
         for key in ("apple", "web"):
@@ -470,7 +443,28 @@ def load_tokens() -> dict:
         line_heights = tokens.get("lineHeight")
         if isinstance(line_height, str) and isinstance(line_heights, dict) and line_height not in line_heights:
             fail(f"font.style.{name}.lineHeight references unknown lineHeight {line_height!r}")
+
+    # Validate component anatomy (optional)
+    comp_anatomy = tokens.get("component")
+    if isinstance(comp_anatomy, dict):
+        for comp_name, comp_spec in comp_anatomy.items():
+            check_ident("component", comp_name, "component")
+            if not isinstance(comp_spec, dict):
+                fail(f"component.{comp_name} must be an object")
+
     return tokens
+
+
+# ── Swift emitter ────────────────────────────────────────────────────────
+
+
+def _swift_comp_color(cname: str, value: str, light: dict, dark: dict) -> str:
+    if value == "transparent":
+        return f"        public static let {cname}: Color = .clear"
+    return (
+        f"        public static let {cname}: Color = "
+        f"DokkTheme.dynamicColor(light: {hex_to_u32(light[cname])}, dark: {hex_to_u32(dark[cname])})"
+    )
 
 
 def render_swift(tokens: dict) -> str:
@@ -479,6 +473,9 @@ def render_swift(tokens: dict) -> str:
     light = semantic["light"]
     dark = semantic["dark"]
     font = tokens["font"]
+    motion = tokens.get("motion")
+    comp_colors = tokens["color"].get("component")
+    comp_anatomy = tokens.get("component")
 
     out: list[str] = []
     add = out.append
@@ -538,14 +535,12 @@ def render_swift(tokens: dict) -> str:
     add("    /// Old names are retained as aliases for backward compatibility (D2).")
     add("    public enum Palette {")
 
-    # Emit canonical M3 names.
     for role in light:
         add(
             f"        public static let {role}: Color = "
             f"DokkTheme.dynamicColor(light: {hex_to_u32(light[role])}, dark: {hex_to_u32(dark[role])})"
         )
 
-    # Emit old-name aliases as computed properties.
     alias_added = False
     for old_name, new_name in OLD_NAME_ALIASES.items():
         if new_name in light:
@@ -572,7 +567,6 @@ def render_swift(tokens: dict) -> str:
     add("    }")
     add("")
 
-    # borderWidth
     border_width = tokens.get("borderWidth")
     if isinstance(border_width, dict) and border_width:
         add("    /// Stroke widths in points.")
@@ -582,7 +576,6 @@ def render_swift(tokens: dict) -> str:
         add("    }")
         add("")
 
-    # iconSize
     icon_size = tokens.get("iconSize")
     if isinstance(icon_size, dict) and icon_size:
         add("    /// Standard icon sizes in points.")
@@ -592,8 +585,6 @@ def render_swift(tokens: dict) -> str:
         add("    }")
         add("")
 
-    # motion
-    motion = tokens.get("motion")
     if isinstance(motion, dict):
         add("    /// Motion tokens: durations in ms and easing curves.")
         add("    public enum Motion {")
@@ -611,10 +602,19 @@ def render_swift(tokens: dict) -> str:
             for key, value in easing.items():
                 add(f"            public static let {key}: String = \"{value}\"")
             add("        }")
+        spring = motion.get("spring")
+        if isinstance(spring, dict):
+            add("        /// Spring configurations for spring animations.")
+            add("        public enum Spring {")
+            for key, spec in spring.items():
+                r = fmt_num(float(spec["response"]))
+                d = fmt_num(float(spec["dampingFraction"]))
+                add(f"            public static let {key}Response: Double = {r}")
+                add(f"            public static let {key}Damping: Double = {d}")
+            add("        }")
         add("    }")
         add("")
 
-    # opacity
     opacity = tokens.get("opacity")
     if isinstance(opacity, dict) and opacity:
         add("    /// Opacity tokens for disabled, overlay, and pressed states.")
@@ -624,7 +624,6 @@ def render_swift(tokens: dict) -> str:
         add("    }")
         add("")
 
-    # lineHeight
     line_height = tokens.get("lineHeight")
     if isinstance(line_height, dict) and line_height:
         add("    /// Line-height multipliers per font size role.")
@@ -634,7 +633,6 @@ def render_swift(tokens: dict) -> str:
         add("    }")
         add("")
 
-    # elevation
     elevation = tokens.get("elevation")
     if isinstance(elevation, dict):
         shadow = elevation.get("shadow")
@@ -649,7 +647,6 @@ def render_swift(tokens: dict) -> str:
             add("    }")
             add("")
 
-    # zIndex
     z_index = tokens.get("zIndex")
     if isinstance(z_index, dict) and z_index:
         add("    /// Z-index ordering tokens.")
@@ -659,7 +656,6 @@ def render_swift(tokens: dict) -> str:
         add("    }")
         add("")
 
-    # density
     density = tokens.get("density")
     if isinstance(density, dict):
         add("    /// Density tokens: spacing multipliers and base row heights.")
@@ -679,7 +675,6 @@ def render_swift(tokens: dict) -> str:
         add("    }")
         add("")
 
-    # hitTarget
     hit_target = tokens.get("hitTarget")
     if isinstance(hit_target, dict):
         add("    /// Minimum interactive hit-target sizes in points/pt.")
@@ -689,7 +684,6 @@ def render_swift(tokens: dict) -> str:
         add("    }")
         add("")
 
-    # layout
     layout = tokens.get("layout")
     if isinstance(layout, dict):
         add("    /// Window, sidebar, content, and breakpoint layout metrics.")
@@ -729,8 +723,9 @@ def render_swift(tokens: dict) -> str:
     add("    // MARK: - Typography")
     add("")
     add("    /// Composed font styles from the token type ramp.")
-    add("    /// On Apple platforms, semantic roles resolve to platform text styles")
-    add("    /// (macOS body 13pt vs iOS 17pt); code uses fixed sizes for monospace parity.")
+    add("    /// On Apple platforms, semantic roles resolve to platform text styles.")
+    add("    /// Code font uses Font.custom(\"JetBrains Mono\", size:) — register the font")
+    add("    /// in your app bundle (ATSApplicationFontsPath) or via CTFontManager at startup.")
     add("    public enum Fonts {")
     for name, spec in font["style"].items():
         apple_style = spec.get("appleTextStyle")
@@ -738,37 +733,103 @@ def render_swift(tokens: dict) -> str:
         is_mono = spec.get("family", "system") == "mono"
         if apple_style and not is_mono:
             swift_style = APPLE_TEXT_STYLE_SWIFT.get(apple_style, ".body")
-            add(
-                f"        public static let {name}: Font = "
-                f"Font{swift_style}.weight(.{weight})"
-            )
+            add(f"        public static let {name}: Font = Font{swift_style}.weight(.{weight})")
         elif is_mono:
             size = fmt_num(float(font["size"][spec["size"]]))
-            add(
-                f"        public static let {name}: Font = "
-                f".system(size: {size}, weight: .{weight}, design: .monospaced)"
-            )
+            add(f"        public static let {name}: Font = Font.custom(\"JetBrains Mono\", size: {size}).weight(.{weight})")
         else:
             size = fmt_num(float(font["size"][spec["size"]]))
-            add(
-                f"        public static let {name}: Font = "
-                f".system(size: {size}, weight: .{weight})"
-            )
+            add(f"        public static let {name}: Font = .system(size: {size}, weight: .{weight})")
     add("    }")
     add("}")
+
     add("")
     add("public extension Font {")
     for name in font["style"]:
         add(f"    static var dokk{name[0].upper()}{name[1:]}: Font {{ DokkTheme.Fonts.{name} }}")
     add("}")
+
+    # Component colors
+    if isinstance(comp_colors, dict) and comp_colors.get("light") and comp_colors.get("dark"):
+        comp_light = comp_colors["light"]
+        comp_dark = comp_colors["dark"]
+        add("")
+        add("// MARK: - Component Colors (v3)")
+        add("")
+        add("/// Component-level color tokens consuming semantic roles.")
+        add("/// 'transparent' values resolve to Color.clear.")
+        add("public enum ComponentColors {")
+        for role in comp_light:
+            add(_swift_comp_color(role, comp_light[role], comp_light, comp_dark))
+        add("}")
+
+    # Component anatomy
+    if isinstance(comp_anatomy, dict):
+        add("")
+        add("// MARK: - Component Anatomy (v3)")
+        add("")
+        add("/// Component anatomy specs: sizes, padding, radii, font references.")
+        add("/// String values name token keys (e.g. \"md\" → DokkTheme.Radius.md);")
+        add("/// numeric values are points/pt.")
+        add("public enum Component {")
+        for comp_name, comp_spec in comp_anatomy.items():
+            pascal = comp_name[0].upper() + comp_name[1:]
+            if pascal.isidentifier():
+                inner_name = pascal
+            else:
+                inner_name = f"_{comp_name}"
+            add(f"    public enum {inner_name}: @unchecked Sendable {{")
+            for key, value in comp_spec.items():
+                if isinstance(value, (int, float)):
+                    add(f"        public static let {key}: CGFloat = {fmt_num(float(value))}")
+                else:
+                    add(f"        public static let {key}: String = \"{value}\"")
+            add("    }")
+        add("}")
+
+    # Spring animation extensions
+    if isinstance(motion, dict) and isinstance(motion.get("spring"), dict):
+        spring_data = motion["spring"]
+        add("")
+        add("// MARK: - Spring Animation Extensions (v3)")
+        add("")
+        add("public extension Animation {")
+        for key, spec in spring_data.items():
+            r = fmt_num(float(spec["response"]))
+            d = fmt_num(float(spec["dampingFraction"]))
+            cap = key[0].upper() + key[1:]
+            add(f"    /// {key}: response {r}s, dampingFraction {d}")
+            add(f"    static var dokk{cap}: Animation {{")
+            add(f"        .spring(response: {r}, dampingFraction: {d})")
+            add(f"    }}")
+        add("}")
+
     add("")
     return "\n".join(out)
+
+
+# ── CSS emitter ──────────────────────────────────────────────────────────
+
+
+def _css_role(name: str) -> str:
+    """Convert camelCase to kebab-case."""
+    result: list[str] = []
+    for ch in name:
+        if ch.isupper() and result:
+            result.append("-")
+            result.append(ch.lower())
+        else:
+            result.append(ch.lower())
+    return "".join(result)
 
 
 def render_css(tokens: dict) -> str:
     meta = tokens["meta"]
     semantic = tokens["color"]["semantic"]
     font = tokens["font"]
+    motion = tokens.get("motion")
+    comp_colors = tokens["color"].get("component")
+    comp_anatomy = tokens.get("component")
 
     out: list[str] = []
     add = out.append
@@ -777,6 +838,30 @@ def render_css(tokens: dict) -> str:
     add(f"/* Source of truth: design/tokens.json ({meta['name']} v{meta['version']}). */")
     add(f"/* {meta['name']} design tokens — Regenerate with: make tokens */")
     add("")
+    add("/* Bundled fonts (OFL — see design/fonts/) */")
+    add("@font-face {")
+    add("  font-family: 'Inter';")
+    add("  src: url('/fonts/Inter-Variable.ttf') format('truetype-variations');")
+    add("  font-weight: 100 900;")
+    add("  font-style: oblique 0deg 12deg;")
+    add("  font-display: swap;")
+    add("}")
+    add("@font-face {")
+    add("  font-family: 'JetBrains Mono';")
+    add("  src: url('/fonts/JetBrainsMono-Regular.ttf') format('truetype');")
+    add("  font-weight: 400;")
+    add("  font-style: normal;")
+    add("  font-display: swap;")
+    add("}")
+    add("@font-face {")
+    add("  font-family: 'JetBrains Mono';")
+    add("  src: url('/fonts/JetBrainsMono-Bold.ttf') format('truetype');")
+    add("  font-weight: 700;")
+    add("  font-style: normal;")
+    add("  font-display: swap;")
+    add("}")
+    add("")
+
     add(":root {")
     add("  /* Color primitives */")
     for family, scale in tokens["color"]["primitive"].items():
@@ -796,7 +881,6 @@ def render_css(tokens: dict) -> str:
         add(f"  --dokk-radius-{key}: {fmt_num(float(value))}px;")
     add("")
 
-    # borderWidth
     border_width = tokens.get("borderWidth")
     if isinstance(border_width, dict) and border_width:
         add("  /* Border widths */")
@@ -804,7 +888,6 @@ def render_css(tokens: dict) -> str:
             add(f"  --dokk-borderWidth-{key}: {fmt_num(float(value))}px;")
         add("")
 
-    # iconSize
     icon_size = tokens.get("iconSize")
     if isinstance(icon_size, dict) and icon_size:
         add("  /* Icon sizes */")
@@ -812,8 +895,6 @@ def render_css(tokens: dict) -> str:
             add(f"  --dokk-iconSize-{key}: {fmt_num(float(value))}px;")
         add("")
 
-    # motion
-    motion = tokens.get("motion")
     if isinstance(motion, dict):
         duration = motion.get("duration")
         if isinstance(duration, dict):
@@ -827,8 +908,14 @@ def render_css(tokens: dict) -> str:
             for key, value in easing.items():
                 add(f"  --dokk-motion-easing-{key}: {value};")
             add("")
+        spring = motion.get("spring")
+        if isinstance(spring, dict):
+            add("  /* Spring parameters */")
+            for key, spec in spring.items():
+                add(f"  --dokk-motion-spring-{key}-response: {fmt_num(float(spec['response']))};")
+                add(f"  --dokk-motion-spring-{key}-damping: {fmt_num(float(spec['dampingFraction']))};")
+            add("")
 
-    # opacity
     opacity = tokens.get("opacity")
     if isinstance(opacity, dict) and opacity:
         add("  /* Opacity tokens */")
@@ -836,7 +923,6 @@ def render_css(tokens: dict) -> str:
             add(f"  --dokk-opacity-{key}: {fmt_num(float(value))};")
         add("")
 
-    # lineHeight
     line_height = tokens.get("lineHeight")
     if isinstance(line_height, dict) and line_height:
         add("  /* Line-height multipliers */")
@@ -844,7 +930,6 @@ def render_css(tokens: dict) -> str:
             add(f"  --dokk-lineHeight-{key}: {fmt_num(float(value))};")
         add("")
 
-    # elevation
     elevation = tokens.get("elevation")
     if isinstance(elevation, dict):
         shadow = elevation.get("shadow")
@@ -854,7 +939,6 @@ def render_css(tokens: dict) -> str:
                 add(f"  --dokk-elevation-shadow-{key}: {value};")
             add("")
 
-    # zIndex
     z_index = tokens.get("zIndex")
     if isinstance(z_index, dict) and z_index:
         add("  /* Z-index ordering */")
@@ -862,7 +946,6 @@ def render_css(tokens: dict) -> str:
             add(f"  --dokk-zIndex-{key}: {fmt_num(float(value))};")
         add("")
 
-    # density
     density = tokens.get("density")
     if isinstance(density, dict):
         multipliers = density.get("multipliers")
@@ -878,7 +961,6 @@ def render_css(tokens: dict) -> str:
                 add(f"  --dokk-density-rowHeight-{key}: {fmt_num(float(value))}px;")
             add("")
 
-    # hitTarget
     hit_target = tokens.get("hitTarget")
     if isinstance(hit_target, dict):
         add("  /* Hit-target floors */")
@@ -886,7 +968,6 @@ def render_css(tokens: dict) -> str:
         add(f"  --dokk-hitTarget-web: {fmt_num(float(hit_target['web']))}px;")
         add("")
 
-    # layout
     layout = tokens.get("layout")
     if isinstance(layout, dict):
         window = layout.get("window")
@@ -943,6 +1024,31 @@ def render_css(tokens: dict) -> str:
             else "normal"
         )
         add(f"  --dokk-style-{name}: {weight} {size}px/{lh_val} var(--dokk-font-family-{family});")
+    add("")
+
+    # Component colors (light)
+    if isinstance(comp_colors, dict) and comp_colors.get("light"):
+        add("  /* Component colors (light) */")
+        for role, value in comp_colors["light"].items():
+            css_role = _css_role(role)
+            if value == "transparent":
+                add(f"  --dokk-comp-{css_role}: transparent;")
+            else:
+                add(f"  --dokk-comp-{css_role}: {value};")
+        add("")
+
+    # Component anatomy
+    if isinstance(comp_anatomy, dict):
+        add("  /* Component anatomy */")
+        for comp_name, comp_spec in comp_anatomy.items():
+            for key, value in comp_spec.items():
+                css_role = _css_role(key)
+                if isinstance(value, (int, float)):
+                    add(f"  --dokk-component-{comp_name}-{css_role}: {fmt_num(float(value))}px;")
+                else:
+                    add(f"  --dokk-component-{comp_name}-{css_role}: {value};")
+        add("")
+
     add("}")
     add("")
     add("@media (prefers-color-scheme: dark) {")
@@ -950,6 +1056,17 @@ def render_css(tokens: dict) -> str:
     add("    /* Semantic colors (dark) */")
     for role, value in semantic["dark"].items():
         add(f"    --dokk-semantic-{role}: {value};")
+
+    if isinstance(comp_colors, dict) and comp_colors.get("dark"):
+        add("")
+        add("    /* Component colors (dark) */")
+        for role, value in comp_colors["dark"].items():
+            css_role = _css_role(role)
+            if value == "transparent":
+                add(f"    --dokk-comp-{css_role}: transparent;")
+            else:
+                add(f"    --dokk-comp-{css_role}: {value};")
+
     add("  }")
     add("}")
     add("")
