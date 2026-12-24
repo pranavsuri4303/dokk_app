@@ -26,9 +26,19 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Database: sqlx 0.9 (runtime query_as, NOT compile-time macros). pgvector 0.4
 # for vector(384) embeddings. uuid v7 for time-ordered PKs.
-sqlx = { version = "0.9", features = ["postgres", "runtime-tokio", "migrate", "macros", "uuid"] }
+# chrono enabled for timestamptz ↔ DateTime<Utc> mapping.
+sqlx = { version = "0.9", features = ["postgres", "runtime-tokio", "migrate", "macros", "uuid", "chrono"] }
 pgvector = { version = "0.4", features = ["sqlx"] }
 uuid = { version = "1", features = ["v7", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# S3 auth: password hashing, JWT, API-key hashing.
+argon2 = "0.6"
+bcrypt = "0.19"
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+sha2 = "0.11"
+rand = "0.10"
+base64 = "0.22"
 
 [lints]
 workspace = true

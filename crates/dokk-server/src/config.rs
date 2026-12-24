@@ -20,6 +20,13 @@ pub struct ServerConfig {
     pub database_url: String,
     /// Bind address for the HTTP listener.
     pub bind: String,
+    /// HS256 JWT signing secret (base64-encoded). Required only when the
+    /// auth routes are enabled; missing when unused is not an error at
+    /// startup but will cause auth to fail with a clear log message.
+    pub jwt_secret: String,
+    /// Path to the .env file for secret-material checks (0600
+    /// enforcement). Informational only — the OS enforces permissions.
+    pub env_file_path: Option<String>,
 }
 
 /// Read [`ServerConfig`] from environment variables.
@@ -34,7 +41,14 @@ pub fn from_env() -> Result<ServerConfig, String> {
         return Err("DOKK_DATABASE_URL must not be empty".to_string());
     }
     let bind = env::var("DOKK_BIND").unwrap_or_else(|_| "127.0.0.1:18080".to_string());
-    Ok(ServerConfig { database_url, bind })
+    let jwt_secret = env::var("DOKK_JWT_SECRET").unwrap_or_else(|_| String::new());
+    let env_file_path = env::var("DOKK_ENV_FILE").ok();
+    Ok(ServerConfig {
+        database_url,
+        bind,
+        jwt_secret,
+        env_file_path,
+    })
 }
 
 /// Initialise the `tracing-subscriber` with the `RUST_LOG` env-var filter.

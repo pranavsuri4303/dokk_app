@@ -10,11 +10,37 @@
 //!
 //! The `Mock*` structs implement the store traits with simple in-memory
 //! storage. Used by unit tests in [`crate::app`] and [`crate::error`].
+//!
+//! # Submodules
+//!
+//! - [`auth`] — credential, session, and API-key Postgres adapters + mocks.
+//! - [`db_tests`] — migration smoke test (live Postgres required).
+//! - [`mocks`] — in-memory mock core stores (user/chat).
+//!
+//! # pgvector
+//!
+//! Unused until knowledge (S6) increment; silenced for now.
+//! Migration 0001 creates `vector(384)` columns.
+
+#[allow(unused_imports)]
+// Referenced only by the knowledge increment (S6).
+use pgvector as _;
+
+pub mod auth;
+pub mod auth_mocks;
+mod auth_rows;
+#[cfg(test)]
+mod auth_tests;
+pub mod db_tests;
+pub mod mocks;
+
+// Re-export store adapters and mocks from `crate::infra`.
+pub use auth::{PgApiKeyStore, PgCredentialStore, PgSessionStore};
+pub use auth_mocks::{MockApiKeyStore, MockCredentialStore, MockSessionStore};
+pub use mocks::{MockChatStore, MockUserStore};
 
 use async_trait::async_trait;
 use sqlx::PgPool;
-use std::collections::HashMap;
-use tokio::sync::Mutex as AsyncMutex;
 use uuid::Uuid;
 
 use crate::error::ServerError;
@@ -108,90 +134,6 @@ impl ChatStore for PgChatStore {
         .await
         .map_err(|e| ServerError::Database(e.to_string()))?;
         Ok(row.map(Into::into))
-    }
-}
-
-// ── Mock stores ───────────────────────────────────────────────────────
-
-/// In-memory mock [`UserStore`] for unit tests.
-#[derive(Default)]
-pub struct MockUserStore {
-    users: AsyncMutex<HashMap<Uuid, UserRecord>>,
-}
-
-impl MockUserStore {
-    /// Insert a user into the mock store (for test setup).
-    pub async fn insert(&self, user: UserRecord) {
-        self.users.lock().await.insert(user.id, user);
-    }
-}
-
-#[async_trait]
-impl UserStore for MockUserStore {
-    async fn get_user(&self, id: Uuid) -> Result<Option<UserRecord>, ServerError> {
-        Ok(self.users.lock().await.get(&id).cloned())
-    }
-
-    async fn get_user_by_email(&self, email: &str) -> Result<Option<UserRecord>, ServerError> {
-        Ok(self
-            .users
-            .lock()
-            .await
-            .values()
-            .find(|u| u.email == email)
-            .cloned())
-    }
-}
-
-/// In-memory mock [`ChatStore`] for unit tests.
-#[derive(Default)]
-pub struct MockChatStore {
-    chats: AsyncMutex<HashMap<Uuid, ChatRecord>>,
-    messages: AsyncMutex<HashMap<Uuid, Vec<MessageRecord>>>,
-}
-
-impl MockChatStore {
-    /// Insert a chat into the mock store (for test setup).
-    pub async fn insert_chat(&self, chat: ChatRecord) {
-        self.chats.lock().await.insert(chat.id, chat);
-    }
-
-    /// Insert a message into the mock store (for test setup).
-    pub async fn insert_message(&self, msg: MessageRecord) {
-        self.messages
-            .lock()
-            .await
-            .entry(msg.chat_id)
-            .or_default()
-            .push(msg);
-    }
-}
-
-#[async_trait]
-impl ChatStore for MockChatStore {
-    async fn get_chat(&self, id: Uuid) -> Result<Option<ChatRecord>, ServerError> {
-        Ok(self.chats.lock().await.get(&id).cloned())
-    }
-
-    async fn list_messages(&self, chat_id: Uuid) -> Result<Vec<MessageRecord>, ServerError> {
-        Ok(self
-            .messages
-            .lock()
-            .await
-            .get(&chat_id)
-            .cloned()
-            .unwrap_or_default())
-    }
-
-    async fn get_message(&self, id: Uuid) -> Result<Option<MessageRecord>, ServerError> {
-        Ok(self
-            .messages
-            .lock()
-            .await
-            .values()
-            .flatten()
-            .find(|m| m.id == id)
-            .cloned())
     }
 }
 

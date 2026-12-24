@@ -19,6 +19,20 @@ pub enum ServerError {
     #[error("invalid request: {0}")]
     InvalidRequest(String),
 
+    /// Authentication is required but no valid credential was provided
+    /// (maps to 401).
+    #[error("unauthorized: {0}")]
+    Unauthorized(String),
+
+    /// The credential is valid but the principal lacks permission (maps to
+    /// 403).
+    #[error("forbidden: {0}")]
+    Forbidden(String),
+
+    /// The request conflicts with existing state (maps to 409).
+    #[error("conflict: {0}")]
+    Conflict(String),
+
     /// A database operation failed (maps to 500; detail redacted on wire).
     #[error("database error: {0}")]
     Database(String),
@@ -43,6 +57,9 @@ impl IntoResponse for ServerError {
         let (status, msg) = match &self {
             ServerError::NotFound(m) => (StatusCode::NOT_FOUND, m.clone()),
             ServerError::InvalidRequest(m) => (StatusCode::BAD_REQUEST, m.clone()),
+            ServerError::Unauthorized(m) => (StatusCode::UNAUTHORIZED, m.clone()),
+            ServerError::Forbidden(m) => (StatusCode::FORBIDDEN, m.clone()),
+            ServerError::Conflict(m) => (StatusCode::CONFLICT, m.clone()),
             ServerError::Database(_) => {
                 // Internal detail is not exposed on the wire.
                 (

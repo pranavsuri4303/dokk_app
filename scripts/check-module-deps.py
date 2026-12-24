@@ -121,7 +121,20 @@ LAYERS = {
     "crates/dokk-server/src/app.rs": "application",
     "crates/dokk-server/src/store.rs": "application",
     "crates/dokk-server/src/error.rs": "application",
-    "crates/dokk-server/src/infra.rs": "infrastructure",
+    "crates/dokk-server/src/infra/mod.rs": "infrastructure",
+    "crates/dokk-server/src/infra/auth.rs": "infrastructure",
+    "crates/dokk-server/src/infra/db_tests.rs": "infrastructure",
+    "crates/dokk-server/src/infra/auth_mocks.rs": "infrastructure",
+    "crates/dokk-server/src/infra/auth_rows.rs": "infrastructure",
+    "crates/dokk-server/src/infra/auth_tests.rs": "infrastructure",
+    "crates/dokk-server/src/infra/mocks.rs": "infrastructure",
+    # ── dokk-server auth (S3) ──────────────────────────────────────────
+    "crates/dokk-server/src/auth/mod.rs": "application",
+    "crates/dokk-server/src/auth/passwords.rs": "application",
+    "crates/dokk-server/src/auth/tokens.rs": "application",
+    "crates/dokk-server/src/auth/sessions.rs": "application",
+    "crates/dokk-server/src/auth/sessions_types.rs": "application",
+    "crates/dokk-server/src/auth/keys.rs": "application",
 }
 FORBIDDEN = {
     "reqwest": r"\breqwest\b",

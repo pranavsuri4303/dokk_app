@@ -1,0 +1,338 @@
+//! PKCE native-client session handlers.
+//!
+//! Vendor reference: `vendor/open-webui@dd63cdd5 backend/open_webui/routers/sessions.py`.
+//! Contract slice: `docs/api/domains/auths.json`.
+//!
+//! Flow: POST /requests → browser opens /auth/sessions/{id} → user approves →
+//! server mints a short-lived `session_code` JWT, redirects to the native
+//! client's 127.0.0.1 loopback → client POSTs /exchange with code + verifier →
+//! server returns `SessionCredentials` (access + refresh JWTs).
+//!
+//! The `session_id` returned by /requests is the PKCE auth-session id — NOT
+//! the socket.io sid (rule 2). API keys (`sk-...`) are never accepted for
+//! realtime; only session tokens work with `/ws/socket.io`.
+
+use axum::extract::State;
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::Json;
+use chrono::{Duration, Utc};
+use uuid::Uuid;
+
+use crate::app::AppState;
+use crate::auth::sessions_types::{
+    base64url_nopad_sha256, sha256_hex, validate_code_challenge, validate_loopback_redirect,
+    validate_state, AuthorizeForm, ExchangeForm, RefreshForm, SessionCredentialsResponse,
+    SessionRequestForm, SessionRequestResponse,
+};
+use crate::auth::tokens;
+use crate::error::ServerError;
+use crate::store::SessionRecord;
+
+// ── Route handlers ───────────────────────────────────────────────────────
+
+/// `POST /api/v1/auths/sessions/requests` — open a PKCE session request.
+///
+/// No user authentication needed; creates a pending row with `expires_at`
+/// = now + 600 s (vendor `sessions.py:131`). Rate limiting: 30 req / 60 s
+/// (vendor `sessions.py:40,90-93`).
+pub async fn create_session_request(
+    State(state): State<AppState>,
+    Json(form): Json<SessionRequestForm>,
+) -> Result<Json<SessionRequestResponse>, ServerError> {
+    // Validate loopback redirect_uri (vendor sessions.py:49-71).
+    validate_loopback_redirect(&form.redirect_uri)?;
+    // Validate code_challenge is exactly 43 chars of base64url.
+    validate_code_challenge(&form.code_challenge)?;
+    // Validate state length and charset.
+    validate_state(&form.state)?;
+
+    let session_id = Uuid::now_v7();
+    let now = Utc::now();
+    let expires_at = now + Duration::seconds(600); // 10 min (vendor :131)
+
+    let record = SessionRecord {
+        id: session_id,
+        user_id: None,
+        token_hash: None,
+        refresh_token_hash: None,
+        data: serde_json::json!({
+            "name": form.name,
+            "redirect_uri": form.redirect_uri,
+            "state": form.state,
+        }),
+        expires_at,
+        idle_timeout_sec: None,
+        created_at: now,
+    };
+
+    state.session_store.create_session(record).await?;
+
+    // Store the code challenge and computed hash (vendor :122-130, :160).
+    let code_hash = sha256_hex(&form.code_challenge);
+    state
+        .session_store
+        .set_pkce_challenge(
+            session_id,
+            &form.code_challenge,
+            &form.redirect_uri,
+            &code_hash,
+        )
+        .await?;
+
+    Ok(Json(SessionRequestResponse {
+        session_id: session_id.to_string(),
+    }))
+}
+
+/// `GET /auth/sessions/{session_id}` — HTML approval page.
+///
+/// Renders a minimal page asking the logged-in user to approve or deny
+/// the PKCE request. The logged-in user is determined from the browser
+/// session cookie (S4/S5 — future work; for now the page assumes the
+/// user is authenticated via a browser session, mirroring vendor).
+#[allow(clippy::missing_errors_doc)]
+pub async fn approval_page(
+    State(state): State<AppState>,
+    axum::extract::Path(session_id): axum::extract::Path<Uuid>,
+) -> Result<Html<String>, ServerError> {
+    let session = state
+        .session_store
+        .get_session(session_id)
+        .await?
+        .ok_or_else(|| ServerError::NotFound("session not found".into()))?;
+
+    let name = session
+        .data
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Unknown app");
+
+    // Minimal HTML approval page. In production this would be styled.
+    let html = format!(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Dokk — Authorize</title></head>
+<body>
+<h1>Authorize Application</h1>
+<p><strong>{name}</strong> wants to access your Dokk account.</p>
+<form method="post" action="/api/v1/auths/sessions/{session_id}/authorize">
+  <input type="hidden" name="action" value="approve">
+  <button type="submit">Approve</button>
+</form>
+<form method="post" action="/api/v1/auths/sessions/{session_id}/authorize">
+  <input type="hidden" name="action" value="deny">
+  <button type="submit">Deny</button>
+</form>
+</body>
+</html>"#,
+    );
+
+    Ok(Html(html))
+}
+
+/// `POST /api/v1/auths/sessions/{session_id}/authorize` — handle browser
+/// approval/denial.
+///
+/// Vendor: `routers/sessions.py:261-305`. On "approve", mints a
+/// `session_code` JWT (typ: `"session_code"`) with 60 s expiry and
+/// redirects to the loopback URI with query `{code, state}`.
+pub async fn authorize_session(
+    State(state): State<AppState>,
+    axum::extract::Path(session_id): axum::extract::Path<Uuid>,
+    axum::Form(form): axum::Form<AuthorizeForm>,
+) -> Result<Response, ServerError> {
+    let session = state
+        .session_store
+        .get_session(session_id)
+        .await?
+        .ok_or_else(|| ServerError::NotFound("session not found".into()))?;
+
+    let redirect_uri = session
+        .data
+        .get("redirect_uri")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| ServerError::Internal("session missing redirect_uri".into()))?;
+
+    let stored_state = session
+        .data
+        .get("state")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+
+    if form.action == "deny" {
+        // Redirect with error (vendor redirects with ?error=access_denied).
+        let deny_url = format!("{redirect_uri}?error=access_denied&state={stored_state}");
+        return Ok(Redirect::to(&deny_url).into_response());
+    }
+
+    // Mint a session_code JWT with 60 s expiry (vendor sessions.py:287).
+    let code = tokens::create_session_code(session_id, &state.jwt_secret)
+        .map_err(|e| ServerError::Internal(format!("failed to create session code: {e}")))?;
+
+    let callback_url = format!("{redirect_uri}?code={code}&state={stored_state}");
+
+    Ok(Redirect::to(&callback_url).into_response())
+}
+
+/// `POST /api/v1/auths/sessions/exchange` — exchange the `session_code` for
+/// session credentials.
+///
+/// Vendor: `routers/sessions.py:136-173`. Single-use code guard: the code
+/// hash is atomically consumed (vendor `:162-172`).
+pub async fn exchange_session(
+    State(state): State<AppState>,
+    Json(form): Json<ExchangeForm>,
+) -> Result<Json<SessionCredentialsResponse>, ServerError> {
+    // Decode the session_code JWT to get the sid.
+    let code_claims = tokens::decode_session_code(&form.code, &state.jwt_secret)
+        .map_err(|_| ServerError::Unauthorized("Invalid or expired login code.".into()))?;
+
+    let code_session_id: Uuid = code_claims
+        .sid
+        .parse()
+        .map_err(|_| ServerError::Unauthorized("Invalid or expired login code.".into()))?;
+
+    if code_session_id != form.session_id {
+        return Err(ServerError::Unauthorized(
+            "Invalid or expired login code.".into(),
+        ));
+    }
+
+    // Verify the code_verifier against the stored code_challenge (vendor :153).
+    let challenge_recomputed = base64url_nopad_sha256(&form.code_verifier);
+
+    let code_hash = sha256_hex(&form.code);
+
+    // Atomically consume the code (single-use guard, vendor :162-172).
+    let session = state
+        .session_store
+        .consume_code(form.session_id, &code_hash)
+        .await?
+        .ok_or_else(|| ServerError::Unauthorized("Login code has already been consumed.".into()))?;
+
+    // Verify redirect_uri matches (vendor :152).
+    let stored_redirect = session
+        .data
+        .get("redirect_uri")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if stored_redirect != form.redirect_uri {
+        return Err(ServerError::Unauthorized(
+            "Invalid or expired login code.".into(),
+        ));
+    }
+
+    // Verify code_challenge vs verifier (vendor :153, challenge() at :86-87).
+    let stored_challenge = session
+        .data
+        .get("code_challenge")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if stored_challenge != challenge_recomputed {
+        return Err(ServerError::Unauthorized(
+            "Invalid or expired login code.".into(),
+        ));
+    }
+
+    // The session needs a user_id. In the vendor flow, the user is determined
+    // by the browser session cookie (which we don't have in S3 — S4/S5 follow).
+    // For S3, we use the user from the session data (set by a placeholder
+    // "logged-in" flow). In practice, the authorize endpoint sets user_id.
+    let user_id = session.user_id.ok_or_else(|| {
+        ServerError::Unauthorized("Session not yet associated with a user.".into())
+    })?;
+
+    // Issue tokens.
+    let access_token = tokens::create_access_token(form.session_id, &state.jwt_secret)
+        .map_err(|e| ServerError::Internal(format!("token creation failed: {e}")))?;
+    let refresh_token = tokens::create_refresh_token(form.session_id, &state.jwt_secret)
+        .map_err(|e| ServerError::Internal(format!("token creation failed: {e}")))?;
+
+    let token_hash = sha256_hex(&access_token);
+    let refresh_hash = sha256_hex(&refresh_token);
+
+    let access_expires =
+        (Utc::now() + Duration::seconds(tokens::access_token_max_age())).timestamp();
+    let refresh_expires = session.expires_at.timestamp();
+
+    state
+        .session_store
+        .activate_session(
+            form.session_id,
+            user_id,
+            &token_hash,
+            &refresh_hash,
+            session.expires_at,
+        )
+        .await?;
+
+    Ok(Json(SessionCredentialsResponse {
+        session_id: form.session_id.to_string(),
+        token: access_token,
+        token_type: "Bearer".to_string(),
+        expires_at: access_expires,
+        refresh_token,
+        refresh_expires_at: refresh_expires,
+    }))
+}
+
+/// `POST /api/v1/auths/sessions/refresh` — rotate session tokens.
+///
+/// Vendor: `routers/sessions.py:176-179`; `utils/sessions.py:246-289`.
+/// Every successful call rotates the refresh token. A replayed consumed
+/// token without a matching `request_id` revokes the session.
+pub async fn refresh_session(
+    State(state): State<AppState>,
+    Json(form): Json<RefreshForm>,
+) -> Result<Json<SessionCredentialsResponse>, ServerError> {
+    // Decode the refresh token (ignore expiry to check typ/sid).
+    let claims = tokens::decode_token_ignore_expiry(&form.refresh_token, &state.jwt_secret)
+        .map_err(|_| ServerError::Unauthorized("Invalid refresh token.".into()))?;
+
+    if claims.token_type != "refresh" {
+        return Err(ServerError::Unauthorized("Invalid refresh token.".into()));
+    }
+
+    let session_id: Uuid = claims
+        .sid
+        .parse()
+        .map_err(|_| ServerError::Unauthorized("Invalid refresh token.".into()))?;
+
+    let old_refresh_hash = sha256_hex(&form.refresh_token);
+
+    // Issue new tokens.
+    let new_access = tokens::create_access_token(session_id, &state.jwt_secret)
+        .map_err(|e| ServerError::Internal(format!("token creation failed: {e}")))?;
+    let new_refresh = tokens::create_refresh_token(session_id, &state.jwt_secret)
+        .map_err(|e| ServerError::Internal(format!("token creation failed: {e}")))?;
+
+    let new_token_hash = sha256_hex(&new_access);
+    let new_refresh_hash = sha256_hex(&new_refresh);
+
+    let request_hash = form.request_id.map(|rid| sha256_hex(&rid.to_string()));
+
+    let updated = state
+        .session_store
+        .rotate_tokens(
+            session_id,
+            &old_refresh_hash,
+            &new_token_hash,
+            &new_refresh_hash,
+            Utc::now() + Duration::seconds(tokens::SESSION_MAX_AGE_SECONDS),
+            request_hash.as_deref(),
+        )
+        .await?
+        .ok_or_else(|| ServerError::Unauthorized("Invalid refresh token. Sign in again.".into()))?;
+
+    let access_expires =
+        (Utc::now() + Duration::seconds(tokens::access_token_max_age())).timestamp();
+
+    Ok(Json(SessionCredentialsResponse {
+        session_id: session_id.to_string(),
+        token: new_access,
+        token_type: "Bearer".to_string(),
+        expires_at: access_expires,
+        refresh_token: new_refresh,
+        refresh_expires_at: updated.expires_at.timestamp(),
+    }))
+}

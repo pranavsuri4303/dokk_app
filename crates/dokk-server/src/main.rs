@@ -8,7 +8,9 @@ use std::net::SocketAddr;
 
 use dokk_server::app::{build_router, AppState};
 use dokk_server::config;
-use dokk_server::infra::{PgChatStore, PgUserStore};
+use dokk_server::infra::{
+    PgApiKeyStore, PgChatStore, PgCredentialStore, PgSessionStore, PgUserStore,
+};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tokio::signal;
@@ -38,6 +40,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState {
         user_store: std::sync::Arc::new(PgUserStore::new(pool.clone())),
         chat_store: std::sync::Arc::new(PgChatStore::new(pool.clone())),
+        credential_store: std::sync::Arc::new(PgCredentialStore::new(pool.clone())),
+        session_store: std::sync::Arc::new(PgSessionStore::new(pool.clone())),
+        api_key_store: std::sync::Arc::new(PgApiKeyStore::new(pool.clone())),
+        jwt_secret: cfg.jwt_secret.clone(),
     };
 
     let router = build_router(state);

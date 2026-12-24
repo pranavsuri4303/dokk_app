@@ -64,7 +64,7 @@ deliberate ON DELETE behavior; uuid v7 PKs unless noted.
 | `credentials` | user_id PK/FK, password_hash (argon2id new; verify bcrypt+argon2), mfa jsonb, version int (replaces `session_stamp` CAS) | models/auths.py:27-37, 278-295 |
 | `api_keys` | id, user_id FK, key_hash (sha256), hint, name, expires_at, last_used_at, revoked_at — **multiple named keys per user** (OWUI: one, replace-on-insert) | models/users.py:254-264, 961 |
 | `sessions` | id, user_id nullable (pending PKCE), token_hash, refresh_token_hash, data jsonb, expires_at + idle timeout | auth_sessions.py:11-44 |
-| `chats` | id, user_id FK, title, chat jsonb (config only: models/params/options), current_message_id, folder_id FK, share_id FK, archived_at, meta jsonb (unstructured only) | models/chats.py:195-248 |
+| `chats` | id, user_id FK, title, chat jsonb (config only: models/params/options), current_message_id, folder_id FK, share_id uuid UNIQUE, archived_at, meta jsonb (unstructured only) | models/chats.py:195-248 — share_id is a unique share token, not an FK; the FK is shared_chats.chat_id → chats |
 | `messages` | id uuid PK, chat_id FK cascade, user_id FK, parent_id, role, content jsonb (string-or-blocks OR-shape kept for wire v1), output/model_id/files/sources/meta/usage/error/status_history, done | models/chat_messages.py:272-319; childrenIds derived at read |
 | `models` | id text PK, user_id FK, base_model_id, name, meta/params/info jsonb, is_active — workspace models = subagents (rule 5) | models.py |
 | `folders` | id, user_id FK, parent_id, name, is_expanded — queried meta fields become columns | models/folders.py:20-33 |
