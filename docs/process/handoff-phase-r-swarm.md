@@ -27,7 +27,7 @@ server, migrate data, or ship the web app.
   `bb74947..432ea0c` + this handoff commit. Reviewer **APPROVE**
   2026-12-23, zero blocking findings. Verify: `git log main --oneline`
   shows the gate commits; root checkout is **on main**, clean;
-  `make check` green (19 gates incl. the four Phase R gates).
+  `make check` green (16 gates incl. the four Phase R gates).
 - Gates live: file-length ratchet (22 grandfathered files,
   `scripts/file-length-baseline.json`), module-deps (1 baselined edge:
   `realtime.rs → crate::auth` for `SessionTokens`), UI atomicity

@@ -29,7 +29,11 @@ text. Never modify `vendor/`.
   first and judge only what gates cannot encode (TD-2, `docs/tech-debt.md`).
 - **Style (user directive 2026-12-23):** lean comments — why over what, no
   restated signatures, no essay headers. Existing bloat is TD-1, not a lane
-  blocker; new code is lean from the first commit.
+  blocker; new code is lean from the first commit. **Never strip API docs
+  (`# Errors`, `# Panics`, safety) to meet the density cap** — trim verbose
+  prose/restated signatures instead; split children inherit the parent's
+  docs (Phase R retro F1: lanes stripped `# Errors` to hit ≤0.30 and added
+  blanket `missing_errors_doc` allows — a refactor regression, not lean style).
 
 ## Lane invariants
 
@@ -124,4 +128,8 @@ text. Never modify `vendor/`.
   public APIs via re-exports, tests keep names/assertions; no features, no
   P4 fixes, no FFI catch-up, no chat-stack merge. Lane ownership is the
   integrator's prompt allow-set; every new path goes in
-  `check-frozen-files.py --allow`.
+  `check-frozen-files.py --allow`. A lane extracting into an **unwired
+  module** (new file undeclared in frozen `lib.rs`/`mod.rs`, so not compiled
+  by the lane gate) must still `cargo fmt`/`clippy` the new files directly;
+  the integrator wiring commit is always followed by a full re-gate (retro
+  F2: lane 5 `client.rs` skipped fmt/clippy until wiring exposed them).
