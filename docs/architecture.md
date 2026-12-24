@@ -8,18 +8,20 @@ WASM check are green before and after. Binding plan:
 `docs/plans/phase-r-architecture.md`; analysis and findings A1–A12:
 `docs/plans/architecture-analysis-2026-12-23.md`.
 
-The owned-server rewrite (full-stack scope) imports this module map for
-domain types. It is the next phase, not started here.
+The owned server (`dokk-server`, full-stack scope) imports `dokk-domain` for
+wire/DAG types — see [Owned server](#owned-server-dokk-server) below and the port
+roadmap `docs/plans/server-port.md`.
 
 ## Crate graph
 
 Direction is hard-checked (`check-module-deps.py`, no baseline):
 
 ```
-dokk-cli  → dokk-owui          (CLI is not UniFFI; depends on owui directly)
-dokk-core → dokk-owui          (UniFFI boundary)
-apple     → dokk-core          (Swift imports flat UniFFI records only, P2)
-dokk-owui → dokk-domain        (S1: pure domain types; re-exports preserve API)
+dokk-cli    → dokk-owui        (CLI is not UniFFI; depends on owui directly)
+dokk-core   → dokk-owui        (UniFFI boundary)
+apple       → dokk-core        (Swift imports flat UniFFI records only, P2)
+dokk-owui   → dokk-domain      (S1: pure domain types; re-exports preserve API)
+dokk-server → dokk-domain      (owned server imports domain types, never the client)
 dokk-domain                    (isolated pure leaf: chat DAG, events, error)
 dokk-local                     (isolated Mac leaf: gix, PTY, Ollama)
 ```
@@ -31,6 +33,56 @@ dokk-local                     (isolated Mac leaf: gix, PTY, Ollama)
 - `dokk-local` imports no sibling crate.
 - Swift product code never names an owui wire type (P2). `DokkChat` /
   `DokkMessage` are flat FFI records, not wire types.
+
+## Owned server (dokk-server)
+
+Single crate, layered like `dokk-owui`: application depends on store **ports**;
+infrastructure implements them (Postgres adapters + in-memory mocks). Handlers are
+testable without a network via `tower::ServiceExt::oneshot` against `build_router`
+with mock stores. `app.rs`/`main.rs`/`config.rs`/`mod.rs` are composition-root wiring.
+
+```mermaid
+flowchart TD
+  APP["app.rs · build_router + AppState (StoreSet)"]
+  AUTH["auth/ · sessions · tokens · passwords · keys · middleware"]
+  DOM["&lt;domain&gt;/ · routes + types<br/>chats · completions · models · realtime · …"]
+  STORE["store/ · async port traits + records"]
+  INFRA["infra/ · Pg adapters (sqlx) + mock stores"]
+  DB[("Postgres + pgvector")]
+  APP --> AUTH
+  APP --> DOM
+  AUTH --> STORE
+  DOM --> STORE
+  STORE --> INFRA
+  INFRA --> DB
+```
+
+Each domain owns disjoint files (`src/<domain>/`, `src/store/<domain>.rs`,
+`src/infra/<domain>_{pg,mocks}.rs`) so lanes swarm without conflicts; the integrator
+batches router mounts and `mod.rs` declarations. Port roadmap + waves:
+`docs/plans/server-port.md`.
+
+PKCE native-client login (contract rule 2 — `sk-` keys are REST-only, realtime needs
+session tokens). `authorize` sets `user_id` + `digest(code)`; `exchange` consumes the
+code single-use:
+
+```mermaid
+sequenceDiagram
+  participant C as Native client (CLI/app)
+  participant S as dokk-server
+  participant B as Browser (signed in)
+  C->>S: POST sessions/requests {challenge, redirect_uri, state}
+  S-->>C: {session_id}
+  C->>B: open /auth/sessions/{id}
+  B->>S: POST authorize (approve, session cookie)
+  S->>S: set user_id + digest(code)
+  S-->>B: 302 → redirect_uri?code&state
+  B-->>C: loopback callback {code, state}
+  C->>S: POST exchange {session_id, code, verifier, redirect_uri}
+  S->>S: consume code (single-use) + verify challenge
+  S-->>C: {access JWT (15 min), refresh JWT (90 d)}
+  C->>S: POST refresh → rotated tokens (replay rejected)
+```
 
 ## Module layers inside dokk-owui
 

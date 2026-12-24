@@ -1,10 +1,9 @@
 # Owned server v0 — architecture and execution plan
 
-Status: **draft for operator approval** (2026-12-24). Authority:
-`docs/plans/scope-2026-12-24-open-source.md` (Step 3 go given in session;
-frozen-file diffs still need per-batch explicit OK with printed diff).
-Domain reference: `docs/architecture.md`; vendor model inventory:
-`vendor/open-webui` @ `dd63cdd5` (behavioral reference, never shipped).
+Status: **roadmap superseded by `docs/plans/server-port.md`** (2026-12-24).
+The schema/auth design detail below remains reference. Authority:
+`docs/plans/scope-2026-12-24-open-source.md`. Domain reference:
+`docs/architecture.md`; vendor model inventory: `vendor/open-webui` @ `dd63cdd5`.
 
 ## Crate layout
 

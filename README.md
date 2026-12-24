@@ -1,95 +1,100 @@
 # Dokk
 
-Native macOS + iOS AI workspace. A shared Rust core (UniFFI → XCFramework) behind
-SwiftUI apps, operating as a thin client to a self-hosted Open WebUI v0.14.3 server
-("rocket-server") — plus Mac-native power tools: fast git browsing, an embedded
-terminal, and a local Ollama fallback.
+An open-source (MIT) AI workspace you own end to end: an owned Rust server over your
+own Postgres, with native macOS/iOS apps, a first-class CLI, and a web app on a shared
+Rust core. Open WebUI v0.14.3 is the behavioral reference (the API contract floor), not
+a runtime dependency — Dokk owns the whole stack and improves on it.
 
-The server owns auth, chat history and cross-device sync, RAG/Knowledge Bases, MCP
-integrations, remote shell, and the agentic loop. Dokk owns the clients, the core,
-the design system, and the CLI. Full details: `CLAUDE.md` (engineering playbook) and
-`SPEC.md` (product spec).
+```mermaid
+flowchart TD
+  subgraph clients["Clients"]
+    MAC["macOS app (SwiftUI)"]
+    IOS["iOS app (SwiftUI)"]
+    CLI["dokk CLI"]
+    WEB["web app (Svelte)"]
+  end
+  subgraph core["Shared Rust core"]
+    CORE["dokk-core · UniFFI → XCFramework"]
+    OWUI["dokk-owui · OWUI-compatible client (WASM-ready)"]
+    DOM["dokk-domain · wire + DAG types"]
+  end
+  SRV["dokk-server · axum + sqlx<br/>auth · chats · completions · realtime · RAG"]
+  PG[("Postgres + pgvector")]
+  LLM["LLM providers<br/>OpenAI-compatible · Ollama"]
+  MAC --> CORE
+  IOS --> CORE
+  CORE --> OWUI
+  CLI --> OWUI
+  OWUI --> DOM
+  OWUI -->|"REST + /ws/socket.io"| SRV
+  WEB -->|REST| SRV
+  SRV --> PG
+  SRV --> LLM
+```
 
-## Prerequisites
+`dokk-local` adds macOS-only power tools (gix git browsing, an embedded PTY, a local
+Ollama fallback). The agentic loop, RAG, MCP, and subagents run **server-side**; clients
+never orchestrate them. Architecture detail: [`docs/architecture.md`](docs/architecture.md).
+Engineering playbook + the five API contract rules: [`CLAUDE.md`](CLAUDE.md).
 
-- Xcode 26+ (macOS and iOS SDKs, `xcrun`, `swift`)
-- Rust via rustup (stable; `rust-toolchain.toml` pins the toolchain, rustfmt, clippy)
-- `python3` (stdlib only — runs `scripts/gen-tokens.py`)
-- Tailscale, logged into the `falcon-lydian` tailnet
-- Account on rocket-server: `https://rocket-server.falcon-lydian.ts.net:8443/`
-- Optional (local fallback): Ollama at `http://localhost:11434`
+## Quickstart — run the server locally
 
-## Quickstart
+Requires Docker (Colima on macOS: `colima start`), Rust via rustup, and `python3`.
 
 ```sh
-git clone git@github.com:pranavsuri4303/dokk.git
-cd dokk_app
-
 source "$HOME/.cargo/env"   # if cargo is not on PATH
-
-make check                              # fmt-check + lint + test + tokens-check
-cargo run -p dokk-cli -- --help         # the `dokk` CLI (login/status/models/chats/ask/repo-context)
-make tokens                             # regenerate DokkTheme.swift + tokens.css
-make ffi                                # build the Swift XCFramework (scripts/build-xcframework.sh)
+make db-up                  # pgvector:16 container on localhost:5433 (disposable)
+make server                 # runs dokk-server on 127.0.0.1:18080, auto-migrates,
+                            # generates a dev JWT secret into .env (0600) once
 ```
 
-Open `apple/Package.swift` in Xcode (or build via `xcodebuild`) for the macOS/iOS apps.
+The first signup becomes admin and disables further signups. Point any client at it:
 
-## Architecture map
-
-```
-SwiftUI (apple/macOS, apple/iOS, apple/Shared)
-  └─ Dokk XCFramework (UniFFI-generated Swift bindings, apple/Shared/Bindings)
-      └─ dokk-core      flat types: DokkChat · DokkMessage · DokkModel · DokkController
-          └─ dokk-owui  pure-Rust OWUI client: PKCE auth, DAG flattener, completions,
-                        socket.io realtime, async transport (WASM-ready)
-              └─ rocket-server Open WebUI v0.14.3 (REST + /ws/socket.io)
-
-macOS only: dokk-local (gix · portable-pty · Ollama localhost:11434), cfg-gated
-CLI:        dokk-cli → dokk-owui directly (no FFI)
-Design:     design/tokens.json → scripts/gen-tokens.py → DokkTheme.swift + tokens.css
+```sh
+cargo run -p dokk-cli -- --server http://localhost:18080 login
+make server-smoke           # boots the binary + runs the end-to-end auth/PKCE flow
 ```
 
-Hard rules for contributors live in `CLAUDE.md`, including the five mandatory
-Open WebUI API contract rules. The versioned API contract is
-`docs/api/openapi-subset.json` (the server's `/openapi.json` is disabled in prod).
+## Quickstart — clients against an existing server
+
+```sh
+make check                  # the full deterministic gate bundle (what CI runs)
+cargo run -p dokk-cli -- --help
+make tokens                 # regenerate DokkTheme.swift + tokens.css
+make ffi                    # build the Swift XCFramework
+```
+
+Open `apple/Package.swift` in Xcode for the macOS/iOS apps; the sign-in screen accepts
+any server URL. The CLI takes `--server` or `$DOKK_SERVER`.
 
 ## Repo layout
 
 ```
-dokk/
-├── Cargo.toml                  # workspace; shared deps; lints (pedantic, unsafe_code=deny)
-├── Makefile                    # fmt, lint, test, tokens, check, cli, ffi
-├── rust-toolchain.toml         # stable + rustfmt + clippy
-├── CLAUDE.md                   # engineering playbook (contract rules, git policy)
-├── SPEC.md                     # v1 product spec
-├── crates/
-│   ├── dokk-owui/              # OWUI client: auth.rs, chats.rs (DAG), completions.rs,
-│   │                           # realtime.rs, resources.rs, transport.rs
-│   ├── dokk-core/              # UniFFI boundary (staticlib/cdylib)
-│   ├── dokk-local/             # macOS-only: git.rs, pty.rs, ollama.rs
-│   └── dokk-cli/               # binary `dokk` (clap)
-├── apple/
-│   ├── Package.swift           # Swift package for shared + app targets
-│   ├── Shared/                 # Theme/DokkTheme.swift, Bindings/, shared app code
-│   ├── macOS/                  # macOS app target
-│   └── iOS/                    # iOS app target
-├── design/
-│   ├── tokens.json             # single source of truth for the design system
-│   └── generated/tokens.css    # generated (do not edit)
-├── scripts/
-│   ├── gen-tokens.py           # deterministic token generator (--check supported)
-│   └── build-xcframework.sh    # aarch64-apple-darwin + ios + ios-sim → XCFramework
-├── docs/
-│   └── api/openapi-subset.json # hand-curated OWUI v0.14.3 contract
-└── .github/workflows/ci.yml    # make-check equivalent on macos-14
+crates/
+  dokk-domain/   wire + chat-DAG types shared by client and server
+  dokk-owui/     OWUI-compatible client: PKCE auth, DAG flattener, completions,
+                 socket.io realtime, async transport (WASM-ready)
+  dokk-core/     UniFFI boundary → XCFramework (flat product types)
+  dokk-server/   owned server: axum app, store ports, Postgres adapters, migrations
+  dokk-local/    macOS-only: gix · portable-pty · Ollama
+  dokk-cli/      binary `dokk`
+apple/           SwiftUI macOS + iOS apps, Shared/ (Theme, Bindings, Features)
+design/          tokens.json → generated DokkTheme.swift + tokens.css
+docs/api/domains/  per-domain contract slices (vendor-cited); aggregate is generated
+docs/plans/server-port.md  server port roadmap (swarm waves)
+scripts/         deterministic gates + generators + dev-server.sh + server-smoke.sh
 ```
 
-## Milestones
+## How work lands
 
-| Milestone | Delivers |
-|---|---|
-| M1 OWUI client core | `dokk` CLI completes PKCE login, lists models/chats, flattens real DAGs, streams a completion; tests + `make check` green |
-| M2 FFI + app skeleton | XCFramework consumed by both apps; macOS chat list + live streaming; iOS builds for simulator |
-| M3 Mac local tools | gix repo browser, embedded PTY, Ollama fallback — all macOS-only |
-| M4 Polish + CLI parity + CI | tokens drive 100% of UI, `repo-context` command, full CI and docs |
+Deterministic checks are the merge bar: `make check` (fmt, clippy, tests, contract +
+citation validators, wire-coverage, comment-density, file-length, module-deps, contrast,
+token-usage, secret-scan, shellcheck, actionlint) **plus** flow integration tests and an
+HTTP smoke test. No mandatory per-lane LLM review. Lanes swarm in isolated worktrees with
+disjoint file ownership; the integrator ff-merges in dependency order at a wave-level
+checkpoint. Server port waves: foundation → chat loop → realtime + resources → knowledge
+→ ops + web ([`docs/plans/server-port.md`](docs/plans/server-port.md)).
+
+## License
+
+MIT — see [`LICENSE`](LICENSE) and [`docs/legal.md`](docs/legal.md) for vendor notices.
