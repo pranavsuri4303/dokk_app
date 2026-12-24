@@ -1,0 +1,22 @@
+# Local dev Postgres (pgvector) for the owned Dokk server.
+# Ephemeral dev credentials — not secrets. Usage: make db-up, then make server.
+services:
+  db:
+    image: pgvector/pgvector:16
+    container_name: dokk-dev-pg
+    environment:
+      POSTGRES_USER: dokk
+      POSTGRES_PASSWORD: dokk_dev_pw
+      POSTGRES_DB: dokk
+    ports:
+      - "5433:5432"
+    volumes:
+      - dokk-dev-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dokk -d dokk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  dokk-dev-pgdata:

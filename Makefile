@@ -4,7 +4,7 @@
 CARGO ?= cargo
 PYTHON ?= python3
 
-.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint
+.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint db-up db-down db-reset server server-smoke
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -93,6 +93,22 @@ check: fmt-check lint test tokens-check contract-check secret-check citations-ch
 
 cli: ## Run the Dokk CLI, e.g. make cli -- -- ARGS="models"
 	$(CARGO) run -p dokk-cli -- $(ARGS)
+
+db-up: ## Start the dev Postgres (pgvector) container and wait until healthy
+	docker compose -f docker-compose.dev.yml up -d --wait
+
+db-down: ## Stop the dev Postgres container (keeps the volume)
+	docker compose -f docker-compose.dev.yml down
+
+db-reset: ## Destroy the dev Postgres volume and recreate (disposable test data)
+	docker compose -f docker-compose.dev.yml down -v
+	docker compose -f docker-compose.dev.yml up -d --wait
+
+server: ## Run the owned Dokk server locally (auto-generates a dev JWT secret)
+	./scripts/dev-server.sh
+
+server-smoke: ## Boot the server and run the end-to-end HTTP smoke flow (needs db-up)
+	./scripts/server-smoke.sh
 
 ffi: ## Build the UniFFI XCFramework for macOS + iOS
 	./scripts/build-xcframework.sh
