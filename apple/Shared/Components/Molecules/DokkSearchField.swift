@@ -1,0 +1,74 @@
+import SwiftUI
+
+public struct DokkSearchField: View {
+    @Binding private var query: String
+    private let placeholder: String
+    private let isDisabled: Bool
+
+    @FocusState private var isFocused: Bool
+
+    public init(
+        query: Binding<String>,
+        placeholder: String = "Search\u{2026}",
+        isDisabled: Bool = false
+    ) {
+        self._query = query
+        self.placeholder = placeholder
+        self.isDisabled = isDisabled
+    }
+
+    public var body: some View {
+        HStack(spacing: DokkTheme.Spacing.sm) {
+            Image(systemName: "magnifyingglass")
+                .font(.dokkBody)
+                .foregroundStyle(
+                    isFocused
+                        ? ComponentColors.inputFocusBorder
+                        : ComponentColors.inputPlaceholderFg
+                )
+
+            TextField(placeholder, text: $query)
+                .textFieldStyle(.plain)
+                .font(.dokkBody)
+                .foregroundStyle(ComponentColors.inputFg)
+                .focused($isFocused)
+                .disabled(isDisabled)
+                .accessibilityLabel("Search chats")
+
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.dokkCaption)
+                        .foregroundStyle(ComponentColors.inputPlaceholderFg)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+                .frame(minWidth: DokkTheme.HitTarget.apple, minHeight: DokkTheme.HitTarget.apple)
+            }
+        }
+        .padding(.horizontal, Component.Input.paddingX)
+        .frame(minHeight: Component.Input.height)
+        .background(ComponentColors.inputBg)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: ComponentTokenResolver.radius(Component.Input.radius),
+                style: .continuous
+            )
+        )
+        .overlay {
+            RoundedRectangle(
+                cornerRadius: ComponentTokenResolver.radius(Component.Input.radius),
+                style: .continuous
+            )
+            .strokeBorder(
+                isFocused
+                    ? ComponentColors.inputFocusBorder
+                    : ComponentColors.inputBorder,
+                lineWidth: ComponentTokenResolver.borderWidth(Component.Input.border)
+            )
+        }
+        .animation(.dokkGentle, value: isFocused)
+    }
+}

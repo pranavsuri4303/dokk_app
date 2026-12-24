@@ -3,9 +3,6 @@ import DokkCore
 import DokkShared
 import SwiftUI
 
-/// Window-ready macOS root. Creates a DokkCoreBridge in init from the
-/// provided server URL. When no PKCE session exists, shows the sign-in view
-/// instead of the chat list.
 public struct DokkRootView: View {
     @State private var model: ChatListModel
     @State private var streamingController: DokkController?
@@ -28,41 +25,36 @@ public struct DokkRootView: View {
             SignInView(model: model, serverUrl: $serverUrl)
 
         case .signedIn:
-            NavigationStack {
-                chatListView
-                    .toolbar {
-                        ToolbarItem(placement: .automatic) {
-                            Button {
-                                Task { await model.signOut() }
-                            } label: {
-                                Label(
-                                    "Sign Out",
-                                    systemImage:
-                                        "rectangle.portrait.and.arrow.right")
-                            }
-                            .accessibilityLabel("Sign out")
-                        }
-                    }
-            }
-            .tint(DokkTheme.Palette.accent)
+            DokkAppShell(
+                model: model,
+                serverUrl: $serverUrl,
+                onSignOut: {},
+                detail: { chat in
+                    AnyView(
+                        detailView(for: chat)
+                    )
+                }
+            )
             .frame(
                 minWidth: DokkTheme.Layout.Window.minWidth,
                 idealWidth: DokkTheme.Layout.Window.idealWidth,
                 minHeight: DokkTheme.Layout.Window.minHeight,
-                idealHeight: DokkTheme.Layout.Window.idealHeight)
+                idealHeight: DokkTheme.Layout.Window.idealHeight
+            )
         }
     }
 
     @ViewBuilder
-    private var chatListView: some View {
-        if let c = streamingController {
-            ChatListView(model: model) { chat in
-                StreamingChatView(
-                    controller: c, activeModelId: model.activeModelId,
-                    models: model.models, chat: chat)
-            }
+    private func detailView(for chat: DokkChat) -> some View {
+        if let controller = streamingController {
+            StreamingChatView(
+                controller: controller,
+                activeModelId: model.activeModelId,
+                models: model.models,
+                chat: chat
+            )
         } else {
-            ChatListView(model: model)
+            MessageListView(chat: chat, model: model)
         }
     }
 }

@@ -2,17 +2,17 @@ import DokkCore
 import SwiftUI
 
 /// Conversation view: message bubbles plus a shared ChatComposerMolecule.
-struct MessageListView: View {
+public struct MessageListView: View {
     let chat: DokkChat
     private let model: ChatListModel
     @State private var loadAttempt = 0
 
-    init(chat: DokkChat, model: ChatListModel) {
+    public init(chat: DokkChat, model: ChatListModel) {
         self.chat = chat
         self.model = model
     }
 
-    var body: some View {
+    public var body: some View {
         @Bindable var model = model
         VStack(spacing: DokkTheme.Spacing.none) {
             ScrollView {

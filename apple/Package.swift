@@ -48,12 +48,14 @@ let package = Package(
         .executableTarget(
             name: "DokkMac",
             dependencies: ["DokkShared", "DokkBridge"],
-            path: "macOS"
+            path: "macOS",
+            resources: [.copy("Resources/Fonts")]
         ),
         .executableTarget(
             name: "DokkiOS",
             dependencies: ["DokkShared", "DokkBridge"],
-            path: "iOS"
+            path: "iOS",
+            resources: [.copy("Resources/Fonts")]
         ),
         .testTarget(
             name: "DokkSharedTests",
