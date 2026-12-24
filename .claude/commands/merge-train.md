@@ -10,7 +10,10 @@ One lane at a time, declared order. AUTO-MERGE user-authorized 2026-12-23.
    recorded impl/gates/verify/review verdicts survive session restarts (the
    harness workflow journal does NOT). Salvage verdicts from the journal before
    re-running anything; a recorded APPROVE at the current branch head is valid.
-   Head moved (rebase/conflict fix) → verdict void, re-review.
+   Head moved → verdict void UNLESS **pure replay**: `git show <approved-head> |
+   git patch-id --stable` equals the new head's patch-id AND gates green at the
+   new head → APPROVE carries (deterministic proof, no LLM re-review). Any
+   content delta or conflict resolution → re-review.
 1. Verify root checkout: `cd /Users/pranav/Developer/dokk_app` (absolute) and
    `git branch --show-current` == main. Agents may have switched root HEAD —
    a push saying "Everything up-to-date" right after a local ff-merge means
@@ -20,8 +23,12 @@ One lane at a time, declared order. AUTO-MERGE user-authorized 2026-12-23.
 3. Re-run gates in the lane worktree (`source "$HOME/.cargo/env"; make check`
    [+ `swift build`/`swift test` for UI lanes] +
    `python3 scripts/check-frozen-files.py --base main --domain <d>`).
-4. Reviewer APPROVE on the lane diff — re-review after ANY conflict resolution
-   (approval never survives unreviewed conflict edits). Verify lane tier:
+4. Reviewer APPROVE on the lane diff — **judgment-only**: supply the gate
+   bundle; the reviewer never re-runs gate-covered checks (reviewer pack).
+   Refactor lanes: run `scripts/check-refactor-preservation.py --base <base>
+   --pairs <old=new,…>` first — code identity is a gate, not a review
+   question. Re-review after ANY conflict resolution or content delta
+   (pure-replay exception per step 0). Verify lane tier:
    grep `"model":"…"` from the lane transcript vs the job card, using the LIVE
    alias map from `~/.claude/settings.json` (`ANTHROPIC_DEFAULT_*_MODEL`) —
    aliases drift; the plan's map is a snapshot, settings are truth.

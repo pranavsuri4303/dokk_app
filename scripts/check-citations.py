@@ -29,7 +29,7 @@ VENDOR = REPO_ROOT / "vendor" / "open-webui"
 # One left-to-right pass: file.py:123[-456][,789] tokens update the current file;
 # bare ":397-403" continuation refs resolve against the file mentioned just before.
 TOKEN = re.compile(
-    r"(?P<file>[A-Za-z0-9_./@-]+\.(?:py|svelte|ts|js|json|md|toml|rs)):(?P<fspec>\d+(?:[-,]\d+)*)"
+    r"(?P<file>[A-Za-z0-9_./@-]+\.(?:py|svelte|ts|js|json|md|toml|rs|css)):(?P<fspec>\d+(?:[-,]\d+)*)"
     r"|(?<![A-Za-z0-9_.]):(?P<bspec>\d+(?:[-,]\d+)*)(?![0-9])"
 )
 IDENT_PAREN = re.compile(r"^\s*\(([A-Za-z_][A-Za-z0-9_]*)(?:\)|,)")
@@ -59,6 +59,10 @@ def resolve_file(raw: str) -> Path | None:
         cand = base / p
         if cand.is_file():
             return cand
+    # Docs cite bare basenames ("Chat.svelte:6268"); accept a unique match.
+    hits = [q for q in VENDOR.rglob(Path(p).name) if q.is_file()]
+    if len(hits) == 1:
+        return hits[0]
     return None
 
 
@@ -111,9 +115,43 @@ def check_value(where: str, value: str, lines_cache: dict[Path, list[str]], prob
             check_spec(where, f"{cur_raw} (cont.)", m.group("bspec"), lines_cache[cur_file], problems)
 
 
+def scan_docs(lines_cache: dict[Path, list[str]], problems: list[str]) -> int:
+    """Validate VENDOR file:line citations in docs/**.md (UC-10 class:
+    out-of-range lines caught mechanically, before LLM review). Vendor is
+    SHA-pinned, so these citations are stable ground truth. Dated historical
+    records (audits, analyses, retros) are excluded — their refs were
+    verified against the tree at writing time. Repo-tree citations drift
+    with refactors and stay with the lane gates."""
+    historical = re.compile(r"docs/plans/(audit|architecture-analysis)-|docs/process/retro-|docs/spikes/")
+    total = 0
+    for p in sorted((REPO_ROOT / "docs").rglob("*.md")):
+        rel = p.relative_to(REPO_ROOT).as_posix()
+        if historical.search(rel):
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        for m in TOKEN.finditer(text):
+            if not m.group("file"):
+                continue  # bare continuation refs in prose are ambiguous; skip
+            raw, spec = m.group("file"), m.group("fspec")
+            if raw.startswith(("crates/", "apple/", "scripts/", "design/", "docs/")):
+                continue  # repo-tree citation: lane gates own these
+            if (REPO_ROOT / raw).is_file():
+                continue  # repo-root file (SPEC.md class), not vendor
+            cand = resolve_file(raw)
+            if cand is None:
+                problems.append(f"{rel}: cited file not found in vendor (or ambiguous basename): {raw}")
+                continue
+            if cand not in lines_cache:
+                lines_cache[cand] = cand.read_text(encoding="utf-8", errors="replace").splitlines()
+            total += 1
+            check_spec(rel, raw, spec, lines_cache[cand], problems)
+    return total
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--domains", nargs="*", help="limit to these domain slices (default: all)")
+    ap.add_argument("--skip-docs", action="store_true", help="slices only (legacy behavior)")
     args = ap.parse_args()
 
     if not (VENDOR / ".git").exists():
@@ -149,12 +187,14 @@ def main() -> None:
 
         walk(data, "")
 
+    doc_total = 0 if args.skip_docs else scan_docs(lines_cache, problems)
+
     if problems:
         for msg in problems:
             fail(msg)
-        print(f"check-citations: {len(problems)} problem(s) across {total} citations", file=sys.stderr)
+        print(f"check-citations: {len(problems)} problem(s) across {total} slice + {doc_total} doc citations", file=sys.stderr)
         sys.exit(1)
-    print(f"check-citations: OK — {total} citations resolve against vendor {head[:10]}")
+    print(f"check-citations: OK — {total} slice + {doc_total} doc citations resolve against vendor {head[:10]}")
 
 
 if __name__ == "__main__":

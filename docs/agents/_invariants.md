@@ -97,8 +97,12 @@ text. Never modify `vendor/`.
   checks, swift-format lint, shellcheck. **Phase R gates:** file-length
   ratchet, module-dep direction, UI atomicity, scaffolder self-test
   (`--diff main` scopes the ratchets to a lane). Lane-scoped:
-  `check-frozen-files.py --base main --domain <d>` (R1/R2). LLM review judges
-  only what these cannot encode; never re-derive a gate decision by eye.
+  `check-frozen-files.py --base main --domain <d>` (R1/R2);
+  `check-refactor-preservation.py --pairs old=new` proves refactor code
+  identity. LLM review judges only what these cannot encode; never re-derive
+  a gate decision by eye. Pure-replay rebases (patch-id `--stable` equality +
+  green gates) carry APPROVE without re-review. Reviewer tiers: haiku for
+  mechanical verification, sonnet for judgment — never inherit opus.
 - `make contract-check` validates domain slices only; the aggregate is
   integrator-generated on main (R3). Never Read files >256KB whole — jq the
   contract slices. Never `git checkout` a lane branch in the root checkout

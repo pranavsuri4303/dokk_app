@@ -20,7 +20,7 @@ to open-webui), combinations allowed.
 - Why it's odd: a third timestamp unit in one API family. Chat rows are
   written in seconds (`models/chats.py:749-751`, `int(time.time())`) and the
   list query selects the stored columns directly (`:1757`, `:1787`); the
-  nested chat blob timestamp is milliseconds (`Chat.svelte:6268`); messages
+  nested chat blob timestamp is milliseconds (`src/lib/components/chat/Chat.svelte:6268`); messages
   are seconds. No client benefits from ns precision on a pin. The full unit
   inventory is re-verified when the 0.6 slices land.
 - Dokk resolution: normalize ns→s in `dokk-owui` pins resource; FFI record
@@ -200,7 +200,7 @@ to open-webui), combinations allowed.
   (`timer_at` ns).
 - Why it's odd: three units across one storage layer, with a heuristic
   read-time repair — a value written in the wrong unit is silently
-  reinterpreted, and analytics straddle both ranges (`chats.py:2200`).
+  reinterpreted, and analytics straddle both ranges (`models/chats.py:2200`).
 - Dokk resolution: owned server stores `timestamptz` exclusively; unit
   conversion happens only at the wire edge (contract v1: message SECONDS,
   chat MILLISECONDS). Status: `upstream-candidate` (owned-server fix, v0
@@ -240,8 +240,8 @@ to open-webui), combinations allowed.
   — one key per user); `models/auths.py:278-295` (`session_stamp`
   compare-and-swap fails if any concurrent write touches password/stamp/mfa);
   `models/tags.py:84` (tag id derived from sanitized name; composite PK
-  `(id, user_id)`); soft-delete inconsistency (`users.py:182-183`
-  archived_at/by vs `channels.py:61-65` archived+deleted vs `chats.py:207`
+  `(id, user_id)`); soft-delete inconsistency (`models/users.py:182-183`
+  archived_at/by vs `models/channels.py:61-65` archived+deleted vs `models/chats.py:207`
   bare `archived` bool); `models/users.py:191,236-240`
   (`profile_image_url` defaults to a route pattern, not a URL).
 - Why it's odd: each forces workaround code (key rotation destroys

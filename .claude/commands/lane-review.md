@@ -6,13 +6,17 @@ description: J7 lane review — judgment-only after the deterministic gate bundl
 
 **Deterministic gates decide first (P7).** `make check` now runs them all:
 fmt, clippy, nextest+cargo doctests, tokens, contract slices, secret scan,
-citation validator (`check-citations.py`), wire-test coverage
-(`check-wire-coverage.py`), comment-density ratchet, realtime rule-2/3 checks,
-swift-format lint, shellcheck. Additionally run
+citation validator (`check-citations.py` — slices **and docs**), wire-test
+coverage (`check-wire-coverage.py`), comment-density ratchet, realtime
+rule-2/3 checks, swift-format lint, shellcheck. Additionally run
 `python3 scripts/check-frozen-files.py --base main --domain <lane domains>`
-(R2 freeze + R1 ownership). Cite gate output; **never re-judge by eye what a
-gate already decided**. If a gate is red, the verdict is REQUEST_CHANGES with
-the gate output — no LLM re-derivation.
+(R2 freeze + R1 ownership). Refactor lanes:
+`python3 scripts/check-refactor-preservation.py --base <base> --pairs <old=new,…>`
+(code identity is a gate). Pure-replay rebases (patch-id equality + green
+gates) carry the prior APPROVE — no re-review (merge-train step 0). Cite
+gate output; **never re-judge by eye what a gate already decided**. If a
+gate is red, the verdict is REQUEST_CHANGES with the gate output — no LLM
+re-derivation.
 
 **Mechanics (incident-hardened):**
 - NEVER `git checkout` the lane branch in the root checkout — a worktree holds

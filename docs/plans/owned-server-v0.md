@@ -34,13 +34,13 @@ Domain reference: `docs/architecture.md`; vendor model inventory:
   infrastructure. Supabase Cloud / Neon / RDS / local container =
   connection string only (amendment decision 4).
 - **Normalized DAG** — vendor precedent: v0.14.3 already stores messages
-  as rows (`chat_message`, `chat_messages.py:272-319`) with `parent_id`
+  as rows (`chat_message`, `models/chat_messages.py:272-319`) with `parent_id`
   and read-time `childrenIds` reconstruction (`:586-614`); `chat.chat`
   JSON holds config only. Dokk keeps the separation and fixes the
   baggage: real FKs (OWUI has almost none), uuid PKs instead of composite
   `{chat_id}-{message_id}`, `childrenIds` derived from `parent_id` and
   never stored, `timestamptz` instead of the s/ms/ns mix with read-time
-  `>10^10` normalization (`chat_messages.py:43-61`). The wire layer
+  `>10^10` normalization (`models/chat_messages.py:43-61`). The wire layer
   assembles the UUID-keyed `history.messages` map; wire shape stays
   contract v1.
 - **`timestamptz` everywhere in the DB.** Unit conversion lives at the
@@ -60,28 +60,28 @@ deliberate ON DELETE behavior; uuid v7 PKs unless noted.
 
 | Table | Key columns / semantics | Vendor reference |
 |---|---|---|
-| `users` | id, email unique, name, role (admin/user/pending), profile_image_url (real URL/file ref, not a route pattern), settings jsonb, archived_at | users.py:150-188 |
-| `credentials` | user_id PK/FK, password_hash (argon2id new; verify bcrypt+argon2), mfa jsonb, version int (replaces `session_stamp` CAS) | auths.py:27-37, 278-295 |
-| `api_keys` | id, user_id FK, key_hash (sha256), hint, name, expires_at, last_used_at, revoked_at — **multiple named keys per user** (OWUI: one, replace-on-insert) | users.py:254-264, 961 |
+| `users` | id, email unique, name, role (admin/user/pending), profile_image_url (real URL/file ref, not a route pattern), settings jsonb, archived_at | models/users.py:150-188 |
+| `credentials` | user_id PK/FK, password_hash (argon2id new; verify bcrypt+argon2), mfa jsonb, version int (replaces `session_stamp` CAS) | models/auths.py:27-37, 278-295 |
+| `api_keys` | id, user_id FK, key_hash (sha256), hint, name, expires_at, last_used_at, revoked_at — **multiple named keys per user** (OWUI: one, replace-on-insert) | models/users.py:254-264, 961 |
 | `sessions` | id, user_id nullable (pending PKCE), token_hash, refresh_token_hash, data jsonb, expires_at + idle timeout | auth_sessions.py:11-44 |
-| `chats` | id, user_id FK, title, chat jsonb (config only: models/params/options), current_message_id, folder_id FK, share_id FK, archived_at, meta jsonb (unstructured only) | chats.py:195-248 |
-| `messages` | id uuid PK, chat_id FK cascade, user_id FK, parent_id, role, content jsonb (string-or-blocks OR-shape kept for wire v1), output/model_id/files/sources/meta/usage/error/status_history, done | chat_messages.py:272-319; childrenIds derived at read |
+| `chats` | id, user_id FK, title, chat jsonb (config only: models/params/options), current_message_id, folder_id FK, share_id FK, archived_at, meta jsonb (unstructured only) | models/chats.py:195-248 |
+| `messages` | id uuid PK, chat_id FK cascade, user_id FK, parent_id, role, content jsonb (string-or-blocks OR-shape kept for wire v1), output/model_id/files/sources/meta/usage/error/status_history, done | models/chat_messages.py:272-319; childrenIds derived at read |
 | `models` | id text PK, user_id FK, base_model_id, name, meta/params/info jsonb, is_active — workspace models = subagents (rule 5) | models.py |
-| `folders` | id, user_id FK, parent_id, name, is_expanded — queried meta fields become columns | folders.py:20-33 |
+| `folders` | id, user_id FK, parent_id, name, is_expanded — queried meta fields become columns | models/folders.py:20-33 |
 | `tags` | id uuid PK, user_id FK, name, unique(user_id, name) — replaces name-derived id + composite PK | tags.py:34-84 |
 | `resource_tags` | polymorphic join, CHECK(resource_type), indexed | tags.py:50-63 |
-| `resource_pins` | user_id, resource_type (**incl. chat**), resource_id, pinned_at, ordinal — one pin mechanism, explicit pin/unpin routes (replaces toggle-only bool + ns timestamps) | pins.py:60, chats.py:1577 |
-| `groups` / `group_members` | hierarchical groups, permissions jsonb (teams deferred) | groups.py:36-90 |
+| `resource_pins` | user_id, resource_type (**incl. chat**), resource_id, pinned_at, ordinal — one pin mechanism, explicit pin/unpin routes (replaces toggle-only bool + ns timestamps) | models/pins.py:60, models/chats.py:1577 |
+| `groups` / `group_members` | hierarchical groups, permissions jsonb (teams deferred) | models/groups.py:36-90 |
 | `access_grants` | resource_type × principal_type (user/group/anyone) × permission (read/write), CHECK + indexes; native from day one, no access_control-JSON bridge | access_grants.py:24-100 |
-| `files` | id, user_id FK, hash, filename, path, content_status, meta jsonb — extracted content OUT of the row (OWUI `file.data` blob + `defer()` problem) | files.py:18-31 |
-| `knowledge` | id, user_id FK, name, description, meta jsonb | knowledge.py:49-62 |
-| `knowledge_files` | knowledge_id/file_id join + directory_id | knowledge.py:100-116 |
-| `knowledge_directories` | hierarchical, unique(knowledge_id, parent_id, name) — oikb directory endpoints need this | knowledge.py:64-80 |
+| `files` | id, user_id FK, hash, filename, path, content_status, meta jsonb — extracted content OUT of the row (OWUI `file.data` blob + `defer()` problem) | models/files.py:18-31 |
+| `knowledge` | id, user_id FK, name, description, meta jsonb | models/knowledge.py:49-62 |
+| `knowledge_files` | knowledge_id/file_id join + directory_id | models/knowledge.py:100-116 |
+| `knowledge_directories` | hierarchical, unique(knowledge_id, parent_id, name) — oikb directory endpoints need this | models/knowledge.py:64-80 |
 | `knowledge_chunks` | file_id, knowledge_id, chunk_index, content, embedding vector(384) | Chroma replacement |
-| `prompts` / `prompt_history` | command unique per user, content, version_id → history (prompt library with versioning) | prompts.py:41-57 |
+| `prompts` / `prompt_history` | command unique per user, content, version_id → history (prompt library with versioning) | models/prompts.py:41-57 |
 | `tool_servers` | id, user_id FK, name, url, config jsonb — mcpo-compatible connections (interop first). Python tools/functions are NOT ported; MCP-native instead (recorded divergence) | tools.py, config tool_server.connections |
 | `connections` | id, user_id FK, kind (openai/ollama/mcp), url, key_hash, config jsonb — providers + connectors | direct_connections |
-| `chat_files` | chat↔file join (+ optional message_id) | chats.py:283-297 |
+| `chat_files` | chat↔file join (+ optional message_id) | models/chats.py:283-297 |
 | `shared_chats` | share token PK, snapshot jsonb, share_mode **column** (not buried in blob) | shared_chats.py:24-36 |
 | `config` | global key-value settings | config.py |
 
@@ -93,13 +93,13 @@ feedbacks, automations, tasks, teams, comments, notifications, `devices`
 
 - Verify **bcrypt and argon2** hashes (vendor `utils/auth.py:200-221`
   semantics); new hashes argon2id. Unknown email still verifies against
-  a placeholder hash (CWE-208 timing mitigation, `auths.py:368-388`).
+  a placeholder hash (CWE-208 timing mitigation, `models/auths.py:368-388`).
 - PKCE native sessions, OWUI-shaped `/api/v1/auths/sessions/*`
   (request → loopback callback → tokens); access JWT **15 min**,
   refresh rotation + revocation via `sessions`; `credentials.version`
   replaces OWUI's `session_stamp` CAS.
 - `sk-` keys REST-only — never accepted on the socket.io transport.
-  SHA-256 hashed at rest (vendor precedent, `users.py:255,464`); Dokk
+  SHA-256 hashed at rest (vendor precedent, `models/users.py:255,464`); Dokk
   adds multiple named keys + individual revocation + show-once.
 - Secrets: env file mode 0600 on the server; zero secrets in git (R9).
 
