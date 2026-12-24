@@ -10,7 +10,7 @@ import UIKit
 import AppKit
 #endif
 
-/// Dokk design tokens (v0.1.0): colors, spacing, radius and typography.
+/// Dokk design tokens (v0.1.0): colors, spacing, radius, border-widths, icon sizes, layout metrics and typography.
 ///
 /// Palette colors are asset-catalog-free dynamic Colors: each resolves its light or dark
 /// value from the active trait collection (UIKit) or appearance (AppKit) at render time.
@@ -56,10 +56,10 @@ public enum DokkTheme {
         public static let surfaceRaised: Color = DokkTheme.dynamicColor(light: 0xFFFFFF, dark: 0x1C2740)
         public static let text: Color = DokkTheme.dynamicColor(light: 0x0F172A, dark: 0xF1F5F9)
         public static let textSecondary: Color = DokkTheme.dynamicColor(light: 0x475569, dark: 0x94A3B8)
-        public static let textMuted: Color = DokkTheme.dynamicColor(light: 0x94A3B8, dark: 0x64748B)
+        public static let textMuted: Color = DokkTheme.dynamicColor(light: 0x677281, dark: 0x7890A9)
         public static let accent: Color = DokkTheme.dynamicColor(light: 0x4F46E5, dark: 0x818CF8)
         public static let accentText: Color = DokkTheme.dynamicColor(light: 0xFFFFFF, dark: 0x0F172A)
-        public static let border: Color = DokkTheme.dynamicColor(light: 0xE2E8F0, dark: 0x253149)
+        public static let border: Color = DokkTheme.dynamicColor(light: 0x8B8F94, dark: 0x49608D)
         public static let focusRing: Color = DokkTheme.dynamicColor(light: 0x6366F1, dark: 0x6366F1)
         public static let userBubble: Color = DokkTheme.dynamicColor(light: 0xE0E7FF, dark: 0x312E81)
         public static let assistantBubble: Color = DokkTheme.dynamicColor(light: 0xFFFFFF, dark: 0x151E2F)
@@ -72,6 +72,7 @@ public enum DokkTheme {
 
     /// Layout spacing in points.
     public enum Spacing {
+        public static let none: CGFloat = 0
         public static let xs: CGFloat = 4
         public static let sm: CGFloat = 8
         public static let md: CGFloat = 12
@@ -87,6 +88,36 @@ public enum DokkTheme {
         public static let lg: CGFloat = 12
         public static let xl: CGFloat = 16
         public static let pill: CGFloat = 999
+    }
+
+    /// Stroke widths in points.
+    public enum BorderWidth {
+        public static let thin: CGFloat = 1
+        public static let normal: CGFloat = 2
+        public static let thick: CGFloat = 3
+    }
+
+    /// Standard icon sizes in points.
+    public enum IconSize {
+        public static let sm: CGFloat = 16
+        public static let md: CGFloat = 20
+        public static let lg: CGFloat = 24
+        public static let xl: CGFloat = 32
+        public static let display: CGFloat = 48
+    }
+
+    /// Window and view-layout metrics.
+    public enum Layout {
+        public enum Window {
+            public static let minWidth: CGFloat = 420
+            public static let idealWidth: CGFloat = 520
+            public static let minHeight: CGFloat = 560
+            public static let idealHeight: CGFloat = 720
+        }
+        public enum SignIn {
+            public static let fieldMaxWidth: CGFloat = 360
+            public static let buttonMaxWidth: CGFloat = 240
+        }
     }
 
     // MARK: - Typography

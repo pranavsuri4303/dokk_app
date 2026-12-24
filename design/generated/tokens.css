@@ -62,10 +62,10 @@
   --dokk-semantic-surfaceRaised: #ffffff;
   --dokk-semantic-text: #0f172a;
   --dokk-semantic-textSecondary: #475569;
-  --dokk-semantic-textMuted: #94a3b8;
+  --dokk-semantic-textMuted: #677281;
   --dokk-semantic-accent: #4f46e5;
   --dokk-semantic-accentText: #ffffff;
-  --dokk-semantic-border: #e2e8f0;
+  --dokk-semantic-border: #8b8f94;
   --dokk-semantic-focusRing: #6366f1;
   --dokk-semantic-userBubble: #e0e7ff;
   --dokk-semantic-assistantBubble: #ffffff;
@@ -74,6 +74,7 @@
   --dokk-semantic-citationBackground: #eef2ff;
 
   /* Spacing (CSS px == design pt at 1x) */
+  --dokk-spacing-none: 0px;
   --dokk-spacing-xs: 4px;
   --dokk-spacing-sm: 8px;
   --dokk-spacing-md: 12px;
@@ -87,6 +88,28 @@
   --dokk-radius-lg: 12px;
   --dokk-radius-xl: 16px;
   --dokk-radius-pill: 999px;
+
+  /* Border widths */
+  --dokk-borderWidth-thin: 1px;
+  --dokk-borderWidth-normal: 2px;
+  --dokk-borderWidth-thick: 3px;
+
+  /* Icon sizes */
+  --dokk-iconSize-sm: 16px;
+  --dokk-iconSize-md: 20px;
+  --dokk-iconSize-lg: 24px;
+  --dokk-iconSize-xl: 32px;
+  --dokk-iconSize-display: 48px;
+
+  /* Window layout metrics */
+  --dokk-layout-window-minWidth: 420px;
+  --dokk-layout-window-idealWidth: 520px;
+  --dokk-layout-window-minHeight: 560px;
+  --dokk-layout-window-idealHeight: 720px;
+
+  /* Sign-in layout metrics */
+  --dokk-layout-signIn-fieldMaxWidth: 360px;
+  --dokk-layout-signIn-buttonMaxWidth: 240px;
 
   /* Font families */
   --dokk-font-family-system: -apple-system, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -123,10 +146,10 @@
     --dokk-semantic-surfaceRaised: #1c2740;
     --dokk-semantic-text: #f1f5f9;
     --dokk-semantic-textSecondary: #94a3b8;
-    --dokk-semantic-textMuted: #64748b;
+    --dokk-semantic-textMuted: #7890a9;
     --dokk-semantic-accent: #818cf8;
     --dokk-semantic-accentText: #0f172a;
-    --dokk-semantic-border: #253149;
+    --dokk-semantic-border: #49608d;
     --dokk-semantic-focusRing: #6366f1;
     --dokk-semantic-userBubble: #312e81;
     --dokk-semantic-assistantBubble: #151e2f;

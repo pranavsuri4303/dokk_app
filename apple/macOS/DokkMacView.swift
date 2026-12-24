@@ -46,8 +46,10 @@ public struct DokkRootView: View {
             }
             .tint(DokkTheme.Palette.accent)
             .frame(
-                minWidth: 420, idealWidth: 520, minHeight: 560,
-                idealHeight: 720)
+                minWidth: DokkTheme.Layout.Window.minWidth,
+                idealWidth: DokkTheme.Layout.Window.idealWidth,
+                minHeight: DokkTheme.Layout.Window.minHeight,
+                idealHeight: DokkTheme.Layout.Window.idealHeight)
         }
     }
 

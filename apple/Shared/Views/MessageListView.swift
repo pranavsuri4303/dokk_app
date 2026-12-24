@@ -14,7 +14,7 @@ struct MessageListView: View {
 
     var body: some View {
         @Bindable var model = model
-        VStack(spacing: 0) {
+        VStack(spacing: DokkTheme.Spacing.none) {
             ScrollView {
                 switch model.messageState {
                 case .idle, .loading:
@@ -79,7 +79,7 @@ struct MessageListView: View {
             .overlay(alignment: .top) {
                 Rectangle()
                     .fill(DokkTheme.Palette.border)
-                    .frame(height: 1)
+                    .frame(height: DokkTheme.BorderWidth.thin)
             }
         }
         .navigationTitle(chat.title)

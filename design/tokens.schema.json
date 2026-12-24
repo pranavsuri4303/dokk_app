@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dokk.dev/design/tokens.schema.json",
+  "title": "Dokk Design Tokens",
+  "description": "Schema for design/tokens.json — single source of truth for the Dokk design system.",
+  "type": "object",
+  "required": ["meta", "color", "spacing", "radius", "font"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "color": {
+      "type": "object",
+      "required": ["primitive", "semantic"],
+      "properties": {
+        "primitive": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^#[0-9a-f]{6}$"
+            },
+            "propertyNames": {"pattern": "^[0-9]{1,4}$"}
+          },
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        },
+        "semantic": {
+          "type": "object",
+          "required": ["light", "dark"],
+          "properties": {
+            "light": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+            },
+            "dark": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "spacing": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "number"},
+      "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+    },
+    "radius": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "number"},
+      "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+    },
+    "borderWidth": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "number"},
+      "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+    },
+    "iconSize": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "number"},
+      "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+    },
+    "layout": {
+      "type": "object",
+      "properties": {
+        "window": {
+          "type": "object",
+          "required": ["minWidth", "idealWidth", "minHeight", "idealHeight"],
+          "properties": {
+            "minWidth": {"type": "number"},
+            "idealWidth": {"type": "number"},
+            "minHeight": {"type": "number"},
+            "idealHeight": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "signIn": {
+          "type": "object",
+          "required": ["fieldMaxWidth", "buttonMaxWidth"],
+          "properties": {
+            "fieldMaxWidth": {"type": "number"},
+            "buttonMaxWidth": {"type": "number"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "font": {
+      "type": "object",
+      "required": ["family", "size", "weight", "style"],
+      "properties": {
+        "family": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "string"},
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        },
+        "size": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "number"},
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        },
+        "weight": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "number"},
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        },
+        "style": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["size", "weight"],
+            "properties": {
+              "size": {"type": "string"},
+              "weight": {"type": "string"},
+              "family": {"type": "string"}
+            },
+            "additionalProperties": false
+          },
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -16,7 +16,7 @@ public struct ChatStreamView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: DokkTheme.Spacing.none) {
             ScrollViewReader { proxy in
                 ScrollView {
                     contentView
@@ -36,7 +36,7 @@ public struct ChatStreamView: View {
                 .overlay(alignment: .top) {
                     Rectangle()
                         .fill(DokkTheme.Palette.border)
-                        .frame(height: 1)
+                        .frame(height: DokkTheme.BorderWidth.thin)
                 }
         }
         .navigationTitle(model.title.isEmpty ? "Chat" : model.title)
@@ -169,7 +169,7 @@ public struct ChatStreamView: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
-                .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
+                .strokeBorder(DokkTheme.Palette.border, lineWidth: DokkTheme.BorderWidth.thin)
         }
         .padding(.horizontal, DokkTheme.Spacing.lg + gutterMinLength)
         .accessibilityLabel(
@@ -203,7 +203,7 @@ public struct ChatStreamView: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
-                .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
+                .strokeBorder(DokkTheme.Palette.border, lineWidth: DokkTheme.BorderWidth.thin)
         }
         .padding(.horizontal, DokkTheme.Spacing.lg + gutterMinLength)
         .accessibilityLabel("Citation: \(title)")

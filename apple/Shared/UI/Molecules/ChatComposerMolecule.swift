@@ -60,7 +60,7 @@ public struct ChatComposerMolecule: View {
                     RoundedRectangle(
                         cornerRadius: DokkTheme.Radius.md, style: .continuous
                     )
-                    .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
+                    .strokeBorder(DokkTheme.Palette.border, lineWidth: DokkTheme.BorderWidth.thin)
                 }
                 .disabled(!canCompose)
 

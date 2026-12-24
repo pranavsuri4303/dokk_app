@@ -132,9 +132,5 @@ jobs:
       - name: swift-format lint
         run: make swift-lint
 
-      - name: Hardcoded color/spacing grep (tokens-only styling)
-        run: |
-          if grep -rnE 'Color\(\.(red|blue|green|yellow|orange|purple|pink|gray|black|white)\)|\.padding\([0-9]+\)|\.font\(\.system\(size: *[0-9]+' apple --include='*.swift' | grep -v 'Theme/'; then
-            echo "::error::hardcoded colors/spacing/fonts outside Theme/ — use DokkTheme tokens"
-            exit 1
-          fi
+      - name: UI token-usage ratchet (no hardcoded styling outside Theme/)
+        run: make ui-tokens-check

@@ -22,7 +22,7 @@ public struct ChatBubbleMolecule: View {
     }
 
     public var body: some View {
-        HStack(alignment: .bottom, spacing: 0) {
+        HStack(alignment: .bottom, spacing: DokkTheme.Spacing.none) {
             if isUser { Spacer(minLength: gutterMinLength) }
 
             VStack(alignment: isUser ? .trailing : .leading, spacing: DokkTheme.Spacing.xs) {
@@ -53,7 +53,7 @@ public struct ChatBubbleMolecule: View {
                         RoundedRectangle(
                             cornerRadius: DokkTheme.Radius.lg, style: .continuous
                         )
-                        .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
+                        .strokeBorder(DokkTheme.Palette.border, lineWidth: DokkTheme.BorderWidth.thin)
                     }
 
                 if !isUser && !isComplete {

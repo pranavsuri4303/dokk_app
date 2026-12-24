@@ -4,7 +4,7 @@
 CARGO ?= cargo
 PYTHON ?= python3
 
-.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check swift-lint swift-fmt shell-check ci-lint
+.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -71,6 +71,12 @@ scaffold-check: ## Domain scaffolder self-test (Phase R)
 frozen-check: ## R2 freeze + R1 ownership vs a diff; ARGS="--base main --domain <d>..."
 	$(PYTHON) scripts/check-frozen-files.py $(ARGS)
 
+contrast-check: ## WCAG contrast-ratio gate on semantic color pairs
+	$(PYTHON) scripts/check-contrast.py
+
+ui-tokens-check: ## Token-usage ratchet: no hardcoded styling outside Theme/
+	$(PYTHON) scripts/check-ui-tokens.py $(ARGS)
+
 swift-lint: ## swift-format lint (bundled toolchain; generated code excluded)
 	./scripts/swift-lint.sh
 
@@ -83,7 +89,7 @@ shell-check: ## shellcheck all shell scripts
 ci-lint: ## actionlint the CI workflow
 	actionlint .github/workflows/*.yml
 
-check: fmt-check lint test tokens-check contract-check secret-check citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check swift-lint shell-check ## Full pre-commit gate (what CI runs)
+check: fmt-check lint test tokens-check contract-check secret-check citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check contrast-check ui-tokens-check swift-lint shell-check ## Full pre-commit gate (what CI runs)
 
 cli: ## Run the Dokk CLI, e.g. make cli -- -- ARGS="models"
 	$(CARGO) run -p dokk-cli -- $(ARGS)

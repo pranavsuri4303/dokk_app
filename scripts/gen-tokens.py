@@ -64,6 +64,43 @@ def hex_to_u32(value: str) -> str:
     return f"0x{value[1:].upper()}"
 
 
+def validate_flat_number_map(section: object, label: str, required: bool = True) -> None:
+    """Validate a top-level object whose values are all numbers."""
+    if section is None:
+        if required:
+            fail(f"tokens.json must define a '{label}' object")
+        return
+    if not isinstance(section, dict):
+        fail(f"tokens.json '{label}' must be an object")
+    if required and not section:
+        fail(f"tokens.json '{label}' must be non-empty")
+    for key, value in section.items():
+        check_ident(label, key, label)
+        check_number(f"{label} token", key, value, label)
+
+
+def validate_layout(layout: object) -> None:
+    """Validate the layout section (optional nested objects)."""
+    if layout is None:
+        return
+    if not isinstance(layout, dict):
+        fail("tokens.json 'layout' must be an object")
+
+    window = layout.get("window")
+    if isinstance(window, dict):
+        for field in ("minWidth", "idealWidth", "minHeight", "idealHeight"):
+            if field not in window:
+                fail(f"layout.window must define '{field}'")
+            check_number("layout.window", field, window[field], "layout.window")
+
+    sign_in = layout.get("signIn")
+    if isinstance(sign_in, dict):
+        for field in ("fieldMaxWidth", "buttonMaxWidth"):
+            if field not in sign_in:
+                fail(f"layout.signIn must define '{field}'")
+            check_number("layout.signIn", field, sign_in[field], "layout.signIn")
+
+
 def load_tokens() -> dict:
     if not TOKENS_PATH.is_file():
         fail(f"token source not found: {TOKENS_PATH}")
@@ -106,12 +143,12 @@ def load_tokens() -> dict:
             check_hex("primitive color", f"{family}-{stop}", value, f"color.primitive.{family}")
 
     for group in ("spacing", "radius"):
-        section = tokens.get(group)
-        if not isinstance(section, dict) or not section:
-            fail(f"tokens.json must define a non-empty '{group}' object")
-        for key, value in section.items():
-            check_ident(group, key, group)
-            check_number(f"{group} token", key, value, group)
+        validate_flat_number_map(tokens.get(group), group, required=True)
+
+    # New optional categories (D1).
+    validate_flat_number_map(tokens.get("borderWidth"), "borderWidth", required=False)
+    validate_flat_number_map(tokens.get("iconSize"), "iconSize", required=False)
+    validate_layout(tokens.get("layout"))
 
     font = tokens.get("font")
     if not isinstance(font, dict):
@@ -161,7 +198,7 @@ def render_swift(tokens: dict) -> str:
     add("import AppKit")
     add("#endif")
     add("")
-    add(f"/// {meta['name']} design tokens (v{meta['version']}): colors, spacing, radius and typography.")
+    add(f"/// {meta['name']} design tokens (v{meta['version']}): colors, spacing, radius, border-widths, icon sizes, layout metrics and typography.")
     add("///")
     add("/// Palette colors are asset-catalog-free dynamic Colors: each resolves its light or dark")
     add("/// value from the active trait collection (UIKit) or appearance (AppKit) at render time.")
@@ -223,6 +260,47 @@ def render_swift(tokens: dict) -> str:
         add(f"        public static let {key}: CGFloat = {fmt_num(float(value))}")
     add("    }")
     add("")
+
+    # borderWidth (D1)
+    border_width = tokens.get("borderWidth")
+    if isinstance(border_width, dict) and border_width:
+        add("    /// Stroke widths in points.")
+        add("    public enum BorderWidth {")
+        for key, value in border_width.items():
+            add(f"        public static let {key}: CGFloat = {fmt_num(float(value))}")
+        add("    }")
+        add("")
+
+    # iconSize (D1)
+    icon_size = tokens.get("iconSize")
+    if isinstance(icon_size, dict) and icon_size:
+        add("    /// Standard icon sizes in points.")
+        add("    public enum IconSize {")
+        for key, value in icon_size.items():
+            add(f"        public static let {key}: CGFloat = {fmt_num(float(value))}")
+        add("    }")
+        add("")
+
+    # layout (D1)
+    layout = tokens.get("layout")
+    if isinstance(layout, dict):
+        add("    /// Window and view-layout metrics.")
+        add("    public enum Layout {")
+        window = layout.get("window")
+        if isinstance(window, dict):
+            add("        public enum Window {")
+            for key in ("minWidth", "idealWidth", "minHeight", "idealHeight"):
+                add(f"            public static let {key}: CGFloat = {fmt_num(float(window[key]))}")
+            add("        }")
+        sign_in = layout.get("signIn")
+        if isinstance(sign_in, dict):
+            add("        public enum SignIn {")
+            for key in ("fieldMaxWidth", "buttonMaxWidth"):
+                add(f"            public static let {key}: CGFloat = {fmt_num(float(sign_in[key]))}")
+            add("        }")
+        add("    }")
+        add("")
+
     add("    // MARK: - Typography")
     add("")
     add("    /// Composed font styles from the token type ramp.")
@@ -281,6 +359,39 @@ def render_css(tokens: dict) -> str:
     for key, value in tokens["radius"].items():
         add(f"  --dokk-radius-{key}: {fmt_num(float(value))}px;")
     add("")
+
+    # borderWidth (D1)
+    border_width = tokens.get("borderWidth")
+    if isinstance(border_width, dict) and border_width:
+        add("  /* Border widths */")
+        for key, value in border_width.items():
+            add(f"  --dokk-borderWidth-{key}: {fmt_num(float(value))}px;")
+        add("")
+
+    # iconSize (D1)
+    icon_size = tokens.get("iconSize")
+    if isinstance(icon_size, dict) and icon_size:
+        add("  /* Icon sizes */")
+        for key, value in icon_size.items():
+            add(f"  --dokk-iconSize-{key}: {fmt_num(float(value))}px;")
+        add("")
+
+    # layout (D1)
+    layout = tokens.get("layout")
+    if isinstance(layout, dict):
+        window = layout.get("window")
+        if isinstance(window, dict):
+            add("  /* Window layout metrics */")
+            for key in ("minWidth", "idealWidth", "minHeight", "idealHeight"):
+                add(f"  --dokk-layout-window-{key}: {fmt_num(float(window[key]))}px;")
+            add("")
+        sign_in = layout.get("signIn")
+        if isinstance(sign_in, dict):
+            add("  /* Sign-in layout metrics */")
+            for key in ("fieldMaxWidth", "buttonMaxWidth"):
+                add(f"  --dokk-layout-signIn-{key}: {fmt_num(float(sign_in[key]))}px;")
+            add("")
+
     add("  /* Font families */")
     for name, value in font["family"].items():
         add(f"  --dokk-font-family-{name}: {value};")

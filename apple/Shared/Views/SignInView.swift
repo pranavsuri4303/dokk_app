@@ -18,7 +18,7 @@ public struct SignInView: View {
             Spacer()
 
             Image(systemName: "bubble.left.and.bubble.right.fill")
-                .font(.system(size: 48))
+                .font(.system(size: DokkTheme.IconSize.display))
                 .foregroundStyle(DokkTheme.Palette.accent)
                 .accessibilityHidden(true)
 
@@ -49,12 +49,12 @@ public struct SignInView: View {
                         RoundedRectangle(
                             cornerRadius: DokkTheme.Radius.md, style: .continuous
                         )
-                        .strokeBorder(DokkTheme.Palette.border, lineWidth: 1)
+                        .strokeBorder(DokkTheme.Palette.border, lineWidth: DokkTheme.BorderWidth.thin)
                     }
                     .disabled(isBusy)
                     .accessibilityLabel("Open WebUI server URL")
             }
-            .frame(maxWidth: 360)
+            .frame(maxWidth: DokkTheme.Layout.SignIn.fieldMaxWidth)
 
             VStack(spacing: DokkTheme.Spacing.md) {
                 switch model.authState {
@@ -66,7 +66,7 @@ public struct SignInView: View {
                             Image(systemName: "person.badge.key.fill")
                             Text("Sign In with Browser")
                         }
-                        .frame(maxWidth: 240)
+                        .frame(maxWidth: DokkTheme.Layout.SignIn.buttonMaxWidth)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(DokkTheme.Palette.accent)
