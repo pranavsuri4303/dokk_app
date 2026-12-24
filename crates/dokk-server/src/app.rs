@@ -1,19 +1,19 @@
 //! Axum application factory: builds the router with all routes.
 //!
-//! The factory is testable via [`tower::ServiceExt::oneshot`] — call
-//! [`build_router`] with mock stores and send a request to verify
-//! routing, status codes, and response shapes without a running server.
+//! Testable via [`tower::ServiceExt::oneshot`] — call [`build_router`] with
+//! mock stores and send requests to verify routing, status codes, and
+//! response shapes without a running server.
 
 use axum::response::Json;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::Router;
 use serde::Serialize;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use crate::store::{ApiKeyStore, ChatStore, CredentialStore, SessionStore, UserStore};
 
-/// Aggregated store facade for handlers to reach any persistence port
-/// through a single [`Arc`] field.
+/// Aggregated store facade: every persistence port behind one [`Arc`].
 #[derive(Clone)]
 pub struct StoreSet {
     /// User store (real or mock).
@@ -33,18 +33,31 @@ pub struct StoreSet {
 pub struct AppState {
     /// Aggregated store set (all persistence ports).
     pub stores: Arc<StoreSet>,
-    /// HS256 JWT signing secret (base64-encoded).
+    /// HS256 JWT signing secret.
     pub jwt_secret: String,
+    /// Role assigned to new signups.
+    pub default_user_role: String,
+    /// Signup gate; flipped off when the first admin is bootstrapped.
+    pub signup_enabled: Arc<AtomicBool>,
 }
 
 /// Build the axum [`Router`] with all routes wired.
 pub fn build_router(state: AppState) -> Router {
-    use crate::auth::sessions;
+    use crate::auth::{account, keys, sessions};
     use tower_http::trace::TraceLayer;
     use tracing::Level;
 
     Router::new()
         .route("/health", get(health))
+        // Account endpoints.
+        .route("/api/v1/auths/signup", post(account::signup))
+        .route("/api/v1/auths/signin", post(account::signin))
+        .route("/api/v1/auths/me", get(account::me))
+        .route("/api/v1/auths/password/change", post(account::change_password))
+        // API key CRUD (auth required).
+        .route("/api/v1/auths/api_keys", post(keys::create_api_key).get(keys::list_api_keys))
+        .route("/api/v1/auths/api_keys/{key_id}", delete(keys::revoke_api_key))
+        // PKCE session endpoints.
         .route(
             "/api/v1/auths/sessions/requests",
             post(sessions::create_session_request),
@@ -63,14 +76,15 @@ pub fn build_router(state: AppState) -> Router {
             post(sessions::refresh_session),
         )
         .layer(
-            TraceLayer::new_for_http().make_span_with(|request: &axum::http::Request<_>| {
-                tracing::span!(
-                    Level::INFO,
-                    "request",
-                    method = %request.method(),
-                    uri = %request.uri(),
-                )
-            }),
+            TraceLayer::new_for_http()
+                .make_span_with(|request: &axum::http::Request<_>| {
+                    tracing::span!(
+                        Level::INFO,
+                        "request",
+                        method = %request.method(),
+                        uri = %request.uri(),
+                    )
+                }),
         )
         .with_state(state)
 }
@@ -107,6 +121,8 @@ mod tests {
                 chats: Arc::new(MockChatStore::default()),
             }),
             jwt_secret: "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!".into(),
+            default_user_role: "pending".into(),
+            signup_enabled: Arc::new(AtomicBool::new(true)),
         }
     }
 

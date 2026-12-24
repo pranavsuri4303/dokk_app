@@ -1,9 +1,9 @@
 #![allow(missing_docs)]
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-#[allow(missing_docs)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionRecord {
     pub id: Uuid,
@@ -36,6 +36,15 @@ pub trait SessionStore: Send + Sync {
         &self,
         id: Uuid,
         code_hash: &str,
+    ) -> Result<(), crate::error::ServerError>;
+    /// Bind the approving user to a pending PKCE session and stamp the
+    /// credential version (Dokk analog of vendor `session_stamp`,
+    /// `sessions.py:297` sets `user_id` atomically with `code_hash`).
+    async fn set_user_id(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        credential_version: i32,
     ) -> Result<(), crate::error::ServerError>;
     async fn consume_code(
         &self,

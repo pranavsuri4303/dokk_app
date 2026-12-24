@@ -1,29 +1,14 @@
 //! Infrastructure adapters: Postgres store implementations and mock
 //! stores for unit testing.
 //!
-//! # Postgres adapters
-//!
 //! The `Pg*` structs use sqlx runtime query methods (`query_as`), not
 //! compile-time macros — no live database is needed at build time.
+//! Mock stores provide in-memory implementations for unit tests.
 //!
-//! # Mock stores
-//!
-//! The `Mock*` structs implement the store traits with simple in-memory
-//! storage. Used by unit tests in [`crate::app`] and [`crate::error`].
-//!
-//! # Submodules
-//!
-//! - [`auth`] — credential, session, and API-key Postgres adapters + mocks.
-//! - [`db_tests`] — migration smoke test (live Postgres required).
-//! - [`mocks`] — in-memory mock core stores (user/chat).
-//!
-//! # pgvector
-//!
-//! Unused until knowledge (S6) increment; silenced for now.
-//! Migration 0001 creates `vector(384)` columns.
+//! pgvector is unused until knowledge (S6); migration 0001 creates
+//! `vector(384)` columns.
 
 #[allow(unused_imports)]
-// Referenced only by the knowledge increment (S6).
 use pgvector as _;
 
 pub mod auth;
@@ -33,60 +18,19 @@ mod auth_rows;
 mod auth_tests;
 pub mod db_tests;
 pub mod mocks;
+pub mod users_pg;
 
-// Re-export store adapters and mocks from `crate::infra`.
 pub use auth::{PgApiKeyStore, PgCredentialStore, PgSessionStore};
 pub use auth_mocks::{MockApiKeyStore, MockCredentialStore, MockSessionStore};
 pub use mocks::{MockChatStore, MockUserStore};
+pub use users_pg::PgUserStore;
 
 use async_trait::async_trait;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::error::ServerError;
-use crate::store::{ChatRecord, ChatStore, MessageRecord, UserRecord, UserStore};
-
-// ── Postgres UserStore ────────────────────────────────────────────────
-
-/// Postgres-backed [`UserStore`].
-pub struct PgUserStore {
-    pool: PgPool,
-}
-
-impl PgUserStore {
-    /// Create a new [`PgUserStore`] backed by `pool`.
-    #[must_use]
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
-    }
-}
-
-#[async_trait]
-impl UserStore for PgUserStore {
-    async fn get_user(&self, id: Uuid) -> Result<Option<UserRecord>, ServerError> {
-        let row = sqlx::query_as::<_, UserRow>(
-            "SELECT id, email, name, role, profile_image_url FROM users WHERE id = $1",
-        )
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|e| ServerError::Database(e.to_string()))?;
-        Ok(row.map(Into::into))
-    }
-
-    async fn get_user_by_email(&self, email: &str) -> Result<Option<UserRecord>, ServerError> {
-        let row = sqlx::query_as::<_, UserRow>(
-            "SELECT id, email, name, role, profile_image_url FROM users WHERE email = $1",
-        )
-        .bind(email)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|e| ServerError::Database(e.to_string()))?;
-        Ok(row.map(Into::into))
-    }
-}
-
-// ── Postgres ChatStore ────────────────────────────────────────────────
+use crate::store::{ChatRecord, ChatStore, MessageRecord};
 
 /// Postgres-backed [`ChatStore`].
 pub struct PgChatStore {
@@ -137,29 +81,6 @@ impl ChatStore for PgChatStore {
     }
 }
 
-// ── sqlx row types (internal) ────────────────────────────────────────
-
-#[derive(Debug, sqlx::FromRow)]
-struct UserRow {
-    id: Uuid,
-    email: String,
-    name: String,
-    role: String,
-    profile_image_url: Option<String>,
-}
-
-impl From<UserRow> for UserRecord {
-    fn from(r: UserRow) -> Self {
-        Self {
-            id: r.id,
-            email: r.email,
-            name: r.name,
-            role: r.role,
-            profile_image_url: r.profile_image_url,
-        }
-    }
-}
-
 #[derive(Debug, sqlx::FromRow)]
 struct ChatRow {
     id: Uuid,
@@ -206,11 +127,7 @@ impl From<MessageRow> for MessageRecord {
     }
 }
 
-// ── DB integration test helpers ──────────────────────────────────────
-
-/// Integration tests that need a live Postgres database must set
-/// `DOKK_TEST_DATABASE_URL` to opt in. Tests behind this gate are
-/// skipped when the env var is absent.
+/// Integration tests that need a live Postgres set `DOKK_TEST_DATABASE_URL`.
 #[must_use]
 pub fn database_url_for_tests() -> Option<String> {
     std::env::var("DOKK_TEST_DATABASE_URL").ok()
@@ -230,40 +147,7 @@ macro_rules! require_db {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn make_user(id: &str, email: &str) -> UserRecord {
-        UserRecord {
-            id: Uuid::parse_str(id).unwrap(),
-            email: email.to_string(),
-            name: "Test User".to_string(),
-            role: "user".to_string(),
-            profile_image_url: None,
-        }
-    }
-
-    #[tokio::test]
-    async fn mock_user_store_get_by_id() {
-        let store = MockUserStore::default();
-        let uid = Uuid::now_v7();
-        store.insert(make_user(&uid.to_string(), "a@b.com")).await;
-        let found = store.get_user(uid).await.unwrap().unwrap();
-        assert_eq!(found.email, "a@b.com");
-    }
-
-    #[tokio::test]
-    async fn mock_user_store_get_by_email() {
-        let store = MockUserStore::default();
-        let uid = Uuid::now_v7();
-        store.insert(make_user(&uid.to_string(), "x@y.com")).await;
-        let found = store.get_user_by_email("x@y.com").await.unwrap().unwrap();
-        assert_eq!(found.id, uid);
-    }
-
-    #[tokio::test]
-    async fn mock_user_store_missing() {
-        let store = MockUserStore::default();
-        assert!(store.get_user(Uuid::now_v7()).await.unwrap().is_none());
-    }
+    use crate::store::{UserRecord, UserStore};
 
     #[tokio::test]
     async fn mock_chat_store_get_chat() {
@@ -308,12 +192,48 @@ mod tests {
         assert!(store.get_chat(Uuid::now_v7()).await.unwrap().is_none());
     }
 
+    #[tokio::test]
+    async fn mock_user_store_get_by_id() {
+        let store = MockUserStore::default();
+        let uid = Uuid::now_v7();
+        store
+            .insert(UserRecord {
+                id: uid,
+                email: "a@b.com".into(),
+                name: "Test User".into(),
+                role: "user".into(),
+                profile_image_url: None,
+            })
+            .await;
+        let found = store.get_user(uid).await.unwrap().unwrap();
+        assert_eq!(found.email, "a@b.com");
+    }
+
+    #[tokio::test]
+    async fn mock_user_store_get_by_email() {
+        let store = MockUserStore::default();
+        let uid = Uuid::now_v7();
+        store
+            .insert(UserRecord {
+                id: uid,
+                email: "x@y.com".into(),
+                name: "Test User".into(),
+                role: "user".into(),
+                profile_image_url: None,
+            })
+            .await;
+        let found = store.get_user_by_email("x@y.com").await.unwrap().unwrap();
+        assert_eq!(found.id, uid);
+    }
+
+    #[tokio::test]
+    async fn mock_user_store_missing() {
+        let store = MockUserStore::default();
+        assert!(store.get_user(Uuid::now_v7()).await.unwrap().is_none());
+    }
+
     #[test]
     fn database_url_for_tests_absent_by_default() {
-        // In unit tests, DOKK_TEST_DATABASE_URL is typically not set.
-        // This test just confirms the helper compiles and returns None.
-        let url = database_url_for_tests();
-        // Don't assert None because CI may set it — just check it compiles.
-        let _ = url;
+        let _ = database_url_for_tests();
     }
 }

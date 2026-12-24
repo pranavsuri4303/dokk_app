@@ -2,10 +2,7 @@
 //!
 //! Sk- keys are REST-only — never accepted on socket.io (rule 2).
 //! SHA-256 hashed at rest (vendor `models/users.py:255,464`).
-//! Dokk: multiple named keys per user, individual revocation, show-once
-//! (raw key returned only at creation time).
-//!
-//! The `/api/v1/auths/api_keys` CRUD routes are wired in [`crate::app`].
+//! Dokk: multiple named keys per user, individual revocation, show-once.
 
 use axum::extract::State;
 use axum::Json;
@@ -14,11 +11,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::app::AppState;
+use crate::auth::middleware::AuthUser;
 use crate::auth::sessions_types::sha256_hex;
 use crate::error::ServerError;
 use crate::store::ApiKeyRecord;
-
-// ── Request / response types ────────────────────────────────────────────
 
 /// `POST /api/v1/auths/api_keys` request body.
 #[derive(Debug, Deserialize)]
@@ -37,7 +33,7 @@ pub struct CreateApiKeyResponse {
     pub id: String,
     /// The raw `sk-` key. Only shown here — never retrievable again.
     pub key: String,
-    /// Human-readable hint (first 8 chars of the raw key).
+    /// Human-readable hint (first 4 chars after `sk-`).
     pub hint: String,
     /// User-provided name.
     pub name: Option<String>,
@@ -57,7 +53,7 @@ pub struct ListApiKeysResponse {
 pub struct ApiKeyEntry {
     /// API key id (UUID v7).
     pub id: String,
-    /// Human-readable key hint (first 4 chars after `sk-`).
+    /// Human-readable key hint.
     pub hint: Option<String>,
     /// User-provided name for the key.
     pub name: Option<String>,
@@ -69,39 +65,28 @@ pub struct ApiKeyEntry {
     pub created_at: i64,
 }
 
-// ── Route handlers ───────────────────────────────────────────────────────
-
-/// `POST /api/v1/auths/api_keys` — create a new API key.
-///
-/// The caller must be authenticated (bearer token or session cookie).
-/// Returns the raw `sk-` key once — it is never stored in plaintext.
+/// `POST /api/v1/auths/api_keys` — create a new API key (auth required).
 pub async fn create_api_key(
     State(state): State<AppState>,
-    // TODO(S4): extract user_id from auth middleware.
+    auth: AuthUser,
     Json(body): Json<CreateApiKeyRequest>,
 ) -> Result<Json<CreateApiKeyResponse>, ServerError> {
-    let user_id = extract_dev_user_id()
-        .ok_or_else(|| ServerError::Unauthorized("authentication required".into()))?;
-
     let raw_key = generate_api_key();
     let key_hash = sha256_hex(&raw_key);
-    let hint = format!("sk-...{}", &raw_key[3..7]); // Show first 4 chars after "sk-"
+    let hint = format!("sk-...{}", &raw_key[3..7]);
 
     let id = Uuid::now_v7();
-    let now = Utc::now();
-
     let record = ApiKeyRecord {
         id,
-        user_id,
+        user_id: auth.user_id,
         key_hash,
         hint: Some(hint.clone()),
         name: body.name.clone(),
         expires_at: body.expires_at.map(timestamp_to_datetime),
         last_used_at: None,
         revoked_at: None,
-        created_at: now,
+        created_at: Utc::now(),
     };
-
     state.stores.api_keys.create_key(record).await?;
 
     Ok(Json(CreateApiKeyResponse {
@@ -113,16 +98,12 @@ pub async fn create_api_key(
     }))
 }
 
-/// `GET /api/v1/auths/api_keys` — list all non-revoked API keys for the
-/// authenticated user.
+/// `GET /api/v1/auths/api_keys` — list the caller's non-revoked keys.
 pub async fn list_api_keys(
     State(state): State<AppState>,
+    auth: AuthUser,
 ) -> Result<Json<ListApiKeysResponse>, ServerError> {
-    let user_id = extract_dev_user_id()
-        .ok_or_else(|| ServerError::Unauthorized("authentication required".into()))?;
-
-    let keys = state.stores.api_keys.list_keys(user_id).await?;
-
+    let keys = state.stores.api_keys.list_keys(auth.user_id).await?;
     Ok(Json(ListApiKeysResponse {
         keys: keys
             .into_iter()
@@ -138,46 +119,38 @@ pub async fn list_api_keys(
     }))
 }
 
-/// `DELETE /api/v1/auths/api_keys/{key_id}` — revoke an API key.
+/// `DELETE /api/v1/auths/api_keys/{key_id}` — revoke a key the caller owns.
+/// Keys owned by other users are invisible (404, no existence leak).
 pub async fn revoke_api_key(
     State(state): State<AppState>,
+    auth: AuthUser,
     axum::extract::Path(key_id): axum::extract::Path<Uuid>,
 ) -> Result<Json<serde_json::Value>, ServerError> {
-    let _user_id = extract_dev_user_id()
-        .ok_or_else(|| ServerError::Unauthorized("authentication required".into()))?;
-
-    // TODO(S4): verify the key (_user_id) owns the key before revoking.
+    let owned = state
+        .stores
+        .api_keys
+        .list_keys(auth.user_id)
+        .await?
+        .iter()
+        .any(|k| k.id == key_id);
+    if !owned {
+        return Err(ServerError::NotFound("API key not found.".into()));
+    }
     state.stores.api_keys.revoke_key(key_id).await?;
-
-    Ok(Json(serde_json::json!({"status": "revoked"})))
+    Ok(Json(serde_json::json!({ "status": "revoked" })))
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────
-
-/// Generate a new `sk-` prefixed API key (48 chars of base64url after
-/// the prefix). Vendor: `models/users.py:961` generates `sk-` + 48 hex.
-/// Dokk uses base64url for compactness.
+/// Generate a new `sk-` prefixed API key (36 random bytes -> 48 base64url
+/// chars). Vendor `models/users.py:961` uses `sk-` + 48 hex; Dokk base64url.
 fn generate_api_key() -> String {
     use base64::Engine;
-
     let bytes: [u8; 36] = rand::random();
     let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
     format!("sk-{encoded}")
 }
 
-/// Convert a Unix timestamp (seconds) to `DateTime<Utc>`.
 fn timestamp_to_datetime(ts: i64) -> chrono::DateTime<Utc> {
     chrono::DateTime::from_timestamp(ts, 0).unwrap_or_else(Utc::now)
-}
-
-/// Extract a dev `user_id` from the `X-Dokk-User-Id` header. This is a
-/// temporary convenience for S3 testing; S4 replaces it with proper
-/// auth middleware (JWT bearer token or session cookie).
-fn extract_dev_user_id() -> Option<Uuid> {
-    // Stub: S4 will read from request extensions set by auth middleware.
-    // For now, this returns None to enforce that S3 API key routes
-    // require real auth (they are wired but gated).
-    None
 }
 
 #[cfg(test)]
@@ -188,7 +161,6 @@ mod tests {
     fn generate_api_key_has_sk_prefix() {
         let key = generate_api_key();
         assert!(key.starts_with("sk-"), "key must start with sk-: {key}");
-        // sk- prefix (3 chars) + 48 chars base64url (36 bytes → 48 chars).
         assert_eq!(key.len(), 51, "key must be 3 + 48 chars");
     }
 
@@ -201,15 +173,11 @@ mod tests {
 
     #[test]
     fn sha256_is_deterministic() {
-        let h1 = sha256_hex("same-input");
-        let h2 = sha256_hex("same-input");
-        assert_eq!(h1, h2);
+        assert_eq!(sha256_hex("same-input"), sha256_hex("same-input"));
     }
 
     #[test]
     fn sha256_avalanche() {
-        let h1 = sha256_hex("input-a");
-        let h2 = sha256_hex("input-b");
-        assert_ne!(h1, h2);
+        assert_ne!(sha256_hex("input-a"), sha256_hex("input-b"));
     }
 }

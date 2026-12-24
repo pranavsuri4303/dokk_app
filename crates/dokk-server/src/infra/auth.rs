@@ -163,6 +163,23 @@ impl SessionStore for PgSessionStore {
         Ok(())
     }
 
+    async fn set_user_id(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        credential_version: i32,
+    ) -> Result<(), ServerError> {
+        let data = serde_json::json!({ "credential_version": credential_version });
+        sqlx::query("UPDATE sessions SET user_id = $2, data = data || $3 WHERE id = $1")
+            .bind(id)
+            .bind(user_id)
+            .bind(&data)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| ServerError::Database(e.to_string()))?;
+        Ok(())
+    }
+
     async fn consume_code(
         &self,
         id: Uuid,

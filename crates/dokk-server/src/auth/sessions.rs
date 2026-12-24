@@ -82,15 +82,15 @@ pub async fn create_session_request(
 
 /// `GET /auth/sessions/{session_id}` — HTML approval page.
 ///
-/// Renders a minimal page asking the logged-in user to approve or deny
-/// the PKCE request. The logged-in user is determined from the browser
-/// session cookie (S4/S5 — future work; for now the page assumes the
-/// user is authenticated via a browser session, mirroring vendor).
+/// The logged-in user is identified from the `dokk_session` browser cookie;
+/// without it the page returns 401 (sign in first).
 #[allow(clippy::missing_errors_doc)]
 pub async fn approval_page(
     State(state): State<AppState>,
     axum::extract::Path(session_id): axum::extract::Path<Uuid>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Html<String>, ServerError> {
+    crate::auth::middleware::authenticate_cookie(&state, &headers).await?;
     let session = state
         .stores
         .sessions
@@ -136,8 +136,13 @@ pub async fn approval_page(
 pub async fn authorize_session(
     State(state): State<AppState>,
     axum::extract::Path(session_id): axum::extract::Path<Uuid>,
+    headers: axum::http::HeaderMap,
     axum::Form(form): axum::Form<AuthorizeForm>,
 ) -> Result<Response, ServerError> {
+    // The approving user comes from the browser session cookie (vendor
+    // sessions.py:261-305 uses get_human_user). No cookie -> 401.
+    let auth = crate::auth::middleware::authenticate_cookie(&state, &headers).await?;
+
     let session = state
         .stores
         .sessions
@@ -158,17 +163,23 @@ pub async fn authorize_session(
         .unwrap_or("");
 
     if form.action == "deny" {
-        // Redirect with error (vendor redirects with ?error=access_denied).
         let deny_url = format!("{redirect_uri}?error=access_denied&state={stored_state}");
         return Ok(Redirect::to(&deny_url).into_response());
     }
+
+    // Bind the user to the session (vendor sessions.py:297 sets user_id
+    // atomically with code_hash). This is what lets exchange succeed.
+    let version = state.stores.credentials.get_version(auth.user_id).await?;
+    state
+        .stores
+        .sessions
+        .set_user_id(session_id, auth.user_id, version)
+        .await?;
 
     // Mint a session_code JWT with 60 s expiry (vendor sessions.py:287).
     let code = tokens::create_session_code(session_id, &state.jwt_secret)
         .map_err(|e| ServerError::Internal(format!("failed to create session code: {e}")))?;
 
-    // Persist digest(code) for the single-use exchange guard (vendor :297
-    // sets it atomically with user_id; user_id lands with S4/S5 browser auth).
     let code_hash = sha256_hex(&code);
     state
         .stores

@@ -140,6 +140,11 @@ LAYERS = {
     "crates/dokk-server/src/auth/sessions.rs": "application",
     "crates/dokk-server/src/auth/sessions_types.rs": "application",
     "crates/dokk-server/src/auth/keys.rs": "application",
+    "crates/dokk-server/src/auth/account.rs": "application",
+    "crates/dokk-server/src/auth/middleware.rs": "application",
+    "crates/dokk-server/src/auth/flow_tests.rs": "infrastructure",
+    "crates/dokk-server/src/auth/flow_tests_account.rs": "infrastructure",
+    "crates/dokk-server/src/infra/users_pg.rs": "infrastructure",
 }
 FORBIDDEN = {
     "reqwest": r"\breqwest\b",

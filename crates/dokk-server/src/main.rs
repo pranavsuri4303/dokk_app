@@ -45,6 +45,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             chats: Arc::new(PgChatStore::new(pool.clone())),
         }),
         jwt_secret: cfg.jwt_secret.clone(),
+        default_user_role: cfg.default_user_role.clone(),
+        signup_enabled: Arc::new(std::sync::atomic::AtomicBool::new(cfg.enable_signup)),
     };
 
     let router = build_router(state);

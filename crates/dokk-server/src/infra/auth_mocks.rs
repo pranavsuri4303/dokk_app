@@ -121,6 +121,22 @@ impl SessionStore for MockSessionStore {
         Ok(())
     }
 
+    async fn set_user_id(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        credential_version: i32,
+    ) -> Result<(), ServerError> {
+        let mut map = self.sessions.lock().await;
+        if let Some(rec) = map.get_mut(&id) {
+            rec.user_id = Some(user_id);
+            if let serde_json::Value::Object(ref mut obj) = rec.data {
+                obj.insert("credential_version".into(), credential_version.into());
+            }
+        }
+        Ok(())
+    }
+
     async fn consume_code(
         &self,
         id: Uuid,
@@ -130,8 +146,9 @@ impl SessionStore for MockSessionStore {
         if let Some(rec) = map.get_mut(&id) {
             if rec.data.get("code_hash").and_then(|v| v.as_str()) == Some(code_hash) {
                 if let serde_json::Value::Object(ref mut obj) = rec.data {
+                    // Match the Pg adapter: clear only code_hash; the
+                    // challenge stays for the exchange verifier check.
                     obj.remove("code_hash");
-                    obj.remove("code_challenge");
                 }
                 return Ok(Some(rec.clone()));
             }
