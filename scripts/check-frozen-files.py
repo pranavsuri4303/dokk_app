@@ -46,6 +46,8 @@ def owned(domain: str) -> list[str]:
         "completions": ["crates/dokk-owui/src/completions.rs"],
         "realtime": ["crates/dokk-owui/src/socketio.rs", "crates/dokk-owui/src/realtime.rs",
                      "crates/dokk-owui/tests/realtime_fixture.rs"],
+        # Whole-crate ownership until server sub-lanes (S3+) split it.
+        "server": ["crates/dokk-server/**"],
     }
     return pats + extras.get(d, [])
 
