@@ -11,6 +11,7 @@ use serde::Serialize;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+use crate::completions::providers::Provider;
 use crate::store::{
     ApiKeyStore, ChatStore, CredentialStore, FolderStore, MessageStore, ModelStore, PinStore,
     SessionStore, UserStore,
@@ -50,6 +51,10 @@ pub struct AppState {
     pub default_user_role: String,
     /// Signup gate; flipped off when the first admin is bootstrapped.
     pub signup_enabled: Arc<AtomicBool>,
+    /// OpenAI-compatible provider (optional).
+    pub openai_provider: Option<Arc<dyn Provider>>,
+    /// Ollama provider (optional).
+    pub ollama_provider: Option<Arc<dyn Provider>>,
 }
 
 /// Build the axum [`Router`] with all routes wired.
@@ -57,6 +62,7 @@ pub struct AppState {
 pub fn build_router(state: AppState) -> Router {
     use crate::auth::{account, keys, sessions};
     use crate::chats::{routes as chat_routes, routes_extras};
+    use crate::completions::routes as completion_routes;
     use crate::folders;
     use crate::models::routes as model_routes;
     use crate::pins;
@@ -110,6 +116,9 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/models/model/update", post(model_routes::update_model))
         .route("/api/v1/models/model/delete", post(model_routes::delete_model))
         .route("/api/v1/models/model/toggle", post(model_routes::toggle_model))
+        // Completion endpoints.
+        .route("/api/chat/completions", post(completion_routes::chat_completions))
+        .route("/api/v1/chat/completions", post(completion_routes::chat_completions))
         // Model stub endpoints (R6 NotImplemented).
         .route("/api/v1/models/list", get(model_routes::stub_not_implemented))
         .route("/api/v1/models/tags", get(model_routes::stub_not_implemented))
@@ -260,6 +269,8 @@ mod tests {
             jwt_secret: "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!".into(),
             default_user_role: "pending".into(),
             signup_enabled: Arc::new(AtomicBool::new(true)),
+            openai_provider: None,
+            ollama_provider: None,
         }
     }
 

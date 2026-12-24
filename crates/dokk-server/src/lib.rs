@@ -9,6 +9,8 @@ pub mod app;
 pub mod auth;
 #[allow(missing_docs)]
 pub mod chats;
+#[allow(missing_docs)]
+pub mod completions;
 pub mod config;
 pub mod error;
 pub mod folders;

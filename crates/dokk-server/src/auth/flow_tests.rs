@@ -60,6 +60,8 @@ pub(crate) fn harness() -> Harness {
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),
         signup_enabled: signup_enabled.clone(),
+        openai_provider: None,
+        ollama_provider: None,
     };
     Harness {
         app: build_router(state),

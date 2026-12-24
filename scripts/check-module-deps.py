@@ -178,6 +178,14 @@ LAYERS = {
     "crates/dokk-server/src/infra/pins_mocks.rs": "infrastructure",
     "crates/dokk-server/src/folders/flow_tests.rs": "infrastructure",
     "crates/dokk-server/src/pins/flow_tests.rs": "infrastructure",
+    # ── dokk-server completions (Wave B) ────────────────────────────────────
+    "crates/dokk-server/src/completions/mod.rs": "application",
+    "crates/dokk-server/src/completions/routes.rs": "application",
+    "crates/dokk-server/src/completions/sse.rs": "application",
+    "crates/dokk-server/src/completions/providers/mod.rs": "application",
+    "crates/dokk-server/src/completions/providers/types.rs": "application",
+    "crates/dokk-server/src/completions/providers/openai.rs": "infrastructure",
+    "crates/dokk-server/src/completions/providers/ollama.rs": "infrastructure",
 }
 FORBIDDEN = {
     "reqwest": r"\breqwest\b",

@@ -8,6 +8,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use dokk_server::app::{build_router, AppState, StoreSet};
+use dokk_server::completions::providers::{OllamaProvider, OpenAiProvider, Provider};
 use dokk_server::config;
 use dokk_server::infra::{
     PgApiKeyStore, PgChatStore, PgCredentialStore, PgFolderStore, PgMessageStore, PgModelStore,
@@ -37,6 +38,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     sqlx::migrate!("./migrations").run(&pool).await?;
 
+    let http_client = reqwest::Client::builder()
+        .build()
+        .expect("reqwest client construction is infallible with defaults");
+
+    let openai_provider: Option<Arc<dyn Provider>> = cfg.openai_base_url.as_ref().map(|url| {
+        Arc::new(OpenAiProvider::new(
+            http_client.clone(),
+            url.clone(),
+            cfg.openai_api_key.clone().unwrap_or_default(),
+        )) as Arc<dyn Provider>
+    });
+
+    let ollama: Arc<dyn Provider> = Arc::new(OllamaProvider::new(
+        http_client.clone(),
+        cfg.ollama_base_url.clone(),
+    ));
+
     let state = AppState {
         stores: Arc::new(StoreSet {
             users: Arc::new(PgUserStore::new(pool.clone())),
@@ -52,6 +70,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         jwt_secret: cfg.jwt_secret.clone(),
         default_user_role: cfg.default_user_role.clone(),
         signup_enabled: Arc::new(std::sync::atomic::AtomicBool::new(cfg.enable_signup)),
+        openai_provider,
+        ollama_provider: Some(ollama),
     };
 
     let router = build_router(state);

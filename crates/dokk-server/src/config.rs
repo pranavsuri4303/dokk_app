@@ -22,6 +22,12 @@ pub struct ServerConfig {
     pub enable_signup: bool,
     /// Path to the .env file for secret-material checks (informational).
     pub env_file_path: Option<String>,
+    /// OpenAI-compatible base URL.
+    pub openai_base_url: Option<String>,
+    /// OpenAI-compatible API key.
+    pub openai_api_key: Option<String>,
+    /// Ollama base URL (defaults to `http://localhost:11434`).
+    pub ollama_base_url: String,
 }
 
 /// Read [`ServerConfig`] from environment variables.
@@ -61,6 +67,12 @@ pub fn from_env() -> Result<ServerConfig, String> {
         .map_or(true, |v| !matches!(v.as_str(), "false" | "0" | "no"));
 
     let env_file_path = env::var("DOKK_ENV_FILE").ok();
+
+    let openai_base_url = env::var("DOKK_OPENAI_BASE_URL").ok();
+    let openai_api_key = env::var("DOKK_OPENAI_API_KEY").ok();
+    let ollama_base_url =
+        env::var("DOKK_OLLAMA_BASE_URL").unwrap_or_else(|_| "http://localhost:11434".to_string());
+
     Ok(ServerConfig {
         database_url,
         bind,
@@ -68,6 +80,9 @@ pub fn from_env() -> Result<ServerConfig, String> {
         default_user_role,
         enable_signup,
         env_file_path,
+        openai_base_url,
+        openai_api_key,
+        ollama_base_url,
     })
 }
 
