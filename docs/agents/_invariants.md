@@ -24,9 +24,14 @@ text. Never modify `vendor/`.
   Nonsensical OWUI behavior gets normalized in the owning layer with vendor
   evidence and recorded in `docs/upstream-candidates.md`. Findings propagate
   the same day into their owning artifact.
-- **P7** Deterministic gates before LLM checks; minimal machinery — no
-  speculative seams, no accumulating tech debt. Reviews run script gates
-  first and judge only what gates cannot encode (TD-2, `docs/tech-debt.md`).
+- **P7** Deterministic checks are the merge bar (amended 2026-12-24): `make check`
+  + domain flow integration tests + HTTP smoke. Convert what LLM review used to catch
+  into tests. **No mandatory per-lane LLM review** — it runs only on operator request.
+  Minimal machinery — no speculative seams, no accumulating tech debt.
+- **P6-escalate (2026-12-24)** Architecture-level defects and design decisions
+  (module structure, new seams, nonsensical vendor behavior needing a root fix) →
+  STOP and escalate to the operator with options; never symptom-patch into a bigger
+  problem later.
 - **Style (user directive 2026-12-23):** lean comments — why over what, no
   restated signatures, no essay headers. Existing bloat is TD-1, not a lane
   blocker; new code is lean from the first commit. **Never strip API docs
@@ -88,7 +93,10 @@ text. Never modify `vendor/`.
 - ALL git/file ops inside your own worktree path — never the repo root checkout.
 - Atomic Conventional Commits; checkpoint only after `make check` green
   (`source "$HOME/.cargo/env"` first). Never commit to main; never force-push;
-  merges happen only via the integrator's ff-only merge train.
+  **never push a lane branch to origin** (only the integrator pushes main);
+  **never switch the root checkout off main** (a worktree holds the lane branch).
+  Merges happen only via the integrator's ff-only merge train. (D2/S3 retro:
+  an agent switched root HEAD and pushed an empty lane branch — both forbidden.)
 - Builds go through `scripts/gate.sh <cmd>` (machine-wide lock) when other
   lanes are running. clippy pedantic `-D warnings`; `unsafe_code` denied.
 - **Deterministic gates (TD-2, in `make check`):** citation validator,
@@ -99,10 +107,18 @@ text. Never modify `vendor/`.
   (`--diff main` scopes the ratchets to a lane). Lane-scoped:
   `check-frozen-files.py --base main --domain <d>` (R1/R2);
   `check-refactor-preservation.py --pairs old=new` proves refactor code
-  identity. LLM review judges only what these cannot encode; never re-derive
-  a gate decision by eye. Pure-replay rebases (patch-id `--stable` equality +
-  green gates) carry APPROVE without re-review. Reviewer tiers: haiku for
-  mechanical verification, sonnet for judgment — never inherit opus.
+  identity. **The deterministic gate bundle is the merge bar (2026-12-24); no
+  mandatory LLM review.** Never re-derive a gate decision by eye. Pure-replay
+  rebases (patch-id `--stable` equality + green gates) carry the bar without
+  re-checking. If the operator requests LLM review: haiku for mechanical
+  verification, sonnet for judgment — never inherit opus.
+- **Server lanes (`crates/dokk-server`)** own `src/<domain>/**` + `src/store/<domain>.rs`
+  + `src/infra/<domain>_{pg,mocks}.rs` + `docs/api/domains/<domain>.json`. Every server
+  lane ships **flow integration tests** (multi-step happy path + replay/expiry/ownership
+  negatives) against mock stores via `tower::ServiceExt::oneshot`, plus PG-gated store
+  tests (`require_db!`). Frozen integrator-only: `app.rs`, `main.rs`, `config.rs`,
+  `lib.rs`, all `mod.rs`, `Cargo.toml`, Makefile, ci.yml, `scripts/**`. The Wave A
+  foundation lane is an integrator-delegate exception (may wire frozen crate files).
 - `make contract-check` validates domain slices only; the aggregate is
   integrator-generated on main (R3). Never Read files >256KB whole — jq the
   contract slices. Never `git checkout` a lane branch in the root checkout

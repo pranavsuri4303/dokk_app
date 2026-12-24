@@ -1,19 +1,20 @@
 ---
-description: Integrator procedure — rebase, gate, review, ff-merge one lane at a time (AUTO-MERGE authorized)
+description: Integrator procedure — rebase, gate, ff-merge at a wave-level checkpoint (deterministic-only merge bar)
 ---
 
 # /merge-train
 
-One lane at a time, declared order. AUTO-MERGE user-authorized 2026-12-23.
+Lanes merge in dependency order at a wave-level checkpoint. Deterministic-only
+merge bar (operator directive 2026-12-24); no mandatory LLM review.
 
 0. **Restart recovery first:** `python3 scripts/wave-journal.py list <wave>` —
-   recorded impl/gates/verify/review verdicts survive session restarts (the
-   harness workflow journal does NOT). Salvage verdicts from the journal before
-   re-running anything; a recorded APPROVE at the current branch head is valid.
-   Head moved → verdict void UNLESS **pure replay**: `git show <approved-head> |
-   git patch-id --stable` equals the new head's patch-id AND gates green at the
-   new head → APPROVE carries (deterministic proof, no LLM re-review). Any
-   content delta or conflict resolution → re-review.
+   recorded impl/gates/verify verdicts survive session restarts (the harness
+   workflow journal does NOT). Salvage verdicts before re-running anything; a
+   recorded green gate-bar at the current branch head is valid. Head moved →
+   verdict void UNLESS **pure replay**: `git show <prior-head> | git patch-id
+   --stable` equals the new head's patch-id AND gates green at the new head →
+   the bar carries (deterministic proof). Any content delta or conflict
+   resolution → re-run gates.
 1. Verify root checkout: `cd /Users/pranav/Developer/dokk_app` (absolute) and
    `git branch --show-current` == main. Agents may have switched root HEAD —
    a push saying "Everything up-to-date" right after a local ff-merge means
@@ -23,18 +24,19 @@ One lane at a time, declared order. AUTO-MERGE user-authorized 2026-12-23.
 3. Re-run gates in the lane worktree (`source "$HOME/.cargo/env"; make check`
    [+ `swift build`/`swift test` for UI lanes] +
    `python3 scripts/check-frozen-files.py --base main --domain <d>`).
-4. Reviewer APPROVE on the lane diff — **judgment-only**: supply the gate
-   bundle; the reviewer never re-runs gate-covered checks (reviewer pack).
-   Refactor lanes: run `scripts/check-refactor-preservation.py --base <base>
-   --pairs <old=new,…>` first — code identity is a gate, not a review
-   question. Re-review after ANY conflict resolution or content delta
-   (pure-replay exception per step 0). Verify lane tier:
-   grep `"model":"…"` from the lane transcript vs the job card, using the LIVE
-   alias map from `~/.claude/settings.json` (`ANTHROPIC_DEFAULT_*_MODEL`) —
-   aliases drift; the plan's map is a snapshot, settings are truth.
-5. Merge: `git checkout main && git merge --ff-only <lane-branch> && git push
-   origin main`. Never force, never direct commits on main. Push failure →
-   keep local, print the exact push command for the user.
+4. **Deterministic merge bar (2026-12-24 — no mandatory LLM review):** the gate
+   bundle from step 3 is green AND the lane's flow integration tests pass AND
+   (server lanes) `scripts/server-smoke.sh` passes. Refactor lanes:
+   `scripts/check-refactor-preservation.py --base <base> --pairs <old=new,…>`
+   proves code identity. Re-run gates after ANY conflict resolution or content
+   delta (pure-replay exception per step 0). LLM review only on explicit operator
+   request (`/lane-review`); if run, verify lane tier via the LIVE alias map in
+   `~/.claude/settings.json` (`ANTHROPIC_DEFAULT_*_MODEL`).
+5. Merge at a **wave-level checkpoint**: one operator approval naming every lane
+   merge + push for the wave. Then `git checkout main && git merge --ff-only
+   <lane-branch> && git push origin main` per lane in dependency order. Never
+   force, never direct commits on main. Push failure → keep local, print the
+   exact push command for the user.
 6. Post-merge: if slices changed, regenerate the aggregate on a short
    `chore/contract-aggregate` branch (`make contract` +
    `make contract-aggregate-check`), ff-merge it the same way — main must never

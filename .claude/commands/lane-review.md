@@ -1,8 +1,13 @@
 ---
-description: J7 lane review — judgment-only after the deterministic gate bundle; APPROVE or REQUEST_CHANGES
+description: On-demand lane review (operator-requested only) — judgment-only after the deterministic gate bundle; APPROVE or REQUEST_CHANGES
 ---
 
 # /lane-review <lane-branch>
+
+> **Not mandatory (operator directive 2026-12-24).** The deterministic gate bundle
+> + flow tests + HTTP smoke are the merge bar. Run this only when the operator
+> explicitly requests LLM judgment on a diff (e.g. security-sensitive or
+> architecture-heavy changes). The gate bar must already be green.
 
 **Deterministic gates decide first (P7).** `make check` now runs them all:
 fmt, clippy, nextest+cargo doctests, tokens, contract slices, secret scan,

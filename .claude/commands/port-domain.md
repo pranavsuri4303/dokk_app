@@ -25,6 +25,17 @@ tours. **Read a file before Write/Edit** (harness precondition).
 - `ui` (J5): `apple/Shared/Features/<D>/`; DokkTheme tokens only; P4 checklist
   (loading/empty/error states, cancel, keyboard, a11y). Gate: `swift build` +
   `swift test` + `make swift-lint` + token grep.
+- `server`: `crates/dokk-server/src/<domain>/{routes,types}.rs` +
+  `src/store/<domain>.rs` + `src/infra/<domain>_{pg,mocks}.rs`; contract slice
+  first (R3). **Flow integration tests mandatory** (multi-step happy path +
+  replay/expiry/ownership negatives) via `tower::ServiceExt::oneshot` against
+  `build_router` with mock stores, plus PG-gated store tests (`require_db!`).
+  Frozen crate files (`app.rs`/`main.rs`/`config.rs`/`mod.rs`) → escalate to
+  integrator. Gate: `cargo test -p dokk-server` + `make check` + `server-smoke.sh`.
+
+**Merge bar is deterministic (2026-12-24):** gates + flow tests + smoke. No
+mandatory LLM review (J7 runs only on operator request). Architecture-level
+decisions → STOP and escalate to the operator, never symptom-patch.
 
 **Gates (TD-2 landed — `make check` runs them):** citation validator, wire-test
 coverage (every implemented endpoint needs a wire test), comment-density

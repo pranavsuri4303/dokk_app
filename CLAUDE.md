@@ -18,40 +18,25 @@ evolution follows the amendment (versioned cited slices, never invented
 fields). Product/code naming goes Dokk-native; OWUI-reference removal is
 tracked tech debt (`docs/tech-debt.md`).
 
-## Architecture — Path A: thin client + Mac-native power
+## Architecture — full stack (live reference: `docs/architecture.md`, README diagrams)
 
-> **Superseded 2026-12-23** by the full-stack scope above. Path A text
-> below is historical until the Phase R doc restructure. Do not start
-> new work that assumes Dokk must never rebuild the server.
-
-The server is the single source of truth for backend AI state. Dokk consumes server
-capabilities and never reimplements them; Dokk adds only what a server cannot provide.
-
-**Owned by Open WebUI on rocket-server (never rebuild in Dokk):**
-
-- Authentication and user management (native PKCE client sessions)
-- Chat history, persistence, and cross-device sync (DAG-structured)
-- RAG and Knowledge Bases (open-webui / oikb)
-- MCP integrations via mcpo (GitHub, Slack)
-- Remote shell and file access to the Mac via open-webui / open-terminal
-- Cheap subagents, exposed as Open WebUI Workspace Models
-
-**Owned by Dokk:**
-
-- Shared Rust core: `crates/dokk-owui` (pure-Rust OWUI client) → `crates/dokk-core`
-  (UniFFI boundary) → XCFramework; transport is an async trait and stays WASM-ready
-- `crates/dokk-local`: macOS-only tools — git browsing via `gix`, PTY via
-  `portable-pty`, local Ollama fallback (`http://localhost:11434`)
-- Native SwiftUI apps: `apple/macOS`, `apple/iOS`, shared code in `apple/Shared`
-- Single-source design system: `design/tokens.json` → `scripts/gen-tokens.py` →
-  `apple/Shared/Theme/DokkTheme.swift` + `design/generated/tokens.css`
-- First-class CLI: `crates/dokk-cli`, binary name `dokk`
+Dokk owns the whole stack: an owned Rust server (`crates/dokk-server`, axum + sqlx +
+pgvector) over owned Postgres, native macOS/iOS apps + CLI + web on a shared Rust core.
+OWUI v0.14.3 is the behavioral reference, not a runtime dependency. Crates:
+`dokk-domain` (wire/DAG types) · `dokk-owui` (OWUI-compatible client, WASM-ready) ·
+`dokk-core` (UniFFI → XCFramework) · `dokk-server` (owned server) · `dokk-local`
+(macOS-only gix/PTY/Ollama) · `dokk-cli` (binary `dokk`). Design system:
+`design/tokens.json` → `scripts/gen-tokens.py` → `DokkTheme.swift` + `tokens.css`.
+The agentic loop, RAG, MCP, and subagents run **server-side** (rules 3/5); clients never
+orchestrate them. (The superseded Path A "never rebuild the server" stance is dead.)
 
 ## The 5 mandatory Open WebUI v0.14.3 API contract rules
 
 > **Non-negotiable.** Every change that touches `crates/dokk-owui`, `crates/dokk-core`,
-> `crates/dokk-cli`, or `apple/**` is reviewed against these five rules. Violations are
-> blocking findings from the `reviewer` agent. The versioned contract lives in
+> `crates/dokk-cli`, `crates/dokk-server`, or `apple/**` must satisfy these five rules.
+> Enforcement is **deterministic**: contract/citation/realtime gates + wire-shape and
+> flow integration tests are the merge bar (operator directive 2026-12-24 — LLM review
+> is no longer mandatory; it runs only on operator request). The versioned contract lives in
 > per-domain slices at `docs/api/domains/<domain>.json`, aggregated into
 > `docs/api/openapi-subset.json` by `make contract` (generated — never hand-edit).
 > During the port transition (until Phase 0.6 of the port plan lands) the existing
@@ -114,11 +99,13 @@ parallel/swarm work is governed by it. Key points every agent must know:
 - **Reference source:** `vendor/open-webui` submodule, SHA-pinned to
   `dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5` (v0.14.3). In a fresh worktree run
   `git submodule update --init --depth 1` before reading it. Never modify vendor/.
-- **Process:** lanes branch `feat/<domain>-<layer>`, work in isolated worktrees,
-  pass `make check` + reviewer APPROVE, and merge one at a time via the
-  integrator's merge train (plan §7). Merges and pushes execute after explicit
-  operator checkpoint approval (2026-12-24 directive); `gh` PR commands, when
-  wanted, are printed for the user's TTY.
+- **Process (deterministic-only swarm, operator directive 2026-12-24):** lanes branch
+  `feat/<domain>-<layer>`, work in isolated worktrees, and pass the **deterministic merge
+  bar** = `make check` + domain flow integration tests + HTTP smoke (`scripts/server-smoke.sh`
+  for server lanes). No mandatory per-lane LLM review. The integrator ff-merges lanes in
+  dependency order via the merge train (plan §7); a **wave-level checkpoint** names all lane
+  merges + push for the wave in one explicit operator approval. `gh` PR commands, when wanted,
+  are printed for the user's TTY. Server port roadmap: `docs/plans/server-port.md`.
 
 ## Root-cause & deterministic-gates policy (binding — user directives 2026-12-23)
 
@@ -137,12 +124,19 @@ parallel/swarm work is governed by it. Key points every agent must know:
   propagates the same day into its owning artifact: contract slices,
   `docs/agents/` packs, `_invariants.md`, skills, and Workflow job cards.
   Routines and workflows are updated based on findings, not just noted.
-- **Deterministic checks before LLM checks (P7).** Lint, tests, CI, and
-  scripts are cheaper and faster than LLM review: every check that can be a
-  gate must be one (citation validation, secret greps, token drift, coverage,
-  wire-shape tests). LLM review is for judgment scripts cannot encode. Keep
-  architecture and process machinery minimal — no speculative seams, no tech
-  debt; plan ahead so gates catch drift before review.
+- **Deterministic checks are the merge bar (P7, amended 2026-12-24).** Every check that
+  can be a gate must be one (citation validation, secret greps, token drift, coverage,
+  wire-shape tests, **flow integration tests**, HTTP smoke). Convert what LLM review used
+  to catch into tests — e.g. the PKCE `code_hash`/`user_id` bug class is caught by an
+  end-to-end exchange flow test, not a reviewer. **Per-lane LLM review is removed**; it runs
+  only on explicit operator request. Keep machinery minimal — no speculative seams, no tech debt.
+- **Escalate architecture, don't symptom-patch (2026-12-24).** When a lane hits an
+  architecture-level defect or a design decision (module structure, a seam, a nonsensical
+  vendor behavior needing a root fix), STOP and escalate to the operator with options.
+  Never paper over it with a small fix that creates a bigger problem later.
+- **Minimal comments, extremely minimal md docs (2026-12-24).** Code comments: why over
+  what, density ratchet holds the line. New md docs are lean — tables and job cards over
+  prose; the README diagrams carry the architecture explanation.
 
 ## Build and test commands
 
@@ -160,6 +154,13 @@ make release      # gate + parallel platform artifacts → build/release/v<versi
 make cli ARGS="models"             # cargo run -p dokk-cli -- <args>
 cargo run -p dokk-cli -- ask "..." # direct CLI invocation
 make ffi          # ./scripts/build-xcframework.sh → Swift XCFramework
+
+# Owned server (local testing ground)
+make db-up        # docker compose -f docker-compose.dev.yml up -d --wait (pgvector:16, :5433)
+make server       # ./scripts/dev-server.sh — runs dokk-server, auto-generates a dev JWT secret
+make server-smoke # boots the binary + runs the end-to-end HTTP auth/PKCE flow
+make db-reset     # destroy + recreate the disposable dev database
+# Point a client at the local server: dokk --server http://localhost:18080 <cmd>
 ```
 
 ## Environment facts
@@ -190,11 +191,12 @@ make ffi          # ./scripts/build-xcframework.sh → Swift XCFramework
 - Checkpoint commits only after `make check` is green. A failing gate means no commit.
 - Never `--force` push `main`.
 - **Checkpoint approval (operator directive 2026-12-24):** the agent may commit,
-  ff-merge reviewed lanes into `main`, and push (including `main`) — but ALWAYS
-  explicitly ask the operator at each checkpoint (commit-ready, merge-ready,
-  push-ready) and act only on that approval. One approval covers the checkpoint
-  it was asked for, not later ones. Direct commits to `main` stay forbidden
-  (ff-merge of reviewed branches only); `gh` still needs the user's TTY.
+  ff-merge gated lanes into `main`, and push (including `main`) — but ALWAYS
+  explicitly ask the operator at each checkpoint and act only on that approval.
+  A **wave-level checkpoint** that names every lane merge + push for the wave is one
+  checkpoint (fewer interruptions); one approval covers exactly what it named, not
+  later work. Direct commits to `main` stay forbidden (ff-merge of gated branches
+  only); `gh` still needs the user's TTY.
 - Never commit secrets: `.env`, API keys (`sk-...`), PKCE tokens, Tailscale keys.
   Zero secrets in logs, fixtures, or test data. `.gitignore` excludes them; reviewers
   still treat any leaked secret as a blocking finding.
