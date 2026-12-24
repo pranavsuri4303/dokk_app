@@ -109,6 +109,127 @@
         "type": "object",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/folders.py:209-219"
       },
+      "ApiKeyEntry": {
+        "description": "A listed API key (raw value never included). Dokk supports multiple named keys per user; vendor stores a single key per user (replace-on-insert).",
+        "properties": {
+          "created_at": {
+            "description": "Unix seconds.",
+            "type": "integer"
+          },
+          "expires_at": {
+            "description": "Unix seconds; null = never.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hint": {
+            "description": "First chars after sk- for identification.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1751-1752"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1704-1727"
+          },
+          "last_used_at": {
+            "description": "Unix seconds.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Dokk-native user label.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1704-1727"
+          }
+        },
+        "required": [
+          "id",
+          "created_at"
+        ],
+        "type": "object",
+        "x-dokk-note": "Dokk-native multi-key model; vendor has one api_key per user (models/users.py update_user_api_key_by_id).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1748-1759"
+      },
+      "AuthResponse": {
+        "description": "Signup/signin response: bearer token + profile. Vendor BearerSessionUserResponse = Token + SessionUserResponse + UserProfileImageResponse. Dokk adds refresh_token in the body (vendor sets it as a cookie) and omits permissions.",
+        "properties": {
+          "email": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:375"
+          },
+          "expires_at": {
+            "description": "Access-token expiry, absolute Unix seconds.",
+            "type": "integer",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:104"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:365-367"
+          },
+          "name": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:366"
+          },
+          "profile_image_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:376"
+          },
+          "refresh_token": {
+            "description": "Dokk-native: refresh JWT returned in the body. Vendor sets a refresh cookie instead (utils/sessions.py set_browser_cookies).",
+            "type": "string",
+            "x-dokk-note": "Dokk deviation: body field instead of cookie; vendor SessionUserResponse carries expires_at, refresh is cookie-only.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:103-105"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "user",
+              "pending"
+            ],
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:367"
+          },
+          "token": {
+            "description": "Bearer access JWT (typ session).",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:88-92"
+          },
+          "token_type": {
+            "enum": [
+              "Bearer"
+            ],
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:92"
+          }
+        },
+        "required": [
+          "token",
+          "token_type",
+          "refresh_token",
+          "expires_at",
+          "id",
+          "email",
+          "name",
+          "role",
+          "profile_image_url"
+        ],
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:108-109"
+      },
       "Chat": {
         "description": "Vendor ChatResponse; GET/POST /{id} return the ChatAccessResponse subclass (adds write_access, optional run_ids/stream_sequences — GET only populates all three, POST only write_access). UNIT RULE (verified, see info.x-dokk-units): top-level updated_at/created_at SECONDS; nested chat.timestamp MILLISECONDS; history message timestamp SECONDS. There is NO top-level `timestamp` field.",
         "properties": {
@@ -2045,10 +2166,54 @@
         ],
         "type": "object",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:364-371 (UserNameResponse → UserResponse adds email)"
+      },
+      "UserProfile": {
+        "description": "Authenticated user profile. Vendor UserProfileImageResponse (Dokk subset: no banner/bio/status fields).",
+        "properties": {
+          "email": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:375"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:365-367"
+          },
+          "name": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:366"
+          },
+          "profile_image_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:376"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "user",
+              "pending"
+            ],
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:367"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "role",
+          "profile_image_url"
+        ],
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:374-376"
       }
     },
     "securitySchemes": {
       "bearerAuth": {
+        "bearerFormat": "JWT",
         "description": "Not used by socket.io — the WebSocket CONNECT carries the access JWT in the auth dict, not an HTTP header. Recorded only so `make contract` aggregation can merge the shared scheme.",
         "scheme": "bearer",
         "type": "http"
@@ -2274,6 +2439,253 @@
         ],
         "summary": "Unload a resident model from its provider (admin only)",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:952-1066 (unload_model, get_admin_user); ModelUnloadForm {model: str} at :952-953; ollama path returns {'status': true} at :1020; llama.cpp passthrough returns upstream JSON at :1052, :1059; provider-unsupported 400 at :1060-1064; unknown model 404 at :1066"
+      }
+    },
+    "/api/v1/auths/api_keys": {
+      "get": {
+        "operationId": "listApiKeys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "keys": {
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKeyEntry"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "keys"
+                  ],
+                  "type": "object",
+                  "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1748-1759"
+                }
+              }
+            },
+            "description": "Key list."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the caller's non-revoked API keys (no raw values)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1748-1759"
+      },
+      "post": {
+        "description": "Owned-server endpoint (AuthUser). Generates sk- + 48 base64url chars, stores SHA-256 hash only. The raw key is returned exactly once. REST-only — never accepted on /ws/socket.io (rule 2).",
+        "operationId": "createApiKey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "expires_at": {
+                    "description": "Optional expiry, Unix seconds.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "Dokk-native label.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object",
+                "x-dokk-note": "Dokk adds name + expires_at; vendor generate_api_key takes no body.",
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1704-1712"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "expires_at": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "hint": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "Raw sk- key, shown once.",
+                      "type": "string",
+                      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/auth.py:408-410"
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "key",
+                    "hint"
+                  ],
+                  "type": "object",
+                  "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1722-1724"
+                }
+              }
+            },
+            "description": "Key created."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a named API key; raw sk- value returned once (show-once)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1704-1727"
+      }
+    },
+    "/api/v1/auths/api_keys/{key_id}": {
+      "delete": {
+        "description": "Owned-server endpoint (AuthUser). Verifies key.user_id == caller before revoking; keys owned by other users are invisible (404, no existence leak). Sets revoked_at.",
+        "operationId": "revokeApiKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1730-1735"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked (body {\"status\":\"revoked\"}). Vendor returns bool.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1730"
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "404": {
+            "description": "Key not found or owned by another user."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Revoke an API key the caller owns",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1730-1745"
+      }
+    },
+    "/api/v1/auths/me": {
+      "get": {
+        "description": "Owned-server endpoint (AuthUser extractor: Bearer session JWT or sk- API key). Returns the caller's profile. Vendor analog is GET /api/v1/auths/ (get_session_user); Dokk exposes /me with the UserProfileImageResponse subset.",
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            },
+            "description": "Profile."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Authenticated user profile",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:213-241"
+      }
+    },
+    "/api/v1/auths/password/change": {
+      "post": {
+        "description": "Owned-server endpoint (AuthUser). Verifies the current password, upserts the new argon2id hash and bumps credential.version. The version stamp invalidates all existing sessions (Dokk analog of vendor session_stamp rotation + disconnect_user_sessions).",
+        "operationId": "changePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "current": {
+                    "description": "Current password (vendor field name: password).",
+                    "type": "string",
+                    "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:201"
+                  },
+                  "new": {
+                    "description": "New password (vendor field name: new_password).",
+                    "minLength": 8,
+                    "type": "string",
+                    "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:202"
+                  }
+                },
+                "required": [
+                  "current",
+                  "new"
+                ],
+                "type": "object",
+                "x-dokk-note": "Dokk renames vendor password/new_password to current/new.",
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:200-202"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Password changed (body {\"status\":\"ok\"}). Vendor returns bool.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:312"
+          },
+          "400": {
+            "description": "New password too short."
+          },
+          "401": {
+            "description": "Current password incorrect.",
+            "x-dokk-note": "Dokk uses 401; vendor returns 400 INCORRECT_PASSWORD.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:352-353"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Verify current password, set a new hash, invalidate existing sessions",
+        "x-dokk-invalidation": "Vendor rotates session_stamp (revoke=True) and disconnects sessions on password change. x-source: vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:425-445; vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:279; vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:340-342",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:312-356"
       }
     },
     "/api/v1/auths/sessions/exchange": {
@@ -2507,6 +2919,125 @@
         },
         "summary": "Open a native-client PKCE session authorization request",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/sessions.py:119-133 (@router.post('/requests', dependencies=[Depends(require_bearer_sessions)])); AuthorizationRequest at :48-71; SessionForm at :43-45"
+      }
+    },
+    "/api/v1/auths/signin": {
+      "post": {
+        "description": "Owned-server endpoint. Verifies the password (bcrypt or argon2 by hash prefix). Unknown email runs a dummy bcrypt verify to equalize timing (CWE-208). Issues access+refresh JWTs backed by a session row and sets the HttpOnly dokk_session cookie so the browser approval page can identify the user.",
+        "operationId": "signin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:182,185-188"
+                  },
+                  "password": {
+                    "type": "string",
+                    "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:183"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "type": "object",
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:181-188"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            },
+            "description": "Authenticated; bearer session issued + Set-Cookie dokk_session.",
+            "x-dokk-cookie": "Set-Cookie: dokk_session=<access JWT>; HttpOnly; Path=/; SameSite=Lax; Max-Age=900. Dokk-native cookie name (vendor uses token/refresh_token cookies via utils/sessions.py set_browser_cookies)."
+          },
+          "401": {
+            "description": "Invalid email or password (body {\"error\":\"Invalid email or password.\"}). Unknown email exercises dummy_verify.",
+            "x-dokk-note": "Dokk uses 401; vendor returns 400 INVALID_CRED at routers/auths.py:921. Timing mitigation: models/auths.py:377-378 verify_password(PLACEHOLDER_HASH).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:911-921; vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:376-378"
+          }
+        },
+        "summary": "Verify email + password, issue bearer session + dokk_session cookie",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:781-921"
+      }
+    },
+    "/api/v1/auths/signup": {
+      "post": {
+        "description": "Owned-server endpoint. Inserts the user with the default role FIRST, then if count==1 promotes to admin and disables signup (insert-then-count, TOCTOU-safe). The first user is never gated by the signup flag. Returns a bearer session + profile and sets the dokk_session cookie.",
+        "operationId": "signup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "email": {
+                    "description": "Lowercased + trimmed server-side; validated as one @, no whitespace, dotted domain or localhost.",
+                    "type": "string",
+                    "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:207,211-214; vendor/open-webui@dd63cdd5 backend/open_webui/utils/misc.py:1028-1029"
+                  },
+                  "name": {
+                    "minLength": 1,
+                    "type": "string",
+                    "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:206"
+                  },
+                  "password": {
+                    "description": "Hashed with argon2id. Dokk enforces a minimum of 8 characters (vendor validate_password only caps bcrypt length + optional regex).",
+                    "minLength": 8,
+                    "type": "string",
+                    "x-dokk-note": "Dokk min-length 8 is a native policy choice; vendor ENABLE_PASSWORD_VALIDATION regex is optional.",
+                    "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:208; vendor/open-webui@dd63cdd5 backend/open_webui/utils/auth.py:186-198"
+                  }
+                },
+                "required": [
+                  "email",
+                  "name",
+                  "password"
+                ],
+                "type": "object",
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/auths.py:205-214"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            },
+            "description": "User created; bearer session issued.",
+            "x-dokk-first-admin": "First user role=admin. x-source: vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:962-965"
+          },
+          "400": {
+            "description": "Invalid email format or password too short. x-source: vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1005-1015"
+          },
+          "403": {
+            "description": "Signup disabled (body {\"error\":\"Signup is disabled.\"}). x-source: vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:996-997"
+          },
+          "409": {
+            "description": "Email already registered (body {\"error\":\"Email already registered.\"}).",
+            "x-dokk-note": "Dokk uses 409 Conflict; vendor returns 400 EMAIL_TAKEN at the cited line.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1008-1009"
+          }
+        },
+        "summary": "Register a user; the first user becomes admin and signup auto-disables",
+        "x-dokk-bootstrap": "Vendor signup_handler inserts with default role then checks get_num_users()==1 to promote admin and Config.upsert({'ui.enable_signup': False}). x-source: vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:944-965",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:985-1038"
       }
     },
     "/api/v1/chats/": {
