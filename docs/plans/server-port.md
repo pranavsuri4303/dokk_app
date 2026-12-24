@@ -70,6 +70,13 @@ the end-to-end exchange flow test, deterministically.
 5. Embeddings (Wave D): 384-dim pgvector column declared; local `fastembed`/ONNX
    (one-command setup) vs Ollama pull — decide at knowledge kickoff, leaning fastembed.
 
+## Known limitations (Wave A — fix in later waves)
+
+- Signup-disabled flag is process-local (`AtomicBool`), not persisted; a restart
+  re-enables signup (first-admin won't re-trigger). Persist via `ConfigStore` in Wave C.
+- First-admin bootstrap is insert-then-count==1 (vendor parity); concurrent first
+  signups could both miss admin. Acceptable for single-operator setup; harden later.
+
 ## Deferred backlog (not v1)
 
 memories, channels, notifications, tasks, teams, search, comments, notes, canvases,

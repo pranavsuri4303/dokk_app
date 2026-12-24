@@ -51,8 +51,13 @@ dump the full log into your context.
 (`scripts/check-frozen-files.py --base main --domain <d>` proves ownership).
 Two gate failures on the same cause → stop and report, never blind retry.
 Builds via `scripts/gate.sh <cmd>` when other lanes are active.
-Checkpoint: atomic Conventional Commits after `make check` green. No merge, no
-push — hand to integrator with a summary: files, gates, findings.
+**Git discipline (D2/S3/Wave-A retro):** ALL git ops inside your own worktree
+(absolute `git -C <worktree>`); NEVER run git against the root checkout, never
+switch root off main, never push (incl. empty branches). If you touched root,
+disclose it. Checkpoint: atomic Conventional Commits after `make check` green;
+commit/merge/push approval stays with the operator via the integrator
+(CLAUDE.md checkpoint rule). No merge, no push — hand to integrator with a
+summary: files, gates, findings.
 
 **Under a wave workflow:** record your result durably before returning —
 `python3 scripts/wave-journal.py put <wave> '<lane>:impl' --file <json>`
