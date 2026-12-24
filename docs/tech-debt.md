@@ -65,3 +65,36 @@ land here instead of inflating code comments or review prose (user directive
   narrative claims `ask` streams).
 - **Owner:** dokk-cli lane; contract evidence in completions.json
   x-dokk-note.resolution.
+
+## TD-8 — OWUI-reference removal (Dokk-native naming)
+
+- **What:** operator directive 2026-12-24: product/code naming goes
+  Dokk-native. New components use `dokk-server`, `dokk-web`, `dokk-macos`,
+  `dokk-ios`, `dokk-android`, `dokk-linux`, `dokk-windows` (+ arch variants
+  arm64/x86_64) from the first commit. Existing OWUI-flavored identifiers
+  (`dokk-owui` crate, `OwuiClient`/`OwuiError`, app bundle names) rename in
+  behavior-preserving refactor lanes. Vendor `x-source` citations and
+  OWUI-shaped wire paths stay — provenance and contract, not branding.
+- **Why deferred:** crate/type renames touch frozen files (Cargo*, lib.rs,
+  UniFFI namespace, Swift imports) — integrator-only with user OK; churn
+  mid-server-build would conflict with running lanes.
+- **Trigger:** server scaffolding settled (new names land there first);
+  rename lanes scheduled after, one crate/bundle at a time.
+- **Owner:** integrator; `refactor/dokk-native-naming` lanes.
+
+## TD-9 — Cross-platform design system + guardrails (spike first)
+
+- **What:** operator directive 2026-12-24: web/macOS/iOS (later Android/
+  Linux/Windows) share one design system — color, type, spacing, radii,
+  elevation, motion — generated from `design/tokens.json`. Explicit UX
+  direction: denser than OWUI (operator dislikes its whitespace-heavy
+  layout and missing empty placeholders), purposeful empty states,
+  feature-rich surfaces. Spike defines token schema (primitive → semantic
+  → component), per-platform generators, component anatomy specs, and
+  deterministic guardrails (tokens-only greps per platform, drift checks,
+  contrast/a11y, density + empty-state checklist in P4). Shared values,
+  not shared widgets — native rendering per platform for fast native feel.
+- **Trigger:** spike verdicts approved BEFORE web app (scope step 5) and
+  the next apple UI lane; generators/gates land with the web lane.
+- **Owner:** design-system agent + integrator; spike output
+  `docs/spikes/design-system-2026-12-24.md`.

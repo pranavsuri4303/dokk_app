@@ -1,15 +1,22 @@
 # CLAUDE.md — Dokk engineering playbook
 
-Dokk is a personal-use AI workspace. Binding scope from 2026-12-23:
-`docs/plans/scope-2026-12-23-full-stack.md` — owned Rust server, owned
-database, own web app, existing macOS/iOS apps + Rust client core + CLI
-as first-class clients. Open WebUI v0.14.3 (`vendor/open-webui`, SHA
-`dd63cdd5`) is the behavioral reference and migration source, not code
-to ship. Native-everywhere remains a later platform goal
-(`docs/plans/scope-2026-12-23-native-everywhere.md`). Next implementation
-phase is Phase R (architecture refactor, no behavior change):
-`docs/plans/phase-r-architecture.md`. The five contract rules now govern
-the internal client↔owned-server API.
+Dokk is an open-source (MIT) AI workspace. Binding scope:
+`docs/plans/scope-2026-12-23-full-stack.md` as amended by
+`docs/plans/scope-2026-12-24-open-source.md` — owned Rust server, owned
+Postgres database (Supabase-connectable), own web app, existing macOS/iOS
+apps + Rust client core + CLI as first-class clients; Android/Linux/Windows
+native apps follow on the same core. Open WebUI v0.14.3
+(`vendor/open-webui`, SHA `dd63cdd5`) is the behavioral reference; copying
+material where it saves time is authorized with notices (`docs/legal.md`);
+`vendor/` stays unmodified and unshipped. Phase R (architecture refactor)
+is complete — live reference: `docs/architecture.md`. Next phase: owned
+Rust server (scope Step 3), with a cross-platform design-system spike
+ahead of the web app. Native-everywhere remains the platform goal
+(`docs/plans/scope-2026-12-23-native-everywhere.md`). The five contract
+rules are the v1 baseline for the internal client↔owned-server API;
+evolution follows the amendment (versioned cited slices, never invented
+fields). Product/code naming goes Dokk-native; OWUI-reference removal is
+tracked tech debt (`docs/tech-debt.md`).
 
 ## Architecture — Path A: thin client + Mac-native power
 

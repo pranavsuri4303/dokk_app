@@ -69,36 +69,20 @@ rows move while the service runs). Key facts:
 - Adjacent services to NOT break on cutover: `:443` study/drive (drive
   already 502), Samba `:445`, AirPlay (shairport-sync/nqptp/librespot), SSH.
 
-## First ops task — dated DB copy (before any staging)
+## First ops task — dropped (2026-12-24 amendment)
 
-**There is no automated webui.db backup.** The first operational act
-after scope approval is a dated copy. SQLite is WAL-heavy (WAL larger
-than the main DB):
-
-| File | Size at observation |
-|---|---|
-| `data/webui.db` | 1 626 112 |
-| `data/webui.db-wal` | 4 152 992 (live) |
-| `data/webui.db-shm` | 32 768 |
-
-Procedure (needs explicit user OK; copies stay on the server, not git):
-
-1. Copy `webui.db` **plus `-wal` plus `-shm` together** to a dated
-   directory (e.g. `/home/pranav/staging/webui-copy-2026-12-24/`), plus
-   `data/` (uploads, Chroma `chroma.sqlite3`). Never checkpoint the live
-   files — if a consolidated copy is wanted, checkpoint a **copy**, not
-   the live DB. `wal_autocheckpoint=1000`.
-2. 65 tables, 179 indexes, alembic `version_num=a8c3e5f2d917`. Row counts
-   are small (1 user, 13 chats, 19 messages, 25 models, 0 knowledge).
-3. Verify the copy opens read-only and the alembic version matches before
-   any migration work.
+The operator declared the live instance a **disposable test run**
+(`docs/plans/scope-2026-12-24-open-source.md`): no backup, no dated DB
+copy, no migrate-from-live, no staging-on-live-copy. The owned server
+starts from a **fresh Postgres schema** (OWUI semantics as reference).
+The original SQLite/WAL copy procedure is historical (git history);
+live-file facts remain in `docs/infra-inventory.md` as observation record.
 
 ## Approvals still required
 
-- **Scope/plan approval** for the server phase (full-stack scope is
-  approved; Step 3 execution is not started).
-- **DB copy OK** (first ops task above) — explicit user OK, copies on
-  server.
+- **Scope/plan approval** for the server phase (full-stack scope approved
+  2026-12-23, amended 2026-12-24: open source/MIT, Postgres/Supabase,
+  disposable data; Step 3 execution is not started).
 - **Interactive sudo TTY** from the user for systemd unit installs, ufw,
   root crontab, process-name inspection (ports 7000/24879).
 - **Frozen-file batch OK** with printed diff for any shared-file edits

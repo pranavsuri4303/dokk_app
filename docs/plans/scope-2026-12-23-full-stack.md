@@ -1,8 +1,10 @@
 # Scope decision — 2026-12-23: personal-use full stack
 
-Status: **approved by the user 2026-12-23**. Binding on merge to `main`.
-Until that merge, Path A in `CLAUDE.md` and
-`docs/plans/full-client-port.md` still govern implementation.
+Status: **approved by the user 2026-12-23**; merged. **Amended 2026-12-24**
+by `docs/plans/scope-2026-12-24-open-source.md` (open source/MIT, disposable
+test data, Postgres + pgvector with Supabase connectability, contract
+evolution, Dokk-native naming, unified design system). Where the two
+conflict, the amendment wins. Original record follows.
 
 Supersedes, once merged:
 
