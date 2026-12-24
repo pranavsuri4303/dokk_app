@@ -4,6 +4,5 @@
   "apple/Tests/DokkSharedTests/ChatStreamModelTests.swift": 575,
   "crates/dokk-cli/src/cmd/verify.rs": 410,
   "crates/dokk-cli/src/config.rs": 405,
-  "crates/dokk-core/src/ffi/auths.rs": 409,
-  "crates/dokk-owui/src/chats.rs": 477
+  "crates/dokk-core/src/ffi/auths.rs": 409
 }

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Phase R gate: module dependency direction (phase-r-architecture.md).
 
-Hard crate rules: owui imports no sibling crate; cli -> owui only (never
-core/uniffi); core -> owui; local is an isolated leaf; Swift never names
-owui wire types (P2). Layer rules inside dokk-owui: domain/application
+Hard crate rules: domain imports no sibling crate; owui -> domain only;
+cli -> owui only (never core/uniffi); core -> owui; local is an isolated
+leaf; Swift never names owui wire types (P2). Layer rules inside dokk-owui:
+domain/application
 never import concrete infrastructure (reqwest, HttpTransport, socketio
 engine, native net, mock). Today's mixed-file edges are baselined; NEW
 violations fail. lib.rs/mod.rs/main.rs are composition-root wiring, exempt.
@@ -26,6 +27,7 @@ BASELINE = REPO_ROOT / "scripts" / "module-deps-baseline.json"
 
 # Crate-direction rules: (crate root, forbidden reference regex). Hard — no baseline.
 CRATE_RULES = [
+    ("crates/dokk-domain", r"\bdokk_(owui|core|cli|local|server)\b"),
     ("crates/dokk-owui", r"\bdokk_(core|cli|local)\b"),
     ("crates/dokk-cli", r"\bdokk_(core|local)\b|\buniffi\b"),
     ("crates/dokk-core", r"\bdokk_(cli|local)\b"),
@@ -42,6 +44,12 @@ SWIFT_GLOBS = ("apple/Shared/**/*.swift", "apple/Bridge/**/*.swift",
 
 # Layer map (integrator-maintained; extend at wiring time after each split).
 LAYERS = {
+    "crates/dokk-domain/src/chats.rs": "domain",
+    "crates/dokk-domain/src/chats/tests.rs": "infrastructure",
+    "crates/dokk-domain/src/error.rs": "domain",
+    "crates/dokk-domain/src/realtime.rs": "domain",
+    "crates/dokk-domain/src/realtime/envelope.rs": "domain",
+    "crates/dokk-domain/src/realtime/events.rs": "domain",
     "crates/dokk-owui/src/chats.rs": "domain",
     "crates/dokk-owui/src/error.rs": "domain",
     "crates/dokk-owui/src/realtime.rs": "domain",

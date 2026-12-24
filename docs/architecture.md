@@ -19,10 +19,13 @@ Direction is hard-checked (`check-module-deps.py`, no baseline):
 dokk-cli  → dokk-owui          (CLI is not UniFFI; depends on owui directly)
 dokk-core → dokk-owui          (UniFFI boundary)
 apple     → dokk-core          (Swift imports flat UniFFI records only, P2)
+dokk-owui → dokk-domain        (S1: pure domain types; re-exports preserve API)
+dokk-domain                    (isolated pure leaf: chat DAG, events, error)
 dokk-local                     (isolated Mac leaf: gix, PTY, Ollama)
 ```
 
-- `dokk-owui` imports no sibling crate.
+- `dokk-domain` imports no sibling crate; WASM-clean (tokio sync-only).
+- `dokk-owui` imports only `dokk-domain` (S1 extraction, 2026-12-24).
 - `dokk-cli` never imports `dokk-core`/`uniffi`/`dokk-local`.
 - `dokk-core` never imports `dokk-cli`/`dokk-local`.
 - `dokk-local` imports no sibling crate.
@@ -89,6 +92,16 @@ of a non-`mod.rs` parent). Public API preserved — every previously
 reachable pub item stays reachable at the same path. Zero frozen-file
 edits except the `client.rs` extraction (integrator wired `lib.rs`).
 
+### dokk-domain (`crates/dokk-domain/src/`) — S1, 2026-12-24
+
+Pure domain extracted from dokk-owui (A3, owned-server plan S1); the server
+imports this crate, never the client. `chats.rs` (DAG types + flattener,
+docs trimmed to the new-file density cap; inline tests extracted to
+`chats/tests.rs`, names/assertions intact), `error.rs` (`OwuiError` +
+scrub helpers, verbatim), `realtime/{envelope,events}.rs` (wire shapes;
+`rt_trait` stays client-side). dokk-owui keeps re-export stubs at the old
+paths — public API unchanged, `lib.rs`/`mod.rs` untouched.
+
 ### dokk-owui (`crates/dokk-owui/src/`)
 
 - `auth.rs` → `auth/{types,pkce,endpoints,refresh,loopback}.rs` + `auth/tests/{endpoints,loopback,misc,pkce,refresh,tokens}.rs`. PKCE math, session REST, refresh gate, loopback server separated.
@@ -98,7 +111,7 @@ edits except the `client.rs` extraction (integrator wired `lib.rs`).
 - `realtime.rs` → `realtime/{envelope,events,rt_trait}.rs` + tests.
 - `client.rs` + `client/accessors.rs` — `OwuiClient` extracted from `lib.rs` (integrator wiring: `pub mod client; pub use client::OwuiClient;`). `lib.rs` unit tests → `tests/client_wire.rs` (integration, public API only).
 - `resources/{chats,folders,models}.rs` → `{chats,folders,models}/{types,client|core+extra}.rs` + `tests/{part1,part2}.rs`. `resources/mod.rs` untouched. ~43 R6 resource stubs unchanged (A11).
-- `chats.rs` (top-level DAG flatten, 477) — grandfathered, not split.
+- `chats.rs` — re-export stub; DAG types + flattener live in `dokk-domain` (S1).
 
 ### dokk-core (`crates/dokk-core/src/ffi/`)
 
@@ -153,7 +166,7 @@ Architecture gates added in R1:
 - **file-length ratchet** (`check-file-length.py`): Rust prod 400 / tests
   500; Swift views 200 / other 300. Over-cap files grandfathered at
   `wc -l` until a split lowers them; `--update-baseline` after each split.
-  Baseline now 7 files.
+  Baseline now 6 files (S1 lowered `chats.rs` out of grandfathering).
 - **module-deps** (`check-module-deps.py`): crate direction (hard) +
   layer direction (baselined mixed edges). 1 baselined edge.
 - **ui-atomicity** (`check-ui-atomicity.py`): one public component per
@@ -196,7 +209,7 @@ Documented, not chased (refactor-only; fixing these is later work):
 
 ## Grandfathered / scheduled later
 
-Not split in Phase R (under cap or scheduled): top-level `chats.rs` 477,
+Not split in Phase R (under cap or scheduled):
 `cmd/verify.rs` 410, `config.rs` 405, `ffi/auths.rs` 409,
 `ChatStreamView.swift` 273, `ChatListModelTests.swift` 380,
 `ChatStreamModelTests.swift` 575, R6 stub files, `ChatListModel.swift`

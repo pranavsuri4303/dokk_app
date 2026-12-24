@@ -1,0 +1,19 @@
+[package]
+name = "dokk-domain"
+description = "Pure Dokk domain types: chat DAG, realtime event shapes, error taxonomy (WASM-clean)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# WASM-safe subset only (R7): the broadcast receiver type alias needs sync.
+tokio = { version = "1", default-features = false, features = ["sync"] }
+
+[lints]
+workspace = true

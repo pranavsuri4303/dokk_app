@@ -635,6 +635,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dokk-domain"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.22",
+ "tokio",
+]
+
+[[package]]
 name = "dokk-local"
 version = "0.1.0"
 dependencies = [
@@ -657,6 +667,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64",
+ "dokk-domain",
  "futures",
  "rand 0.9.5",
  "reqwest",
