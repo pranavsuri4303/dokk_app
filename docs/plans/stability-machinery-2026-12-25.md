@@ -157,6 +157,22 @@ Goals:
 | semver (P3.4) | ubuntu | cargo-semver-checks (hard at 1.0) |
 | restore-drill (P2.5) | ubuntu + pgvector | backup restore → migrate → smoke (Wave E) |
 
+### P1.1 operator recipe (GitHub settings — cannot be done from the repo)
+
+The merge train pushes directly to main (no PRs), so classic require-PR
+protection would break it. Recommended: a **Ruleset** with the operator as
+bypass actor — enforcement for everyone else, self-enforced bar for the train:
+
+1. Repo → Settings → Rules → Rulesets → New ruleset, name `main-protect`,
+   Enforcement: Active, target branches: `main`.
+2. **Require status checks to pass**: workspace, wasm, swift, server-db,
+   server-smoke, web-check, citations, ci-lint, migrations, supply-chain.
+3. **Bypass list**: add the operator account (push allowed, checks trusted —
+   the checkpoint gate remains the real bar).
+4. **Restrict deletions** + **block force pushes**.
+5. When collaborators join: remove the bypass actor; at that point the
+   integrator either keeps the trusted push role or the train moves to PRs.
+
 ## Decision points for the operator
 
 | ID | Decision | Recommendation |
