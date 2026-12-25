@@ -11,6 +11,8 @@ pub mod credentials;
 pub mod files;
 pub mod folders;
 pub mod groups;
+pub mod knowledge;
+pub mod knowledge_chunks;
 pub mod models;
 pub mod pins;
 pub mod prompts;
@@ -28,6 +30,14 @@ pub use credentials::{CredentialRecord, CredentialStore};
 pub use files::{ContentStatus, FileRecord, FileStore};
 pub use folders::{FolderRecord, FolderStore};
 pub use groups::{GroupRecord, GroupStore, GroupSummary, GroupUpdate};
+pub use knowledge::{
+    DirectoryDeleteOutcome, KnowledgeDirectoryRecord, KnowledgeFileLink, KnowledgeFilter,
+    KnowledgeListItem, KnowledgeListQuery, KnowledgePermission, KnowledgeRecord, KnowledgeScope,
+    KnowledgeStore,
+};
+pub use knowledge_chunks::{
+    ChunkHit, ChunkSearch, KnowledgeChunkRecord, KnowledgeChunkStore, NewChunk, EMBEDDING_DIM,
+};
 pub use models::{ModelRecord, ModelStore};
 pub use pins::{PinRecord, PinStore};
 pub use prompts::{PromptHistoryRecord, PromptRecord, PromptStore};

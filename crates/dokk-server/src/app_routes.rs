@@ -252,6 +252,8 @@ pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
         // File endpoints (vendor paths, files.json slice; router carries the
         // multipart body limit).
         .merge(crate::files::routes::router())
+        // Knowledge endpoints (vendor paths, knowledge.json slice).
+        .merge(crate::knowledge::routes::router())
         // User-admin endpoints (vendor paths, users.json slice).
         .merge(crate::users::routes::router())
         // Config endpoints (vendor paths, configs.json slice; includes /api/config).

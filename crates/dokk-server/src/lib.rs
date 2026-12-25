@@ -20,6 +20,7 @@ pub mod files;
 pub mod folders;
 pub mod groups;
 pub mod infra;
+pub mod knowledge;
 #[allow(missing_docs)]
 pub mod models;
 pub mod pins;

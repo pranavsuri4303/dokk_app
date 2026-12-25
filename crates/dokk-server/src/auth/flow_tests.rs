@@ -54,6 +54,8 @@ pub(crate) fn harness() -> Harness {
     let groups = Arc::new(MockGroupStore::default());
     let access_grants = Arc::new(MockAccessGrantStore::default());
     let realtime = Arc::new(MockRealtimeHandle::default());
+    let knowledge = Arc::new(crate::infra::MockKnowledgeStore::new(access_grants.clone()));
+    let knowledge_chunks = Arc::new(crate::infra::MockKnowledgeChunkStore::default());
     let signup_enabled = Arc::new(AtomicBool::new(true));
     let state = AppState {
         stores: Arc::new(StoreSet {
@@ -73,6 +75,8 @@ pub(crate) fn harness() -> Harness {
             configs,
             groups,
             access_grants,
+            knowledge,
+            knowledge_chunks,
             realtime,
         }),
         jwt_secret: TEST_SECRET.into(),

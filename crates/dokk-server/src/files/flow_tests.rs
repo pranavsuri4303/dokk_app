@@ -46,6 +46,10 @@ pub(super) fn files_harness() -> FilesHarness {
             configs: Arc::new(crate::infra::MockConfigStore::default()),
             groups: Arc::new(crate::infra::MockGroupStore::default()),
             access_grants: Arc::new(crate::infra::MockAccessGrantStore::default()),
+            knowledge: Arc::new(crate::infra::MockKnowledgeStore::new(Arc::new(
+                crate::infra::MockAccessGrantStore::default(),
+            ))),
+            knowledge_chunks: Arc::new(crate::infra::MockKnowledgeChunkStore::default()),
             realtime: Arc::new(crate::infra::MockRealtimeHandle::default()),
             prompts: Arc::new(crate::infra::MockPromptStore::default()),
             tools: Arc::new(crate::infra::MockToolServerStore::default()),

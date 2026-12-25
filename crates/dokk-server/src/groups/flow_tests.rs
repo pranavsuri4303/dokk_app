@@ -49,6 +49,8 @@ fn harness() -> Harness {
             pins: Arc::new(MockPinStore::default()),
             groups: Arc::new(MockGroupStore::default()),
             access_grants: grants.clone(),
+            knowledge: Arc::new(crate::infra::MockKnowledgeStore::new(grants.clone())),
+            knowledge_chunks: Arc::new(crate::infra::MockKnowledgeChunkStore::default()),
             files: Arc::new(crate::infra::MockFileStore::default()),
             connections: Arc::new(crate::infra::MockConnectionStore::default()),
             configs: Arc::new(crate::infra::MockConfigStore::default()),

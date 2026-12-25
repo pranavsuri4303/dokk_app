@@ -12,8 +12,9 @@ use dokk_server::completions::providers::{OllamaProvider, OpenAiProvider, Provid
 use dokk_server::config;
 use dokk_server::infra::{
     PgAccessGrantStore, PgApiKeyStore, PgChatStore, PgConfigStore, PgConnectionStore,
-    PgCredentialStore, PgFileStore, PgFolderStore, PgGroupStore, PgMessageStore, PgModelStore,
-    PgPinStore, PgPromptStore, PgSessionStore, PgToolServerStore, PgUserStore,
+    PgCredentialStore, PgFileStore, PgFolderStore, PgGroupStore, PgKnowledgeChunkStore,
+    PgKnowledgeStore, PgMessageStore, PgModelStore, PgPinStore, PgPromptStore, PgSessionStore,
+    PgToolServerStore, PgUserStore,
 };
 use dokk_server::realtime::{build_socket_io, RealtimeContext};
 use dokk_server::store::ConfigStore;
@@ -98,6 +99,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             configs,
             groups: Arc::new(PgGroupStore::new(pool.clone())),
             access_grants: Arc::new(PgAccessGrantStore::new(pool.clone())),
+            knowledge: Arc::new(PgKnowledgeStore::new(pool.clone())),
+            knowledge_chunks: Arc::new(PgKnowledgeChunkStore::new(pool.clone())),
             realtime: mount.handle,
         }),
         jwt_secret: cfg.jwt_secret.clone(),

@@ -94,6 +94,10 @@ fn test_app_with(provider: Arc<dyn Provider>) -> TestApp {
             configs: Arc::new(MockConfigStore::default()),
             groups: Arc::new(MockGroupStore::default()),
             access_grants: Arc::new(MockAccessGrantStore::default()),
+            knowledge: Arc::new(crate::infra::MockKnowledgeStore::new(Arc::new(
+                crate::infra::MockAccessGrantStore::default(),
+            ))),
+            knowledge_chunks: Arc::new(crate::infra::MockKnowledgeChunkStore::default()),
             realtime: realtime.clone(),
         }),
         jwt_secret: TEST_SECRET.into(),
@@ -392,6 +396,10 @@ async fn provider_error_maps_to_downstream() {
             configs: Arc::new(MockConfigStore::default()),
             groups: Arc::new(MockGroupStore::default()),
             access_grants: Arc::new(MockAccessGrantStore::default()),
+            knowledge: Arc::new(crate::infra::MockKnowledgeStore::new(Arc::new(
+                crate::infra::MockAccessGrantStore::default(),
+            ))),
+            knowledge_chunks: Arc::new(crate::infra::MockKnowledgeChunkStore::default()),
             realtime: Arc::new(MockRealtimeHandle::default()),
         }),
         jwt_secret: TEST_SECRET.into(),
