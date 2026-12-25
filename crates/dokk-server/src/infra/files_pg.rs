@@ -187,7 +187,7 @@ mod tests {
     use chrono::{DateTime, Utc};
 
     async fn setup(url: &str) -> PgPool {
-        let pool = PgPool::connect(url).await.expect("connect test db");
+        let pool = crate::infra::migrated_test_pool(url).await;
         sqlx::migrate!("./migrations")
             .run(&pool)
             .await

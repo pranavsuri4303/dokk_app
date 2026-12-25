@@ -81,6 +81,19 @@ pub fn database_url_for_tests() -> Option<String> {
     std::env::var("DOKK_TEST_DATABASE_URL").ok()
 }
 
+/// Connect + apply migrations. Every PG test module must start here so
+/// parallel tests on a fresh CI database never race the schema
+/// (sqlx advisory-locks migrate!; up-to-date runs are cheap).
+#[cfg(test)]
+pub(crate) async fn migrated_test_pool(url: &str) -> sqlx::PgPool {
+    let pool = sqlx::PgPool::connect(url).await.expect("connect test db");
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("migrate");
+    pool
+}
+
 /// Store rows carry real FKs to users — PG tests insert a user row first.
 #[cfg(test)]
 pub(crate) async fn insert_test_user(pool: &sqlx::PgPool, id: uuid::Uuid) {

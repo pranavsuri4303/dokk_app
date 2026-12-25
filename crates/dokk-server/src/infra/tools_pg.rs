@@ -134,7 +134,7 @@ mod tests {
     use serde_json::json;
 
     async fn connect(url: &str) -> PgPool {
-        PgPool::connect(url).await.unwrap()
+        crate::infra::migrated_test_pool(url).await
     }
 
     fn record(user_id: Uuid) -> ToolServerRecord {

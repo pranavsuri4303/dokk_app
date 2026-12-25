@@ -134,7 +134,7 @@ mod tests {
 
     async fn setup() -> PgPool {
         let url = crate::infra::database_url_for_tests().expect("DOKK_TEST_DATABASE_URL not set");
-        PgPool::connect(&url).await.unwrap()
+        crate::infra::migrated_test_pool(&url).await
     }
 
     async fn cleanup(pool: &PgPool, pattern: &str) {
