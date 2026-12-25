@@ -1,27 +1,69 @@
-//! `knowledge` domain FFI surface — R6 stub until Wave 2a-1.
-//!
-//! No endpoints or records are modeled until the owning lane lands its
-//! contract slice (R3/R4). Record names are pre-declared in
-//! `docs/agents/_records.md`; the implementation pattern is in [`super`].
+//! `knowledge` domain FFI surface.
 
-use super::{DokkController, DokkError};
+use super::{DokkController, DokkError, DokkKnowledge};
 
 #[uniffi::export]
 impl DokkController {
-    /// Placeholder for the `knowledge` surface (Wave 2a-1).
-    ///
-    /// The owning lane replaces this signature with the real record surface
-    /// following the pattern in [`super`].
+    /// `GET /api/v1/knowledge/` — knowledge bases visible to this credential.
     ///
     /// # Errors
     ///
-    /// Always [`DokkError::Unimplemented`] naming the owning lane.
-    // UniFFI object methods require `&self`; the owning lane's implementation
-    // uses it via `dispatch`. The stub issues no request and reads no state.
-    #[allow(clippy::unused_self)]
-    pub fn list_knowledge(&self) -> Result<(), DokkError> {
-        Err(DokkError::Unimplemented {
-            hint: "knowledge: implemented by Wave 2a-1".into(),
-        })
+    /// See [`DokkError`].
+    pub async fn list_knowledge(&self) -> Result<Vec<DokkKnowledge>, DokkError> {
+        let entries = self
+            .dispatch(|client| async move { client.list_knowledge().await })
+            .await?;
+        Ok(entries.iter().map(map_knowledge).collect())
+    }
+}
+
+fn map_knowledge(e: &dokk_owui::KnowledgeEntry) -> DokkKnowledge {
+    DokkKnowledge {
+        id: e.id.clone(),
+        name: e.name.clone(),
+        description: e.description.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ffi::test_support::api_key_controller;
+    use dokk_owui::{HttpMethod, MockTransport};
+    use serde_json::json;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn list_knowledge_maps_records() {
+        let mock = Arc::new(MockTransport::new());
+        mock.canned(
+            HttpMethod::Get,
+            "/api/v1/knowledge/",
+            200,
+            json!({
+                "items": [
+                    { "id": "kb1", "name": "Docs", "description": "Project docs" },
+                    { "id": "kb2", "name": "API Ref" }
+                ],
+                "total": 2
+            }),
+        );
+        let c = api_key_controller(mock);
+        let kbs = c.list_knowledge().await.unwrap();
+        assert_eq!(
+            kbs,
+            vec![
+                DokkKnowledge {
+                    id: "kb1".into(),
+                    name: "Docs".into(),
+                    description: Some("Project docs".into()),
+                },
+                DokkKnowledge {
+                    id: "kb2".into(),
+                    name: "API Ref".into(),
+                    description: None,
+                },
+            ]
+        );
     }
 }

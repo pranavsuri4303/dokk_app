@@ -40,3 +40,53 @@ pub struct DokkMessage {
     /// Model that produced an assistant message, when known.
     pub model: Option<String>,
 }
+
+/// A folder row for sidebar tree rendering.
+///
+/// Both the flat list (`GET /api/v1/folders/`) and CRUD responses share this
+/// shape; `created_at`/`updated_at` are Unix **seconds**
+/// (`models/folders.py:122-123`).
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct DokkFolder {
+    /// Folder uuid.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Parent folder uuid; `None` = root.
+    pub parent_id: Option<String>,
+    /// Whether the sidebar node is expanded.
+    pub is_expanded: bool,
+    /// Unix **seconds**.
+    pub created_at_unix_s: i64,
+    /// Unix **seconds**.
+    pub updated_at_unix_s: i64,
+}
+
+/// A pin row (`GET /api/v1/pins/`).
+///
+/// Wire `created_at` is epoch **nanoseconds** (`models/pins.py:33,60`,
+/// `time.time_ns()`); normalized to seconds at the FFI boundary.
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct DokkPin {
+    /// Vendor Literal: `folder|note|canvas|artifact`.
+    pub resource_type: String,
+    /// Target row uuid.
+    pub resource_id: String,
+    /// Display title from the target row.
+    pub title: String,
+    /// Folder icon emoji; `None` for non-folder pins.
+    pub icon: Option<String>,
+    /// Wire nanoseconds divided by `1_000_000_000` → Unix **seconds**.
+    pub created_at_unix_s: i64,
+}
+
+/// A knowledge-base row (`GET /api/v1/knowledge/`).
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct DokkKnowledge {
+    /// Knowledge-base uuid.
+    pub id: String,
+    /// Human-readable name.
+    pub name: String,
+    /// Optional description text.
+    pub description: Option<String>,
+}

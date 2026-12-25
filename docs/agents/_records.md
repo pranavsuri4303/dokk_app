@@ -26,6 +26,9 @@ Rules for every record:
 | `DokkMessage` | record | `ffi/records.rs` | Flattened active-branch message: `timestamp_unix_s` (wire seconds), `role`/`content`/`model`. |
 | `DokkError` | error enum | `ffi/error.rs` | Includes pre-declared `NotFound` / `Conflict` / `Permission` / `Unimplemented{hint}`; mapping rules are vendor-cited in that file. |
 | `DokkController` | object | `ffi/controller.rs` | The service object; one exported impl block per domain file. |
+| `DokkFolder` | record | `ffi/records.rs` | Sidebar folder node: `id`, `name`, `parent_id`, `is_expanded`, `created_at_unix_s`, `updated_at_unix_s`. Timestamps are wire seconds (`models/folders.py:122-123`). |
+| `DokkPin` | record | `ffi/records.rs` | Pin row: `resource_type`, `resource_id`, `title`, `icon`, `created_at_unix_s`. Wire ns → s in `map_pin` (`/ 1_000_000_000`). |
+| `DokkKnowledge` | record | `ffi/records.rs` | Knowledge-base row: `id`, `name`, `description`. |
 
 Rust-side helpers (`AuthReaction`, `classify_auth_detail`, `DETAIL_*`) are
 **not** FFI types and do not need registry entries.
@@ -35,8 +38,6 @@ Rust-side helpers (`AuthReaction`, `classify_auth_detail`, `DETAIL_*`) are
 | Name | Kind | Owning lane | Concept / unit notes |
 |---|---|---|---|
 | `DokkChatDetail` | record | Lane 1.2 (chats) | Full chat document for the conversation view. Nested frontend `chat.timestamp` is **ms** (`_unix_ms`); `ChatDoc` `created_at`/`updated_at` columns are **seconds** on the wire — normalize explicitly, never guess. |
-| `DokkFolder` | record | Lane 1.2 (folders) | Folder row/tree node. `created_at`/`updated_at` are **seconds** (`models/folders.py:122-123`, `int(time.time())`); name the unit per field. |
-| `DokkPin` | record | Lane 1.2 (pins) | Pin row. Wire `created_at` is **epoch nanoseconds** (`models/pins.py:33,60`, `time.time_ns()`); `dokk-owui` normalizes ns→s when pins lands; the FFI field stays unit-explicit (`created_at_unix_s`). |
 | `DokkModelDetail` | record | Lane 1.3 (models) | `GET /models/{id}` metadata surface; flat projection of the vendor-verified fields only. |
 | `DokkStreamEvent` | record/flat enum | Lane 1.4 (completions/realtime), shaped by Lane 1.1 | One event concept for streaming: delta / reasoning delta / snapshot / tool item / source / status / done / error / title. Carries the vendor `sequence` for gap→resync. No wire envelope types cross. |
 | `DokkEventListener` | callback interface | Lane 1.4 | Sync `on_event(event: DokkStreamEvent)` (UniFFI 0.33 callbacks are `Sendable`, arrive off-main; never call back while holding a Rust lock). |

@@ -126,7 +126,7 @@ pub use error::{
     DETAIL_INVALID_TOKEN, DETAIL_INVALID_TOKEN_SESSION, DETAIL_NOT_AUTHENTICATED, DETAIL_NOT_FOUND,
     DETAIL_UNAUTHORIZED,
 };
-pub use records::{DokkChat, DokkMessage, DokkModel};
+pub use records::{DokkChat, DokkFolder, DokkKnowledge, DokkMessage, DokkModel, DokkPin};
 
 #[cfg(test)]
 mod stub_tests;
