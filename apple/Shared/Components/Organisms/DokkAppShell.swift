@@ -1,6 +1,10 @@
 import DokkCore
 import SwiftUI
 
+/// Native split-view shell. `NavigationSplitView` owns sidebar collapse
+/// (columnVisibility, system-animated) and the toolbar sidebar toggle; the
+/// sidebar is a native `List(.sidebar)`. Design tokens apply through `.tint`
+/// and `.preferredColorScheme`, never by overriding native sidebar material.
 public struct DokkAppShell<Detail: View>: View {
     @Bindable private var model: ChatListModel
     private let serverUrl: Binding<String>
@@ -9,10 +13,7 @@ public struct DokkAppShell<Detail: View>: View {
 
     @State private var selectedChatId: String?
     @State private var searchQuery: String = ""
-    @State private var isSidebarExpanded: Bool = true
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         model: ChatListModel,
@@ -28,50 +29,32 @@ public struct DokkAppShell<Detail: View>: View {
 
     public var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            sidebar
-                .navigationSplitViewColumnWidth(
-                    min: collapsedRailWidth,
-                    ideal: DokkTheme.Layout.Sidebar.defaultWidth,
-                    max: DokkTheme.Layout.Sidebar.maxWidth
-                )
+            sidebarColumn
         } detail: {
             detailArea
         }
         .navigationSplitViewStyle(.balanced)
         .tint(DokkTheme.Palette.accent)
-        .background(DokkTheme.Palette.background)
-        .onChange(of: columnVisibility) { _, newValue in
-            withAnimation(
-                reduceMotion
-                    ? .easeInOut(duration: DokkTheme.Motion.Duration.medium / 1000)
-                    : .dokkSmooth
-            ) {
-                isSidebarExpanded = newValue != .detailOnly
-            }
-        }
+        .preferredColorScheme(.dark)
     }
 
-    private var collapsedRailWidth: CGFloat {
-        Component.SidebarItem.paddingX * 2 + DokkTheme.IconSize.md + DokkTheme.Spacing.md * 2
-    }
-
-    // MARK: - Sidebar
-
-    private var sidebar: some View {
+    private var sidebarColumn: some View {
         DokkSidebar(
             chats: sidebarChats,
             selectedChatId: $selectedChatId,
             searchQuery: $searchQuery,
-            isExpanded: $isSidebarExpanded,
             userInitials: "DK",
             userName: "Dokk User",
-            onNewChat: {
-                selectedChatId = nil
-            },
+            onNewChat: { selectedChatId = nil },
             onSignOut: {
                 Task { await model.signOut() }
                 onSignOut()
             }
+        )
+        .navigationSplitViewColumnWidth(
+            min: DokkTheme.Layout.Sidebar.minWidth,
+            ideal: DokkTheme.Layout.Sidebar.defaultWidth,
+            max: DokkTheme.Layout.Sidebar.maxWidth
         )
         .task {
             if model.state != .loaded { await model.load() }
@@ -91,8 +74,6 @@ public struct DokkAppShell<Detail: View>: View {
         }
     }
 
-    // MARK: - Detail
-
     @ViewBuilder
     private var detailArea: some View {
         if let chatId = selectedChatId,
@@ -100,13 +81,11 @@ public struct DokkAppShell<Detail: View>: View {
         {
             detailContent(chat)
         } else {
-            DokkEmptyState(
-                systemImage: "bubble.left.and.bubble.right",
-                title: "Select a conversation",
-                message: "Choose a chat from the sidebar or start a new one.",
-                actionLabel: "New Chat",
-                action: { selectedChatId = nil }
-            )
+            ContentUnavailableView {
+                Label("Select a conversation", systemImage: "bubble.left.and.bubble.right")
+            } description: {
+                Text("Choose a chat from the sidebar or start a new one.")
+            }
         }
     }
 }

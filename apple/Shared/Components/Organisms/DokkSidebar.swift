@@ -1,32 +1,30 @@
 import SwiftUI
 
+/// Native sidebar: `List(selection:)` with `.sidebar` style gives the system
+/// material, rounded accent selection, sections, and keyboard navigation.
+/// Collapse is owned by the parent `NavigationSplitView` (columnVisibility),
+/// not a manual width animation. Tokens apply via tint/appearance upstream.
 public struct DokkSidebar: View {
     private let chats: [SidebarChatData]
-    private let selectedChatId: Binding<String?>
-    private let searchQuery: Binding<String>
-    private let isExpanded: Binding<Bool>
+    @Binding private var selectedChatId: String?
+    @Binding private var searchQuery: String
     private let userInitials: String
     private let userName: String
     private let onNewChat: () -> Void
     private let onSignOut: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var sidebarNamespace
-
     public init(
         chats: [SidebarChatData],
         selectedChatId: Binding<String?>,
         searchQuery: Binding<String>,
-        isExpanded: Binding<Bool>,
         userInitials: String,
         userName: String,
         onNewChat: @escaping () -> Void,
         onSignOut: @escaping () -> Void
     ) {
         self.chats = chats
-        self.selectedChatId = selectedChatId
-        self.searchQuery = searchQuery
-        self.isExpanded = isExpanded
+        self._selectedChatId = selectedChatId
+        self._searchQuery = searchQuery
         self.userInitials = userInitials
         self.userName = userName
         self.onNewChat = onNewChat
@@ -34,167 +32,73 @@ public struct DokkSidebar: View {
     }
 
     public var body: some View {
-        VStack(spacing: DokkTheme.Spacing.none) {
-            headerSection
-            chatListSection
-            Spacer(minLength: DokkTheme.Spacing.none)
-            footerSection
+        chatList
+            .listStyle(.sidebar)
+            .searchable(text: $searchQuery, prompt: "Search chats")
+            .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+            .overlay { emptyOverlay }
+            .toolbar { newChatToolbar }
+    }
+
+    private var chatList: some View {
+        List(selection: $selectedChatId) {
+            Section("Recents") {
+                ForEach(filteredChats) { chat in
+                    Label(chat.title, systemImage: "bubble.left")
+                        .tag(chat.id)
+                        .lineLimit(1)
+                        .accessibilityLabel(chat.title)
+                }
+            }
         }
-        .frame(width: isExpanded.wrappedValue ? expandedWidth : collapsedWidth)
-        .background(DokkTheme.Palette.background)
-        .animation(
-            reduceMotion
-                ? .easeInOut(duration: DokkTheme.Motion.Duration.medium / 1000)
-                : .dokkSmooth,
-            value: isExpanded.wrappedValue
-        )
     }
 
-    private var expandedWidth: CGFloat { DokkTheme.Layout.Sidebar.minWidth }
-    private var collapsedWidth: CGFloat { collapsedRailWidth }
-    private var collapsedRailWidth: CGFloat {
-        Component.SidebarItem.paddingX * 2 + DokkTheme.IconSize.md
-    }
-
-    // MARK: - Header
-
-    private var headerSection: some View {
-        VStack(spacing: DokkTheme.Spacing.sm) {
-            HStack {
-                if isExpanded.wrappedValue {
-                    Text("Dokk")
-                        .font(.dokkHeadline)
-                        .foregroundStyle(DokkTheme.Palette.text)
-                        .matchedGeometryEffect(id: "sidebar-title", in: sidebarNamespace)
-                }
-
-                Spacer()
-
-                Button {
-                    withAnimation(
-                        reduceMotion
-                            ? .easeInOut(duration: DokkTheme.Motion.Duration.medium / 1000)
-                            : .dokkSnappy
-                    ) {
-                        isExpanded.wrappedValue.toggle()
-                    }
-                } label: {
-                    Image(
-                        systemName: isExpanded.wrappedValue
-                            ? "sidebar.left"
-                            : "sidebar.right"
-                    )
-                    .font(.dokkBody)
-                    .foregroundStyle(ComponentColors.sidebarItemFgMuted)
-                    .frame(
-                        width: DokkTheme.HitTarget.apple,
-                        height: DokkTheme.HitTarget.apple
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    isExpanded.wrappedValue ? "Collapse sidebar" : "Expand sidebar"
+    @ViewBuilder
+    private var emptyOverlay: some View {
+        if filteredChats.isEmpty {
+            ContentUnavailableView {
+                Label(
+                    chats.isEmpty ? "No chats yet" : "No matching chats",
+                    systemImage: "bubble.left.and.bubble.right"
                 )
+            } description: {
+                Text(chats.isEmpty ? "Start a new conversation." : "Try a different search.")
             }
+        }
+    }
 
-            if isExpanded.wrappedValue {
-                DokkSearchField(query: searchQuery)
-                    .matchedGeometryEffect(id: "sidebar-search", in: sidebarNamespace)
+    private var newChatToolbar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button(action: onNewChat) {
+                Label("New Chat", systemImage: "plus")
             }
+            .accessibilityLabel("New chat")
+        }
+    }
 
-            DokkButton(
-                isExpanded.wrappedValue ? "New Chat" : "",
-                systemImage: "plus",
-                variant: .primary,
-                action: onNewChat
-            )
-            .matchedGeometryEffect(id: "sidebar-new-chat", in: sidebarNamespace)
+    private var footer: some View {
+        HStack(spacing: DokkTheme.Spacing.sm) {
+            DokkAvatar(initials: userInitials, size: DokkTheme.IconSize.md)
+            Text(userName)
+                .font(.dokkBodyStrong)
+                .foregroundStyle(DokkTheme.Palette.text)
+                .lineLimit(1)
+            Spacer()
+            Button(action: onSignOut) {
+                Image(systemName: "rectangle.portrait.and.arrow.right")
+                    .foregroundStyle(DokkTheme.Palette.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Sign out")
         }
         .padding(.horizontal, DokkTheme.Spacing.md)
-        .padding(.vertical, DokkTheme.Spacing.md)
-    }
-
-    // MARK: - Chat list
-
-    private var chatListSection: some View {
-        ScrollView {
-            LazyVStack(spacing: DokkTheme.Spacing.xs) {
-                if isExpanded.wrappedValue, !chats.isEmpty {
-                    Text("Recents")
-                        .font(.dokkCaption)
-                        .foregroundStyle(ComponentColors.sidebarItemFgMuted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, Component.SidebarItem.paddingX + DokkTheme.Spacing.md)
-                        .padding(.top, DokkTheme.Spacing.sm)
-                }
-
-                if filteredChats.isEmpty {
-                    if isExpanded.wrappedValue {
-                        Text(chats.isEmpty ? "No chats yet" : "No matching chats")
-                            .font(.dokkCaption)
-                            .foregroundStyle(ComponentColors.sidebarItemFgMuted)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.vertical, DokkTheme.Spacing.lg)
-                    }
-                } else {
-                    ForEach(filteredChats) { chat in
-                        DokkSidebarItem(
-                            chat.title,
-                            systemImage: "bubble.left",
-                            isSelected: selectedChatId.wrappedValue == chat.id,
-                            isCompact: !isExpanded.wrappedValue,
-                            action: {
-                                selectedChatId.wrappedValue = chat.id
-                            }
-                        )
-                        .padding(.horizontal, DokkTheme.Spacing.xs)
-                    }
-                }
-            }
-            .padding(.vertical, DokkTheme.Spacing.xs)
-        }
+        .padding(.vertical, DokkTheme.Spacing.sm)
+        .background(.bar)
     }
 
     private var filteredChats: [SidebarChatData] {
-        let q = searchQuery.wrappedValue.trimmingCharacters(in: .whitespaces)
+        let q = searchQuery.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return chats }
         return chats.filter { $0.title.localizedCaseInsensitiveContains(q) }
-    }
-
-    // MARK: - Footer
-
-    private var footerSection: some View {
-        VStack(spacing: DokkTheme.Spacing.sm) {
-            DokkDivider()
-
-            HStack(spacing: DokkTheme.Spacing.sm) {
-                DokkAvatar(initials: userInitials, size: DokkTheme.IconSize.lg)
-
-                if isExpanded.wrappedValue {
-                    VStack(alignment: .leading, spacing: DokkTheme.Spacing.none) {
-                        Text(userName)
-                            .font(.dokkBodyStrong)
-                            .foregroundStyle(DokkTheme.Palette.text)
-                            .lineLimit(1)
-                    }
-
-                    Spacer()
-
-                    Button(action: onSignOut) {
-                        Image(systemName: "rectangle.portrait.and.arrow.right")
-                            .font(.dokkBody)
-                            .foregroundStyle(ComponentColors.sidebarItemFgMuted)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Sign out")
-                    .frame(
-                        minWidth: DokkTheme.HitTarget.apple,
-                        minHeight: DokkTheme.HitTarget.apple
-                    )
-                }
-            }
-            .padding(.horizontal, DokkTheme.Spacing.md)
-            .padding(.vertical, DokkTheme.Spacing.sm)
-        }
     }
 }
