@@ -1,0 +1,534 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: groups (incl. access grants)",
+    "version": "0.14.3-slice.groups.1",
+    "description": "HAND-CURATED domain slice mined from the SHA-pinned vendor source (v0.14.3, dd63cdd5). Structure mirrors docs/api/openapi-subset.json. SCOPE: group CRUD, membership add/remove, and the native access_grants read/write model (this slice is the contract home for the AccessGrant element shape referenced from resource-domain /access/update routes). Router mounted at prefix /api/v1/groups (backend/open_webui/main.py:841). TIMESTAMPS: GroupModel created_at/updated_at are epoch SECONDS (int(time.time()) written on insert at models/groups.py:302-303, on update at models/groups.py:583, on membership add/remove at models/groups.py:709, :734); AccessGrant.created_at is epoch SECONDS (models/access_grants.py:371). Dokk keeps integer seconds on the wire. MEMBERSHIP IS EFFECTIVE (direct + inherited): a direct member of a child group is also a member of every ancestor group (models/groups.py:211-221 recursion); list and info use this effective membership. DOKK-NATIVE DEVIATIONS (flagged x-dokk-note at each site): (1) admin-gated routes return 403 Forbidden in the owned server; vendor get_admin_user raises 401 ACCESS_PROHIBITED (utils/auth.py:678-684). (2) GET /id/{id}/info is member-scoped for non-admins (404 to non-members); vendor returns any group to any verified user (routers/groups.py:124-136). (3) Migration 0001 has no groups.data / groups.meta columns: the owned server returns data/meta as null, ignores submitted data, and treats share as the default 'members' (DDL reported by the groups lane). (4) team principal type is deferred (teams not in the Dokk v1 schema). (5) group list/info member_count counts DIRECT members only (models/groups.py:522-525 default include_inherited=False).",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet. Router mounted at prefix /api/v1/groups (backend/open_webui/main.py:841)."
+    }
+  ],
+  "paths": {
+    "/api/v1/groups/": {
+      "get": {
+        "operationId": "listGroups",
+        "summary": "Groups visible to the caller (all for admins; effective memberships for users)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:46-62; backend/open_webui/models/groups.py:322-387; backend/open_webui/models/groups.py:211-221; backend/open_webui/utils/auth.py:620-626",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Verified users only (role user|admin; pending users get 401, utils/auth.py:612-617). Admins get ALL groups and the share filter is ignored (routers/groups.py:54-58). Non-admins get groups where they are an effective member (direct or inherited via the parent chain, models/groups.py:369-374) and may pass share to filter (routers/groups.py:57-58). Sorted updated_at DESC (models/groups.py:376). Each row carries member_count = direct members (models/groups.py:324-330). Dokk-note: without the groups.data column no group can carry data.config.share=false, so share=true (or omitted) returns the member list and share=false returns an empty list.",
+        "parameters": [
+          {
+            "name": "share",
+            "in": "query",
+            "schema": { "type": "boolean" },
+            "description": "Only applied to non-admin callers (routers/groups.py:55-58). Vendor filters data.config.share (models/groups.py:337-368); Dokk treats the default 'members' (env.py:1081-1082) as always-shared until the data column lands."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of GroupResponse.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/GroupResponse" } }
+              }
+            }
+          },
+          "401": { "description": "Unauthenticated or pending/unverified user (utils/auth.py:620-626)." }
+        }
+      }
+    },
+    "/api/v1/groups/create": {
+      "post": {
+        "operationId": "createGroup",
+        "summary": "Create a group",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:68-103; backend/open_webui/models/groups.py:119-147; backend/open_webui/models/groups.py:282-308; backend/open_webui/models/groups.py:269-278",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Admin only (routers/groups.py:72); Dokk returns 403 for non-admins (vendor 401, utils/auth.py:678-684). GroupForm: name is stripped and must be non-empty (models/groups.py:126-132); description is required; parent_group_id must reference an existing group else 404 (models/groups.py:274-275); a new group cannot start a cycle. Vendor sets data.config.share to the default 'members' (models/groups.py:282-290, env.py:1081-1082) and validates data.config.default_models (models/groups.py:134-147). Response is the created GroupResponse with member_count 0 (routers/groups.py:85-88). Dokk-note: the owned server has no data/meta columns yet; it accepts no data and returns data/meta as null (see info description).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupForm" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Created GroupResponse.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupResponse" } } }
+          },
+          "400": { "description": "Empty name or generic create error (routers/groups.py:89-93)." },
+          "403": { "description": "Non-admin caller (Dokk-normalized; vendor 401)." },
+          "404": { "description": "parent_group_id does not exist (models/groups.py:274-275)." },
+          "422": { "description": "Malformed JSON (e.g. missing name/description)." }
+        }
+      }
+    },
+    "/api/v1/groups/id/{id}": {
+      "get": {
+        "operationId": "getGroupById",
+        "summary": "One group in full (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:109-121; backend/open_webui/models/groups.py:471-478",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Admin only (routers/groups.py:110). GroupResponse with member_count (direct members, routers/groups.py:113-116). Param is typed uuid in Dokk (vendor id: str).",
+        "responses": {
+          "200": {
+            "description": "GroupResponse.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupResponse" } } }
+          },
+          "403": { "description": "Non-admin caller (Dokk-normalized)." },
+          "404": { "description": "Unknown group id (routers/groups.py:118-121)." }
+        }
+      }
+    },
+    "/api/v1/groups/id/{id}/info": {
+      "get": {
+        "operationId": "getGroupInfoById",
+        "summary": "Group summary (no permissions/data) for members",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:124-136; backend/open_webui/models/groups.py:108-116; backend/open_webui/utils/auth.py:620-626",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Verified users only (routers/groups.py:125). Response is GroupInfoResponse — excludes permissions/data/meta (models/groups.py:108-116). Dokk-note (P6 normalization): non-admin callers who are not effective members of the group get 404, so group existence is not enumerable; the vendor route returns any group to any verified user.",
+        "responses": {
+          "200": {
+            "description": "GroupInfoResponse.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupInfoResponse" } } }
+          },
+          "401": { "description": "Unauthenticated or pending/unverified user." },
+          "404": { "description": "Unknown group, or non-member caller (Dokk-normalized; vendor only 404 on unknown id)." }
+        }
+      }
+    },
+    "/api/v1/groups/id/{id}/export": {
+      "get": {
+        "operationId": "exportGroupById",
+        "summary": "Group plus its direct member user_ids (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:142-160; backend/open_webui/models/groups.py:480-483",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Admin only (routers/groups.py:148). GroupExportResponse = GroupResponse + user_ids (direct members only — get_group_user_ids_by_id defaults include_inherited=False, models/groups.py:480-483; used at routers/groups.py:154).",
+        "responses": {
+          "200": {
+            "description": "GroupExportResponse.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupExportResponse" } } }
+          },
+          "403": { "description": "Non-admin caller (Dokk-normalized)." },
+          "404": { "description": "Unknown group id (routers/groups.py:156-160)." }
+        }
+      }
+    },
+    "/api/v1/groups/id/{id}/users": {
+      "post": {
+        "operationId": "getUsersInGroup",
+        "summary": "Users in a group as full UserInfoResponse rows (admin; POST, no body)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:166-176; backend/open_webui/models/users.py:720-728; backend/open_webui/models/users.py:328-339",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Admin only; vendor route is POST with no request body and returns list[UserInfoResponse] joined through group_member (models/users.py:720-728). Cross-domain: UserInfoResponse belongs to the users domain (models/users.py:328-339).",
+        "x-dokk-note": "Owned server: deferred stub returning 501 NotImplemented — requires the users domain UserInfoResponse projection (users/admin lane).",
+        "responses": {
+          "200": {
+            "description": "Array of UserInfoResponse (vendor).",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/UserInfoResponse" } } } }
+          },
+          "403": { "description": "Non-admin caller." },
+          "501": { "description": "Owned server deferral stub (NotImplemented)." }
+        }
+      }
+    },
+    "/api/v1/groups/id/{id}/update": {
+      "post": {
+        "operationId": "updateGroupById",
+        "summary": "Update name/description/permissions/parent (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:182-219; backend/open_webui/models/groups.py:539-587; backend/open_webui/models/groups.py:154-155",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Admin only (routers/groups.py:188). Body is GroupUpdateForm = GroupForm (models/groups.py:154-155): name and description are required; name is stripped/non-empty (models/groups.py:126-132). parent_group_id is TRI-STATE: omitted keeps the current parent, explicit null moves to root, an id re-parents (models/groups.py:554-556); the new parent must exist (404, models/groups.py:274-275) and cannot be the group itself or a descendant (400, models/groups.py:276-278). permissions replace the stored value when non-null (exclude_none, models/groups.py:553); data is MERGED shallowly with nested config merge (models/groups.py:557-564) — Dokk-note: data is not persisted yet (no column). updated_at is bumped to now (models/groups.py:583). Response GroupResponse with member_count (routers/groups.py:201-204).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupUpdateForm" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated GroupResponse.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupResponse" } } }
+          },
+          "400": { "description": "Empty name, self/descendant parent, or update error (models/groups.py:276-278; routers/groups.py:206-209)." },
+          "403": { "description": "Non-admin caller." },
+          "404": { "description": "Unknown group (models/groups.py:550-552) or unknown parent group." },
+          "422": { "description": "Malformed JSON (missing name/description)." }
+        }
+      }
+    },
+    "/api/v1/groups/id/{id}/users/add": {
+      "post": {
+        "operationId": "addUsersToGroup",
+        "summary": "Add users to a group (idempotent; admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:225-266; backend/open_webui/models/groups.py:689-713",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Admin only (routers/groups.py:231). Body UserIdsForm {user_ids}. Vendor filters user_ids to existing non-archived users first (routers/groups.py:234-236); Dokk filters to existing users (archived filtering awaits the users domain). Only missing memberships are inserted, so repeated adds are idempotent (models/groups.py:698-708). A non-empty user_ids bumps the group's updated_at (models/groups.py:709); empty/absent user_ids returns the group unchanged. Unknown group → 404 (models/groups.py:693-695). Response GroupResponse with member_count (routers/groups.py:248-251).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserIdsForm" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "GroupResponse after the add.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupResponse" } } }
+          },
+          "403": { "description": "Non-admin caller." },
+          "404": { "description": "Unknown group id (models/groups.py:693-695)." },
+          "422": { "description": "Malformed JSON or non-uuid user id." }
+        }
+      }
+    },
+    "/api/v1/groups/id/{id}/users/remove": {
+      "post": {
+        "operationId": "removeUsersFromGroup",
+        "summary": "Remove users from a group (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:269-305; backend/open_webui/models/groups.py:715-738",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Admin only (routers/groups.py:274). Body UserIdsForm; deletes the listed memberships for this group (models/groups.py:722-733) and bumps updated_at (models/groups.py:734). Unknown group → 404 (models/groups.py:719-721). Response GroupResponse with member_count (routers/groups.py:287-290).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserIdsForm" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "GroupResponse after the removal.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupResponse" } } }
+          },
+          "403": { "description": "Non-admin caller." },
+          "404": { "description": "Unknown group id (models/groups.py:719-721)." },
+          "422": { "description": "Malformed JSON or non-uuid user id." }
+        }
+      }
+    },
+    "/api/v1/groups/id/{id}/delete": {
+      "delete": {
+        "operationId": "deleteGroupById",
+        "summary": "Delete a group: children promoted, memberships and group grants removed (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:311-349; backend/open_webui/models/groups.py:589-610",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Admin only (routers/groups.py:313). Children are promoted to the deleted group's parent (models/groups.py:601-605), memberships are deleted (models/groups.py:606), access_grants rows with principal_type='group' and principal_id=<id> are deleted (models/groups.py:607), then the group row is deleted (models/groups.py:608). Returns bare JSON true (routers/groups.py:334). Unknown group → 404 (models/groups.py:593-595). Dokk-note: realtime group.* events (routers/groups.py:319-333) are deferred with the realtime wiring.",
+        "responses": {
+          "200": {
+            "description": "Bare JSON true.",
+            "content": { "application/json": { "schema": { "type": "boolean" } } }
+          },
+          "403": { "description": "Non-admin caller." },
+          "404": { "description": "Unknown group id (models/groups.py:593-595)." }
+        }
+      }
+    },
+    "/api/v1/groups/id/{id}/preview": {
+      "get": {
+        "operationId": "previewGroupAccess",
+        "summary": "Audit what resources a group can access (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:355-442; backend/open_webui/models/groups.py:466-469; backend/open_webui/models/access_grants.py:636-691",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Admin only; 404 unknown group (routers/groups.py:362-367). Resolves the group's ancestor ids (models/groups.py:466-469) and batch-checks model/knowledge/tool access through access grants (routers/groups.py:371-400; models/access_grants.py:636-691), combines ancestor/config permissions (routers/groups.py:404-412), and resolves default models (routers/groups.py:414-418). Response keys are routers/groups.py:420-442.",
+        "x-dokk-note": "Owned server: deferred stub returning 501 NotImplemented — preview depends on models/knowledge/tools stores, config user.permissions and default-model resolution (other Wave C lanes + configs).",
+        "responses": {
+          "200": {
+            "description": "Preview audit envelope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupPreviewResponse" } } }
+          },
+          "403": { "description": "Non-admin caller." },
+          "404": { "description": "Unknown group (routers/groups.py:362-367)." },
+          "501": { "description": "Owned server deferral stub (NotImplemented)." }
+        }
+      }
+    },
+    "/api/v1/groups/id/{id}/members": {
+      "get": {
+        "operationId": "inspectGroupMembers",
+        "summary": "Inspect effective/direct/inherited members with paging (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:445-511; backend/open_webui/models/groups.py:223-232; backend/open_webui/models/groups.py:204-208",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "membership", "in": "query", "schema": { "type": "string", "enum": ["direct", "inherited", "effective"], "default": "effective" }, "description": "Which slice of effective members to list (routers/groups.py:459)." },
+          { "name": "query", "in": "query", "schema": { "type": "string", "default": "" }, "description": "Case-insensitive name/email filter (routers/groups.py:460, :476-479)." },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 }, "description": "1-indexed, 30 rows per page (routers/groups.py:461, :481)." }
+        ],
+        "description": "Admin only; 404 unknown group (routers/groups.py:465-466). Effective membership expands child groups (models/groups.py:204-208, :223-232); items carry membership_type direct|inherited and via_group_ids (routers/groups.py:445-447, :492-511); counts are {direct, effective, inherited} (routers/groups.py:505-510).",
+        "x-dokk-note": "Owned server: deferred stub returning 501 NotImplemented — needs the inherited-membership query plus the users domain UserInfoResponse projection.",
+        "responses": {
+          "200": {
+            "description": "GroupMembersResponse.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupMembersResponse" } } }
+          },
+          "403": { "description": "Non-admin caller." },
+          "404": { "description": "Unknown group (routers/groups.py:465-466)." },
+          "501": { "description": "Owned server deferral stub (NotImplemented)." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "GroupModel": {
+        "type": "object",
+        "description": "Vendor GroupModel (DB row). Timestamps are epoch SECONDS. Dokk's migration 0001 groups table has no data/meta columns yet: the owned server returns both as null and does not persist submitted data (DDL reported by the groups lane).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/groups.py:58-74; backend/open_webui/models/groups.py:36-55",
+        "required": ["id", "user_id", "name", "description", "created_at", "updated_at"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "user_id": { "type": "string", "format": "uuid", "description": "Creator/owner (admin who created the group, routers/groups.py:76)." },
+          "parent_group_id": { "type": ["string", "null"], "format": "uuid", "description": "Hierarchy edge; null = root." },
+          "name": { "type": "string" },
+          "description": { "type": "string", "description": "Vendor GroupModel declares str; Dokk COALESCEs the nullable column to ''." },
+          "data": { "type": ["object", "null"], "description": "Vendor: config.share ('members' default, env.py:1081-1082) and config.default_models (models/groups.py:134-147); merged on update (models/groups.py:557-564).", "x-dokk-note": "Dokk returns null until the groups.data column lands (migration 0001 gap)." },
+          "meta": { "type": ["object", "null"], "description": "Vendor optional metadata; never writable through these routes (GroupForm has no meta field).", "x-dokk-note": "Dokk returns null until the groups.meta column lands." },
+          "permissions": { "type": ["object", "null"], "description": "Free-form permission map (jsonb)." },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." }
+        }
+      },
+      "GroupResponse": {
+        "type": "object",
+        "description": "GroupModel + member_count (direct members, models/groups.py:522-525).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/groups.py:104-105; backend/open_webui/routers/groups.py:85-88",
+        "allOf": [
+          { "$ref": "#/components/schemas/GroupModel" },
+          {
+            "type": "object",
+            "properties": {
+              "member_count": { "type": ["integer", "null"], "description": "Direct members of the group (not inherited)." }
+            }
+          }
+        ]
+      },
+      "GroupInfoResponse": {
+        "type": "object",
+        "description": "Reduced group view for /info: no permissions/data/meta.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/groups.py:108-116",
+        "required": ["id", "user_id", "name", "description", "created_at", "updated_at"],
+        "properties": {
+          "parent_group_id": { "type": ["string", "null"], "format": "uuid" },
+          "id": { "type": "string", "format": "uuid" },
+          "user_id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "member_count": { "type": ["integer", "null"] },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS." }
+        }
+      },
+      "GroupExportResponse": {
+        "type": "object",
+        "description": "GroupResponse + direct member user_ids.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:142-144",
+        "allOf": [
+          { "$ref": "#/components/schemas/GroupResponse" },
+          {
+            "type": "object",
+            "required": ["user_ids"],
+            "properties": {
+              "user_ids": { "type": "array", "items": { "type": "string", "format": "uuid" }, "description": "Direct member user ids (routers/groups.py:154)." }
+            }
+          }
+        ]
+      },
+      "GroupForm": {
+        "type": "object",
+        "description": "Create body. name is stripped and non-empty; description is REQUIRED; parent_group_id must exist when present; permissions/data optional (pydantic extra fields are ignored, no extra='forbid').",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/groups.py:119-147",
+        "required": ["name", "description"],
+        "properties": {
+          "parent_group_id": { "type": ["string", "null"], "format": "uuid" },
+          "name": { "type": "string", "description": "Stripped; must be non-empty (models/groups.py:126-132)." },
+          "description": { "type": "string" },
+          "permissions": { "type": ["object", "null"], "description": "jsonb permissions map." },
+          "data": { "type": ["object", "null"], "description": "Vendor: config.share default 'members' (models/groups.py:282-290); config.default_models must be a list of non-empty model ids, deduped (models/groups.py:134-147).", "x-dokk-note": "Not persisted by the owned server until the groups.data column lands; clients must not rely on data round-tripping." }
+        }
+      },
+      "GroupUpdateForm": {
+        "type": "object",
+        "description": "Update body: GroupForm (name + description always required). parent_group_id is tri-state (models/groups.py:554-556): omitted = keep, null = root, id = set. data merges shallowly with nested config merge (models/groups.py:557-564).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/groups.py:154-155; backend/open_webui/models/groups.py:539-587",
+        "allOf": [{ "$ref": "#/components/schemas/GroupForm" }]
+      },
+      "UserIdsForm": {
+        "type": "object",
+        "description": "Membership add/remove body.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/groups.py:150-151",
+        "properties": {
+          "user_ids": { "type": ["array", "null"], "items": { "type": "string", "format": "uuid" }, "description": "User ids; null/absent acts as an empty list." }
+        }
+      },
+      "UserStatus": {
+        "type": "object",
+        "description": "Vendor user status mixin embedded in UserInfoResponse.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:322-325",
+        "properties": {
+          "status_emoji": { "type": ["string", "null"] },
+          "status_message": { "type": ["string", "null"] },
+          "status_expires_at": { "type": ["integer", "null"] }
+        }
+      },
+      "UserInfoResponse": {
+        "type": "object",
+        "description": "Vendor user projection returned by group member routes; owned by the users domain (users/admin lane).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:328-339; backend/open_webui/models/users.py:322-325",
+        "required": ["id", "name", "email", "role"],
+        "allOf": [{ "$ref": "#/components/schemas/UserStatus" }],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "email": { "type": "string" },
+          "role": { "type": "string" },
+          "profile_banner_image_url": { "type": ["string", "null"] },
+          "bio": { "type": ["string", "null"] },
+          "last_active_at": { "type": ["integer", "null"] },
+          "timezone": { "type": ["string", "null"] },
+          "groups": { "type": ["array", "null"], "items": {} },
+          "is_active": { "type": "boolean" },
+          "archived_at": { "type": ["integer", "null"] }
+        }
+      },
+      "GroupMemberInfo": {
+        "type": "object",
+        "description": "One inspected member row.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:445-447",
+        "allOf": [{ "$ref": "#/components/schemas/UserInfoResponse" }],
+        "required": ["membership_type"],
+        "properties": {
+          "membership_type": { "type": "string", "enum": ["direct", "inherited"] },
+          "via_group_ids": { "type": "array", "items": { "type": "string", "format": "uuid" }, "description": "Child groups granting inherited membership (excluding the inspected group)." }
+        }
+      },
+      "GroupMembersResponse": {
+        "type": "object",
+        "description": "/members envelope.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:450-453; backend/open_webui/routers/groups.py:492-511",
+        "required": ["items", "total", "counts"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/GroupMemberInfo" } },
+          "total": { "type": "integer" },
+          "counts": {
+            "type": "object",
+            "required": ["direct", "effective", "inherited"],
+            "properties": {
+              "direct": { "type": "integer" },
+              "effective": { "type": "integer" },
+              "inherited": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "GroupPreviewResponse": {
+        "type": "object",
+        "description": "Preview audit envelope (routers/groups.py:420-442). Cross-domain item shapes (models/knowledge/tools/config) belong to those domains.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:420-442",
+        "required": ["group", "default_models", "models", "knowledge", "tools", "permissions", "inherited_permissions", "effective_permissions"],
+        "properties": {
+          "group": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } },
+          "default_models": {
+            "type": "object",
+            "properties": {
+              "local": { "type": ["array", "null"], "items": { "type": "string" } },
+              "effective": { "type": ["array", "null"], "items": { "type": "string" } },
+              "source_group_id": { "type": ["string", "null"] }
+            }
+          },
+          "models": { "$ref": "#/components/schemas/GroupPreviewSection" },
+          "knowledge": { "$ref": "#/components/schemas/GroupPreviewSection" },
+          "tools": { "$ref": "#/components/schemas/GroupPreviewSection" },
+          "permissions": { "type": "object" },
+          "inherited_permissions": { "type": "object" },
+          "effective_permissions": { "type": "object" }
+        }
+      },
+      "GroupPreviewSection": {
+        "type": "object",
+        "description": "Accessible items of one resource kind in the preview envelope.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/groups.py:427-438",
+        "required": ["items", "total"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": ["string", "null"] }
+              }
+            }
+          },
+          "total": { "type": "integer" }
+        }
+      },
+      "AccessGrantModel": {
+        "type": "object",
+        "description": "Native access grant row (this slice is the contract home for the element shape consumed by resource /access/update routes). created_at is epoch SECONDS (models/access_grants.py:371). Unique per (resource_type, resource_id, principal_type, principal_id, permission) (models/access_grants.py:35-44). Dokk migration 0001 narrows resource_type via CHECK to knowledge|model|prompt|tool|note|channel|file and types resource_id as uuid (vendor: text) — widening DDL is reported by the groups lane.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/access_grants.py:24-56",
+        "required": ["id", "resource_type", "resource_id", "principal_type", "principal_id", "permission", "created_at"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "resource_type": { "type": "string", "description": "Vendor uses knowledge/model/prompt/tool/note/channel/file plus folder/shared_chat/etc. (routers/folders.py:677); Dokk's CHECK currently allows the seven migration-0001 types." },
+          "resource_id": { "type": "string", "description": "Target resource id. Vendor stores text (model/prompt/tool ids are text); Dokk migration 0001 column is uuid." },
+          "principal_type": { "type": "string", "enum": ["user", "group", "anyone"], "description": "Vendor also accepts 'team' (models/access_grants.py:16); teams are deferred in Dokk v1." },
+          "principal_id": { "type": "string", "description": "user_id, group_id, or '*' for anyone." },
+          "permission": { "type": "string", "enum": ["read", "write"] },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." }
+        }
+      },
+      "AccessGrantResponse": {
+        "type": "object",
+        "description": "Slim grant embedded in resource responses (id + principal + permission).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/access_grants.py:59-74",
+        "required": ["id", "principal_type", "principal_id", "permission"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "principal_type": { "type": "string", "enum": ["user", "group", "anyone"] },
+          "principal_id": { "type": "string" },
+          "permission": { "type": "string", "enum": ["read", "write"] }
+        }
+      },
+      "AccessGrantInput": {
+        "type": "object",
+        "description": "Caller-supplied grant element accepted by resource /access/update bodies. Normalization (models/access_grants.py:147-190): keep only principal_type user|group|team|anyone (Dokk: user|group|anyone), permission read|write, non-empty principal_id; principal_type anyone is allowed ONLY with principal_id '*' and permission 'read'; dedupe by (principal_type, principal_id, permission). Replaces all grants for the resource (models/access_grants.py:455-515).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/access_grants.py:147-190; backend/open_webui/models/access_grants.py:455-515; backend/open_webui/utils/access_control/__init__.py:301-317",
+        "required": ["principal_type", "principal_id", "permission"],
+        "properties": {
+          "principal_type": { "type": "string", "enum": ["user", "group", "anyone"] },
+          "principal_id": { "type": "string" },
+          "permission": { "type": "string", "enum": ["read", "write"] }
+        }
+      }
+    }
+  }
+}
