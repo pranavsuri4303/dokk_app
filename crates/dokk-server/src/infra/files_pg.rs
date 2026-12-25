@@ -120,6 +120,55 @@ impl FileStore for PgFileStore {
         Ok(row.into_record())
     }
 
+    async fn create_file_with_blob(
+        &self,
+        record: FileRecord,
+        blob: &[u8],
+    ) -> Result<FileRecord, ServerError> {
+        let row = sqlx::query_as::<_, FileRow>(
+            "INSERT INTO files (id, user_id, hash, filename, path, content_status, meta, created_at, updated_at, blob) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id, user_id, hash, filename, path, content_status, meta, created_at, updated_at",
+        )
+        .bind(record.id)
+        .bind(record.user_id)
+        .bind(&record.hash)
+        .bind(&record.filename)
+        .bind(&record.path)
+        .bind(record.content_status.as_str())
+        .bind(&record.meta)
+        .bind(record.created_at)
+        .bind(record.updated_at)
+        .bind(blob)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| db_err(&e))?;
+        Ok(row.into_record())
+    }
+
+    async fn get_file_blob(&self, id: Uuid) -> Result<Option<Vec<u8>>, ServerError> {
+        let row = sqlx::query_scalar::<_, Option<Vec<u8>>>("SELECT blob FROM files WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| db_err(&e))?;
+        Ok(row.flatten())
+    }
+
+    async fn set_file_content(
+        &self,
+        id: Uuid,
+        content: Option<&str>,
+    ) -> Result<Option<FileRecord>, ServerError> {
+        let row = sqlx::query_as::<_, FileRow>(
+            "UPDATE files SET meta = CASE WHEN $2::text IS NULL THEN COALESCE(meta, '{}'::jsonb) - 'content' ELSE COALESCE(meta, '{}'::jsonb) || jsonb_build_object('content', $2::text) END, updated_at = now() WHERE id = $1 RETURNING id, user_id, hash, filename, path, content_status, meta, created_at, updated_at",
+        )
+        .bind(id)
+        .bind(content)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| db_err(&e))?;
+        Ok(row.map(FileRow::into_record))
+    }
+
     async fn rename_file(
         &self,
         id: Uuid,
@@ -177,193 +226,5 @@ impl FileStore for PgFileStore {
             .await
             .map_err(|e| db_err(&e))?;
         Ok(true)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::store::ContentStatus;
-    use chrono::{DateTime, Utc};
-
-    async fn setup(url: &str) -> PgPool {
-        let pool = crate::infra::migrated_test_pool(url).await;
-        sqlx::migrate!("./migrations")
-            .run(&pool)
-            .await
-            .expect("migrate");
-        pool
-    }
-
-    fn rec(user: Uuid, name: &str, hash: Option<&str>, ts: DateTime<Utc>) -> FileRecord {
-        FileRecord {
-            id: Uuid::now_v7(),
-            user_id: user,
-            hash: hash.map(str::to_string),
-            filename: name.to_string(),
-            path: None,
-            content_status: ContentStatus::Pending,
-            meta: Some(serde_json::json!({"name": name})),
-            created_at: ts,
-            updated_at: ts,
-        }
-    }
-
-    #[tokio::test]
-    async fn pg_file_create_get_and_hash_dedup() {
-        let url = crate::require_db!();
-        let pool = setup(&url).await;
-        let uid = Uuid::now_v7();
-        crate::infra::insert_test_user(&pool, uid).await;
-        let store = PgFileStore::new(pool);
-
-        let now = Utc::now();
-        let created = store
-            .create_file(rec(uid, "a.txt", Some("h1"), now))
-            .await
-            .unwrap();
-        assert_eq!(created.content_status, ContentStatus::Pending);
-        let found = store.get_file(created.id).await.unwrap().unwrap();
-        assert_eq!(found.filename, "a.txt");
-        assert_eq!(found.hash.as_deref(), Some("h1"));
-
-        let hit = store.find_file_by_hash(uid, "h1").await.unwrap().unwrap();
-        assert_eq!(hit.id, created.id);
-        // Another user never matches; an unknown hash is None.
-        assert!(store
-            .find_file_by_hash(Uuid::now_v7(), "h1")
-            .await
-            .unwrap()
-            .is_none());
-        assert!(store
-            .find_file_by_hash(uid, "nope")
-            .await
-            .unwrap()
-            .is_none());
-        assert!(store.get_file(Uuid::now_v7()).await.unwrap().is_none());
-    }
-
-    #[tokio::test]
-    async fn pg_file_list_search_and_count() {
-        let url = crate::require_db!();
-        let pool = setup(&url).await;
-        let uid = Uuid::now_v7();
-        crate::infra::insert_test_user(&pool, uid).await;
-        let store = PgFileStore::new(pool);
-
-        let base = Utc::now();
-        for (i, name) in ["alpha.txt", "beta.TXT", "gamma.md"].iter().enumerate() {
-            let ts = base + chrono::Duration::seconds(i64::try_from(i).unwrap());
-            store.create_file(rec(uid, name, None, ts)).await.unwrap();
-        }
-        let listed = store.list_files(Some(uid), 0, 50).await.unwrap();
-        assert_eq!(listed.len(), 3);
-        assert_eq!(listed[0].filename, "gamma.md");
-        let paged = store.list_files(Some(uid), 1, 1).await.unwrap();
-        assert_eq!(paged.len(), 1);
-        assert_eq!(store.count_files(Some(uid)).await.unwrap(), 3);
-
-        let hits = store
-            .search_files(Some(uid), "*.txt", 0, 100)
-            .await
-            .unwrap();
-        assert_eq!(hits.len(), 2);
-        assert_eq!(hits[0].filename, "beta.TXT");
-        assert!(store
-            .search_files(Some(uid), "*.pdf", 0, 100)
-            .await
-            .unwrap()
-            .is_empty());
-        assert_eq!(
-            store
-                .search_files(Some(uid), "*", 0, 2)
-                .await
-                .unwrap()
-                .len(),
-            2
-        );
-    }
-
-    #[tokio::test]
-    async fn pg_file_rename_and_status_machine() {
-        let url = crate::require_db!();
-        let pool = setup(&url).await;
-        let uid = Uuid::now_v7();
-        crate::infra::insert_test_user(&pool, uid).await;
-        let store = PgFileStore::new(pool);
-
-        let created = store
-            .create_file(rec(uid, "a.txt", None, Utc::now()))
-            .await
-            .unwrap();
-        let renamed = store
-            .rename_file(created.id, "b.txt")
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(renamed.filename, "b.txt");
-        assert_eq!(renamed.meta.unwrap()["name"], "b.txt");
-        assert!(store
-            .rename_file(Uuid::now_v7(), "x")
-            .await
-            .unwrap()
-            .is_none());
-
-        // pending -> processing -> error (stores meta.error) -> retry clears -> ready
-        let p = store
-            .update_content_status(created.id, ContentStatus::Processing, None)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(p.content_status, ContentStatus::Processing);
-        let e = store
-            .update_content_status(created.id, ContentStatus::Error, Some("boom"))
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(e.content_status, ContentStatus::Error);
-        assert_eq!(e.meta.as_ref().unwrap()["error"], "boom");
-        let retry = store
-            .update_content_status(created.id, ContentStatus::Processing, None)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(retry.meta.as_ref().unwrap().get("error").is_none());
-        assert_eq!(retry.meta.as_ref().unwrap()["name"], "b.txt");
-        let ready = store
-            .update_content_status(created.id, ContentStatus::Ready, None)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(ready.content_status, ContentStatus::Ready);
-        // ready is terminal
-        assert!(store
-            .update_content_status(created.id, ContentStatus::Processing, None)
-            .await
-            .is_err());
-        assert!(store
-            .update_content_status(Uuid::now_v7(), ContentStatus::Processing, None)
-            .await
-            .unwrap()
-            .is_none());
-    }
-
-    #[tokio::test]
-    async fn pg_file_delete() {
-        let url = crate::require_db!();
-        let pool = setup(&url).await;
-        let uid = Uuid::now_v7();
-        crate::infra::insert_test_user(&pool, uid).await;
-        let store = PgFileStore::new(pool);
-
-        let created = store
-            .create_file(rec(uid, "a.txt", None, Utc::now()))
-            .await
-            .unwrap();
-        assert!(store.delete_file(created.id).await.unwrap());
-        assert!(store.get_file(created.id).await.unwrap().is_none());
-        assert!(!store.delete_file(created.id).await.unwrap());
-        // delete_all_files is not exercised here: it empties the shared table
-        // while sibling PG tests run in parallel (mock store covers it).
     }
 }

@@ -13,9 +13,11 @@ use serde_json::{json, Value};
 use crate::app::{build_router, AppState, StoreSet};
 use crate::auth::flow_tests::{bearer_req, body_json, send, signin, signup};
 use crate::infra::{
-    MockApiKeyStore, MockChatStore, MockCredentialStore, MockFileStore, MockFolderStore,
-    MockMessageStore, MockModelStore, MockPinStore, MockSessionStore, MockUserStore,
+    MockApiKeyStore, MockChatStore, MockConfigStore, MockCredentialStore, MockFileStore,
+    MockFolderStore, MockMessageStore, MockModelStore, MockPinStore, MockSessionStore,
+    MockUserStore,
 };
+use crate::store::FileStore;
 
 const TEST_SECRET: &str = "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!";
 pub(super) const BOUNDARY: &str = "dokkTestBoundary7MA4YWxkTrZu0gW";
@@ -23,13 +25,16 @@ const HELLO_SHA256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e7304
 
 pub(super) struct FilesHarness {
     pub(super) app: Router,
+    pub(super) state: AppState,
     pub(super) files: Arc<MockFileStore>,
+    pub(super) configs: Arc<MockConfigStore>,
     pub(super) signup_enabled: Arc<AtomicBool>,
 }
 
 pub(super) fn files_harness() -> FilesHarness {
     let signup_enabled = Arc::new(AtomicBool::new(true));
     let files = Arc::new(MockFileStore::default());
+    let configs = Arc::new(MockConfigStore::default());
     let state = AppState {
         stores: Arc::new(StoreSet {
             users: Arc::new(MockUserStore::default()),
@@ -43,7 +48,7 @@ pub(super) fn files_harness() -> FilesHarness {
             pins: Arc::new(MockPinStore::default()),
             files: files.clone(),
             connections: Arc::new(crate::infra::MockConnectionStore::default()),
-            configs: Arc::new(crate::infra::MockConfigStore::default()),
+            configs: configs.clone(),
             groups: Arc::new(crate::infra::MockGroupStore::default()),
             access_grants: Arc::new(crate::infra::MockAccessGrantStore::default()),
             knowledge: Arc::new(crate::infra::MockKnowledgeStore::new(Arc::new(
@@ -61,8 +66,10 @@ pub(super) fn files_harness() -> FilesHarness {
         ollama_provider: None,
     };
     FilesHarness {
-        app: build_router(state),
+        app: build_router(state.clone()),
+        state,
         files,
+        configs,
         signup_enabled,
     }
 }
@@ -187,7 +194,17 @@ async fn contract_upload_process_true_and_status_endpoints() {
     let f = upload(&h, &token, "/api/v1/files/", "notes.txt", b"hello").await;
     assert_eq!(f["status"], true);
     assert_eq!(f["data"]["status"], "completed");
+    assert_eq!(f["data"]["content"], "hello");
+    assert!(
+        f["meta"].get("content").is_none(),
+        "wire meta omits extracted content: {f}"
+    );
     let id = f["id"].as_str().unwrap();
+    let uuid = uuid::Uuid::parse_str(id).unwrap();
+    assert_eq!(
+        h.files.get_file_blob(uuid).await.unwrap().as_deref(),
+        Some(&b"hello"[..])
+    );
 
     let resp = send(
         &h.app,
@@ -196,7 +213,9 @@ async fn contract_upload_process_true_and_status_endpoints() {
     .await;
     assert_eq!(resp.status(), StatusCode::OK);
     let detail = body_json(resp).await;
-    assert_eq!(detail["full_text"], false);
+    assert_eq!(detail["full_text"], true);
+    assert_eq!(detail["data"]["content"], "hello");
+    assert!(detail["meta"].get("content").is_none());
     assert!(detail["path"].is_null());
     assert_eq!(detail["filename"], "notes.txt");
 
@@ -380,4 +399,76 @@ async fn contract_rename_and_delete_shapes() {
     )
     .await;
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn flow_content_routes_require_auth() {
+    let h = files_harness();
+    let token = user_token(&h, "a@test.local").await;
+    let id = upload(&h, &token, "/api/v1/files/?process=false", "a.txt", b"x").await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for (method, uri) in [
+        ("GET", "/api/v1/files/".to_string()),
+        ("GET", "/api/v1/files/count".to_string()),
+        ("DELETE", "/api/v1/files/all".to_string()),
+        ("GET", format!("/api/v1/files/{id}")),
+        ("GET", format!("/api/v1/files/{id}/data/content")),
+        ("GET", format!("/api/v1/files/{id}/content")),
+        ("GET", format!("/api/v1/files/{id}/content/a.txt")),
+        ("GET", format!("/api/v1/files/{id}/content/html")),
+        ("POST", format!("/api/v1/files/{id}/data/content/update")),
+    ] {
+        let req = Request::builder()
+            .method(method)
+            .uri(&uri)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            send(&h.app, req).await.status(),
+            StatusCode::UNAUTHORIZED,
+            "{uri}"
+        );
+    }
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/files/")
+        .header(
+            CONTENT_TYPE,
+            format!("multipart/form-data; boundary={BOUNDARY}"),
+        )
+        .body(Body::from(multipart_body("a.txt", b"x", None)))
+        .unwrap();
+    assert_eq!(send(&h.app, req).await.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn flow_full_text_respects_configured_threshold() {
+    let h = files_harness();
+    h.configs
+        .insert("rag.full_context_char_threshold", json!(5));
+    let token = user_token(&h, "a@test.local").await;
+    let f = upload(&h, &token, "/api/v1/files/", "a.txt", b"123456").await;
+    let id = f["id"].as_str().unwrap();
+    let detail = body_json(
+        send(
+            &h.app,
+            bearer_req("GET", &format!("/api/v1/files/{id}"), &token, None),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(detail["full_text"], false, "6 chars > threshold 5");
+    h.configs
+        .insert("rag.full_context_char_threshold", json!(6));
+    let detail = body_json(
+        send(
+            &h.app,
+            bearer_req("GET", &format!("/api/v1/files/{id}"), &token, None),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(detail["full_text"], true);
 }

@@ -105,6 +105,30 @@ pub fn meta_with_name(meta: Option<&Value>, name: &str) -> Value {
     Value::Object(obj)
 }
 
+/// Extracted text read by knowledge retrieval (`knowledge::retrieval::file_text`).
+#[must_use]
+pub fn meta_content(meta: Option<&Value>) -> Option<String> {
+    meta.and_then(|m| m.get("content"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_string)
+}
+
+/// Set (Some) or clear (None) the `content` key on `meta`, preserving other keys.
+#[must_use]
+pub fn meta_with_content(meta: Option<&Value>, content: Option<&str>) -> Value {
+    let mut obj = meta_object(meta);
+    match content {
+        Some(text) => {
+            obj.insert("content".into(), Value::String(text.to_string()));
+        }
+        None => {
+            obj.remove("content");
+        }
+    }
+    Value::Object(obj)
+}
+
 fn meta_object(meta: Option<&Value>) -> Map<String, Value> {
     match meta {
         Some(Value::Object(map)) => map.clone(),
@@ -199,6 +223,20 @@ pub trait FileStore: Send + Sync {
         limit: i64,
     ) -> Result<Vec<FileRecord>, ServerError>;
     async fn create_file(&self, record: FileRecord) -> Result<FileRecord, ServerError>;
+    /// Persist the row together with its raw uploaded bytes (`files.blob`).
+    async fn create_file_with_blob(
+        &self,
+        record: FileRecord,
+        blob: &[u8],
+    ) -> Result<FileRecord, ServerError>;
+    /// Raw bytes of a stored blob; `None` when the row or blob is absent.
+    async fn get_file_blob(&self, id: Uuid) -> Result<Option<Vec<u8>>, ServerError>;
+    /// Set (Some) or clear (None) extracted text in `meta.content`.
+    async fn set_file_content(
+        &self,
+        id: Uuid,
+        content: Option<&str>,
+    ) -> Result<Option<FileRecord>, ServerError>;
     async fn rename_file(
         &self,
         id: Uuid,
@@ -258,6 +296,20 @@ mod tests {
         assert!(cleared.get("error").is_none());
         let named = meta_with_name(Some(&base), "b.txt");
         assert_eq!(named["name"], "b.txt");
+    }
+
+    #[test]
+    fn meta_content_roundtrip_and_blank_filter() {
+        let base = serde_json::json!({"name": "a.txt"});
+        let with = meta_with_content(Some(&base), Some("hello"));
+        assert_eq!(with["content"], "hello");
+        assert_eq!(with["name"], "a.txt");
+        assert_eq!(meta_content(Some(&with)).as_deref(), Some("hello"));
+        let cleared = meta_with_content(Some(&with), None);
+        assert!(cleared.get("content").is_none());
+        assert!(meta_content(Some(&cleared)).is_none());
+        assert!(meta_content(Some(&serde_json::json!({"content": "  "}))).is_none());
+        assert!(meta_content(None).is_none());
     }
 
     #[test]

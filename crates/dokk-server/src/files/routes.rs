@@ -20,11 +20,12 @@ use crate::app::AppState;
 use crate::auth::middleware::AuthUser;
 use crate::error::ServerError;
 use crate::files::types::{
-    FileDetailResponse, FileListResponse, FileResponse, ListQuery, MessageResponse,
-    ProcessStatusQuery, ProcessStatusResponse, RenameRequest, SearchQuery, UploadQuery,
-    UploadResponse, UserSearchQuery,
+    full_text_threshold, is_full_text, FileDetailResponse, FileListResponse, FileResponse,
+    ListQuery, MessageResponse, ProcessStatusQuery, ProcessStatusResponse, RenameRequest,
+    SearchQuery, UploadQuery, UploadResponse, UserSearchQuery,
 };
 use crate::files::{extract, stubs};
+use crate::store::files::meta_content;
 use crate::store::{ContentStatus, FileRecord};
 
 const PAGE_SIZE: i64 = 50;
@@ -44,22 +45,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/files/{id}", get(get_file).delete(delete_file))
         .route("/api/v1/files/{id}/process/status", get(get_process_status))
         .route("/api/v1/files/{id}/rename", post(rename_file))
-        // R6 NotImplemented stubs (content + extraction are Wave D / storage).
-        .route("/api/v1/files/{id}/data/content", get(stubs::data_content))
-        .route(
-            "/api/v1/files/{id}/data/content/update",
-            post(stubs::update_data_content),
-        )
-        .route("/api/v1/files/{id}/content", get(stubs::content))
-        .route("/api/v1/files/{id}/content/html", get(stubs::content_html))
-        .route(
-            "/api/v1/files/{id}/content/{file_name}",
-            get(stubs::content_named),
-        )
+        .merge(stubs::content_router())
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
 }
 
-async fn is_admin(state: &AppState, user_id: Uuid) -> Result<bool, ServerError> {
+pub(crate) async fn is_admin(state: &AppState, user_id: Uuid) -> Result<bool, ServerError> {
     let user = state.stores.users.get_user(user_id).await?;
     Ok(user.is_some_and(|u| u.role == "admin"))
 }
@@ -76,7 +66,7 @@ async fn scope_user(state: &AppState, auth: &AuthUser) -> Result<Option<Uuid>, S
 
 /// Owner or admin may read/write a file (vendor `:756`, `:1177`;
 /// `access_grants` grants deferred). Unknown and foreign ids both answer 404.
-async fn load_accessible(
+pub(crate) async fn load_accessible(
     state: &AppState,
     auth: &AuthUser,
     id: Uuid,
@@ -110,20 +100,6 @@ fn page_bounds(
     Ok((skip, limit))
 }
 
-/// pending -> processing -> ready. Text extraction/indexing belongs to the
-/// knowledge domain (Wave D); upload processing is metadata-only for now.
-async fn process_file(state: &AppState, record: FileRecord) -> Result<FileRecord, ServerError> {
-    let store = &state.stores.files;
-    let _ = store
-        .update_content_status(record.id, ContentStatus::Processing, None)
-        .await?
-        .ok_or_else(|| ServerError::NotFound(NOT_FOUND.into()))?;
-    store
-        .update_content_status(record.id, ContentStatus::Ready, None)
-        .await?
-        .ok_or_else(|| ServerError::NotFound(NOT_FOUND.into()))
-}
-
 /// `POST /api/v1/files/` — multipart upload with hash dedup.
 pub async fn upload_file(
     State(state): State<AppState>,
@@ -154,7 +130,7 @@ pub async fn upload_file(
         .await?
     {
         if process && existing.content_status == ContentStatus::Pending {
-            existing = process_file(&state, existing).await?;
+            existing = stubs::process_file(&state, existing).await?;
         }
         return Ok(Json(UploadResponse {
             file: FileResponse::from_record(&existing, true),
@@ -181,9 +157,13 @@ pub async fn upload_file(
         created_at: now,
         updated_at: now,
     };
-    let mut record = state.stores.files.create_file(record).await?;
+    let mut record = state
+        .stores
+        .files
+        .create_file_with_blob(record, &form.content)
+        .await?;
     if process {
-        record = process_file(&state, record).await?;
+        record = stubs::process_file(&state, record).await?;
     }
     Ok(Json(UploadResponse {
         file: FileResponse::from_record(&record, true),
@@ -304,12 +284,22 @@ pub async fn get_file(
     Path(id): Path<Uuid>,
 ) -> Result<Json<FileDetailResponse>, ServerError> {
     let record = load_accessible(&state, &auth, id).await?;
+    let limit = full_text_limit(&state).await?;
+    let content = meta_content(record.meta.as_ref());
     Ok(Json(FileDetailResponse {
         file: FileResponse::from_record(&record, true),
         path: record.path.clone(),
-        // Extracted content is empty until Wave D, so is_full_text is false.
-        full_text: false,
+        full_text: is_full_text(content.as_deref(), limit),
     }))
+}
+
+async fn full_text_limit(state: &AppState) -> Result<i64, ServerError> {
+    let row = state
+        .stores
+        .configs
+        .get("rag.full_context_char_threshold")
+        .await?;
+    Ok(full_text_threshold(row.as_ref().map(|r| &r.value)))
 }
 
 pub async fn delete_file(

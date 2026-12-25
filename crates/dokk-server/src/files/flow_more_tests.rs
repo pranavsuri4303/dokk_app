@@ -1,6 +1,6 @@
 //! Multi-step flow integration tests for `/api/v1/files`: upload/dedup, status
-//! transitions, ownership/admin negatives, stubs and auth — mock stores via
-//! `oneshot`.
+//! transitions, ownership/admin negatives and auth — mock stores via `oneshot`;
+//! blob + extraction flows live in `blob_tests.rs`.
 #![allow(clippy::unwrap_used)]
 use axum::body::Body;
 use axum::http::{header::CONTENT_TYPE, Request, StatusCode};
@@ -10,9 +10,12 @@ use crate::auth::flow_tests::{bearer_req, body_json, send};
 use crate::store::{ContentStatus, FileStore};
 
 use super::flow_tests::{
-    files_harness, multipart_body, multipart_request, raw_body, upload, upload_req, user_token,
-    BOUNDARY,
+    files_harness, multipart_request, raw_body, upload, upload_req, user_token, BOUNDARY,
 };
+
+mod blob_tests;
+mod mock_store_tests;
+mod pg_store_tests;
 
 #[tokio::test]
 async fn flow_upload_dedups_by_hash_per_user() {
@@ -293,58 +296,4 @@ async fn flow_admin_bypass_and_delete_all() {
     );
     let resp = send(&h.app, bearer_req("GET", "/api/v1/files/", &bob, None)).await;
     assert_eq!(body_json(resp).await["total"], 0);
-}
-
-#[tokio::test]
-async fn flow_stubs_and_auth_required() {
-    let h = files_harness();
-    let token = user_token(&h, "a@test.local").await;
-    let id = upload(&h, &token, "/api/v1/files/?process=false", "a.txt", b"x").await["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
-
-    for (method, uri, body) in [
-        ("GET", format!("/api/v1/files/{id}/content"), None),
-        ("GET", format!("/api/v1/files/{id}/content/html"), None),
-        ("GET", format!("/api/v1/files/{id}/content/a.txt"), None),
-        ("GET", format!("/api/v1/files/{id}/data/content"), None),
-        (
-            "POST",
-            format!("/api/v1/files/{id}/data/content/update"),
-            Some(json!({"content": "x"})),
-        ),
-    ] {
-        let resp = send(&h.app, bearer_req(method, &uri, &token, body.clone())).await;
-        assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR, "{uri}");
-        assert_eq!(body_json(resp).await, json!({"error": "internal error"}));
-    }
-
-    for (method, uri) in [
-        ("GET", "/api/v1/files/".to_string()),
-        ("GET", "/api/v1/files/count".to_string()),
-        ("DELETE", "/api/v1/files/all".to_string()),
-        ("GET", format!("/api/v1/files/{id}")),
-    ] {
-        let req = Request::builder()
-            .method(method)
-            .uri(&uri)
-            .body(Body::empty())
-            .unwrap();
-        assert_eq!(
-            send(&h.app, req).await.status(),
-            StatusCode::UNAUTHORIZED,
-            "{uri}"
-        );
-    }
-    let req = Request::builder()
-        .method("POST")
-        .uri("/api/v1/files/")
-        .header(
-            CONTENT_TYPE,
-            format!("multipart/form-data; boundary={BOUNDARY}"),
-        )
-        .body(Body::from(multipart_body("a.txt", b"x", None)))
-        .unwrap();
-    assert_eq!(send(&h.app, req).await.status(), StatusCode::UNAUTHORIZED);
 }

@@ -208,68 +208,88 @@ pub fn parse_metadata(raw: Option<&str>) -> Result<serde_json::Value, ServerErro
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Extraction outcome: `Ok(Some(text))` indexable text, `Ok(None)` nothing to
+/// index (binary/empty), `Err(msg)` a failed extraction.
+pub type ExtractResult = Result<Option<String>, String>;
 
-    #[test]
-    fn sha256_known_vector() {
-        // "hello" → 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824
-        assert_eq!(
-            sha256_hex_bytes(b"hello"),
-            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
-        );
+/// Seam for richer extractors (PDF/OCR) to swap in later.
+pub trait TextExtractor: Send + Sync {
+    fn extract(&self, filename: &str, content_type: Option<&str>, bytes: &[u8]) -> ExtractResult;
+}
+
+/// Deterministic extractor: plain text and markdown (plus other text payloads)
+/// decoded verbatim; binary types yield no text (PDF/OCR deferred).
+pub struct PlainTextExtractor;
+
+const TEXT_EXTENSIONS: &[&str] = &[
+    "txt", "md", "markdown", "mdx", "rst", "csv", "tsv", "json", "jsonl", "jsonc", "yaml", "yml",
+    "toml", "xml", "html", "htm", "log", "ini", "cfg", "conf", "ipynb",
+];
+const TEXT_APPLICATION_TYPES: &[&str] = &[
+    "application/json",
+    "application/xml",
+    "application/javascript",
+    "application/x-javascript",
+    "application/x-yaml",
+    "application/yaml",
+    "application/x-toml",
+    "application/x-sh",
+];
+
+fn extension_of(filename: &str) -> String {
+    filename
+        .rsplit_once('.')
+        .map_or_else(String::new, |(_, ext)| ext.to_ascii_lowercase())
+}
+
+fn base_media_type(content_type: Option<&str>) -> String {
+    content_type
+        .unwrap_or_default()
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+}
+
+fn is_textual(filename: &str, content_type: Option<&str>) -> bool {
+    let media = base_media_type(content_type);
+    if media.starts_with("text/") || TEXT_APPLICATION_TYPES.contains(&media.as_str()) {
+        return true;
     }
-
-    #[test]
-    fn basename_strips_both_separator_styles() {
-        assert_eq!(basename("dir/sub/notes.txt").as_deref(), Some("notes.txt"));
-        assert_eq!(basename("C:\\tmp\\x.md").as_deref(), Some("x.md"));
-        assert_eq!(basename("   ").as_deref(), None);
-        assert_eq!(basename("..").as_deref(), None);
+    if TEXT_EXTENSIONS.contains(&extension_of(filename).as_str()) {
+        return true;
     }
+    // Unknown/generic payloads are sniffed by content (vendor `_is_text_file`).
+    media.is_empty() || media == "application/octet-stream"
+}
 
-    #[test]
-    fn parses_file_and_metadata_parts() {
-        let body = "--X\r\nContent-Disposition: form-data; name=\"metadata\"\r\n\r\n{\"file_hash\":\"abc\"}\r\n--X\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dir/a.txt\"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--X--\r\n";
-        let form = parse_multipart("multipart/form-data; boundary=X", &Bytes::from(body)).unwrap();
-        assert_eq!(form.filename, "dir/a.txt");
-        assert_eq!(form.content_type.as_deref(), Some("text/plain"));
-        assert_eq!(&form.content[..], b"hello");
-        assert_eq!(form.metadata.as_deref(), Some("{\"file_hash\":\"abc\"}"));
+fn decode_text(bytes: &[u8]) -> Option<String> {
+    if bytes.is_empty() || bytes.contains(&0) {
+        return None;
     }
+    let text = match std::str::from_utf8(bytes) {
+        Ok(s) => s.to_string(),
+        // Latin-1 fallback mirrors vendor `_is_text_file` for legacy encodings.
+        Err(_) => bytes.iter().map(|&b| char::from(b)).collect(),
+    };
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text).to_string();
+    (!text.trim().is_empty()).then_some(text)
+}
 
-    #[test]
-    fn quoted_boundary_and_binary_body() {
-        let body = b"--a-b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x.bin\"\r\n\r\n\x00\x01\xff\r\n--a-b--";
-        let form = parse_multipart(
-            "multipart/form-data; boundary=\"a-b\"",
-            &Bytes::copy_from_slice(body),
-        )
-        .unwrap();
-        assert_eq!(&form.content[..], &[0, 1, 0xff]);
-        assert_eq!(form.metadata, None);
-    }
-
-    #[test]
-    fn missing_file_or_bad_boundary_rejected() {
-        let body = b"--X\r\nContent-Disposition: form-data; name=\"metadata\"\r\n\r\n{}\r\n--X--";
-        assert!(
-            parse_multipart("multipart/form-data; boundary=X", &Bytes::from_static(body)).is_err()
-        );
-        assert!(parse_multipart("application/json", &Bytes::from_static(body)).is_err());
-        assert!(parse_multipart(
-            "multipart/form-data; boundary=X",
-            &Bytes::from_static(b"junk")
-        )
-        .is_err());
-    }
-
-    #[test]
-    fn metadata_must_be_json_object() {
-        assert_eq!(parse_metadata(None).unwrap(), serde_json::json!({}));
-        assert!(parse_metadata(Some("{\"a\":1}")).is_ok());
-        assert!(parse_metadata(Some("not-json")).is_err());
-        assert!(parse_metadata(Some("[1,2]")).is_err());
+impl TextExtractor for PlainTextExtractor {
+    fn extract(&self, filename: &str, content_type: Option<&str>, bytes: &[u8]) -> ExtractResult {
+        if !is_textual(filename, content_type) {
+            return Ok(None);
+        }
+        Ok(decode_text(bytes))
     }
 }
+
+/// Extract indexable text with the default deterministic extractor.
+pub fn extract_text(filename: &str, content_type: Option<&str>, bytes: &[u8]) -> ExtractResult {
+    PlainTextExtractor.extract(filename, content_type, bytes)
+}
+
+#[cfg(test)]
+mod tests;
