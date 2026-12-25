@@ -2,9 +2,32 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dokk — Open WebUI v0.14.3 API contract slice: knowledge",
-    "version": "0.14.3-slice.knowledge.1-draft",
-    "description": "DRAFT per-domain slice (J1 contract-miner output, 2026-12-23), not yet merged into docs/api/domains/. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3); every endpoint and field cites x-source vendor/open-webui@dd63cdd5 <path>:<lines>. Unresolved questions carry x-needs-human (live verification is Lane 1.6; see docs/plans/audit-2026-12-23.md finding A12). Covers backend/open_webui/routers/knowledge.py mounted in main.py:833 at prefix '/api/v1/knowledge' (prefix itself has NO trailing slash; the list route is registered as '/' so the canonical list path IS '/api/v1/knowledge/' WITH one).",
-    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+    "version": "0.14.3-slice.knowledge.1",
+    "description": "Per-domain slice for the knowledge domain (39 ops), finalized by the knowledge lane (Wave D). Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3); every endpoint and field cites x-source vendor/open-webui@dd63cdd5 <path>:<lines>. Covers backend/open_webui/routers/knowledge.py mounted in main.py:833 at prefix '/api/v1/knowledge' (prefix itself has NO trailing slash; the list route is registered as '/' so the canonical list path IS '/api/v1/knowledge/' WITH one). Implemented by the knowledge lane: CRUD, list/search/owners, access grants, file association + validation, directories, reset, and pgvector retrieval (see x-dokk-implemented). Deferred ops (R6 501 stubs) are listed in x-dokk-deferred.",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)",
+    "x-dokk-embeddings": {
+      "model": "all-minilm (Ollama; vendor default sentence-transformers/all-MiniLM-L6-v2)",
+      "dimensions": 384,
+      "endpoint": "POST {DOKK_EMBEDDING_URL:-http://localhost:11434}/api/embed",
+      "storage": "knowledge_chunks.embedding vector(384); cosine distance <=>, score (2 - distance) / 2",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/config.py:1041 (EMBEDDING_MODEL default all-MiniLM-L6-v2); backend/open_webui/retrieval/vector/dbs/pgvector.py:579-581 (cosine distance normalization)"
+    },
+    "x-dokk-implemented": [
+      "listKnowledgeBases", "searchKnowledgeBases", "getKnowledgeBaseOwners", "searchKnowledgeFiles",
+      "getKnowledgeById", "getKnowledgeFiles", "createKnowledgeBase", "updateKnowledgeBase",
+      "updateKnowledgeAccessGrants", "addFileToKnowledge", "updateFileInKnowledge", "removeFileFromKnowledge",
+      "addFilesToKnowledgeBatch", "validateKnowledgeUpload", "deleteKnowledgeBase", "resetKnowledgeBase",
+      "createKnowledgeDirectory", "updateKnowledgeDirectory", "deleteKnowledgeDirectory", "moveKnowledgeFile"
+    ],
+    "x-dokk-deferred": [
+      "getPendingKnowledgeFiles", "getFailedKnowledgeFiles", "exportKnowledgeBase",
+      "reindexAllKnowledgeFiles", "reindexKnowledgeMetadata", "syncKnowledgeDiff", "syncKnowledgeCleanup",
+      "listExternalKnowledgeConnections", "createExternalKnowledgeConnection",
+      "getExternalKnowledgeConnection", "updateExternalKnowledgeConnection",
+      "deleteExternalKnowledgeConnection", "testExternalKnowledgeConnection",
+      "testExternalRetrieval", "testExternalSource", "listExternalStores",
+      "createExternalKnowledge", "createExternalKnowledgeSource", "updateExternalKnowledgeSource"
+    ]
   },
   "servers": [
     {
@@ -244,7 +267,7 @@
           "400": { "description": "Insert failed (routers/knowledge.py:392-395)." },
           "401": { "description": "Missing workspace.knowledge permission (:357-363)." }
         },
-        "x-dokk-note": "NOT USED by Dokk v1 read flows (KB management is server-side); recorded as ground truth."
+        "x-dokk-note": "Implemented by the knowledge lane (Wave D): admin or users holding `workspace.knowledge` permission."
       }
     },
     "/api/v1/knowledge/{id}/update": {
@@ -340,7 +363,7 @@
               }
             }
           },
-          "400": { "description": "Unknown KB (:1573-1577), external KB (:1578-1579), no write access (:1581-1595), unknown directory (:1597), unknown/unprocessed file (:1599-1609), capacity (:1621-1623), indexing failure (:1644-1651)." },
+          "400": { "description": "Unknown KB (:1573-1577), external KB (:1578-1579), no write access (:1581-1595), unknown directory (:1597), unknown/unprocessed file (:1599-1609), capacity (:1621-1623), indexing failure (:1644-1651). Unknown directory is 404 (not 400): `_verify_directory_in_knowledge` (:158-173, called at :1597)." },
           "403": { "description": "Caller cannot read the file (:1611-1617)." }
         }
       }
@@ -469,6 +492,7 @@
         "responses": {
           "200": { "description": "{'status': true} (:1556)." },
           "400": { "description": "Batch/file/KB limits exceeded (:1509-1530)." },
+          "403": { "description": "No write access (_verify_knowledge_write_access, routers/knowledge.py:2405-2430)." },
           "404": { "description": "Unknown KB (:1514-1516)." }
         }
       }
@@ -781,6 +805,7 @@
         },
         "responses": {
           "200": { "description": "{'status': true}." },
+          "403": { "description": "No write access (_verify_knowledge_write_access, routers/knowledge.py:2405-2430)." },
           "404": { "description": "File not in KB (:2565-2569) or target dir not in KB (:2571)." },
           "500": { "description": "Move failed (:2579-2583)." }
         }
