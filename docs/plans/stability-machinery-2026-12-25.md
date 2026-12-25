@@ -83,8 +83,9 @@ Goals:
 
 | ID | What | Kind | Done when |
 |---|---|---|---|
-| P0.1 | Root-cause the `server-db` CI failures (`folders_pg`/`pins_pg` panics — likely schema/test-isolation vs CI env) and fix | fix | `server-db` green on main |
+| P0.1 | ~~Root-cause the `server-db` CI failures~~ **DONE 2026-12-25**: `folders_pg`/`pins_pg` tests violated the `users` FK (random user_id, no user row inserted) — deterministic, masked because local `make check` skips PG tests without `DOKK_TEST_DATABASE_URL` (Wave B merged with them never run). Fix: `insert_test_user` helper + cross-test DELETEs removed (`fix/server-db-pg-fixtures`) | fix | `server-db` green on main |
 | P0.2 | Make `citations-check` real in CI: dedicated job with vendor submodule checked out (keep workspace fast), or formally mark citations main-only-with-vendor | decision + ci | gate actually runs somewhere |
+| P0.3 | Close the P0.1 gate hole: `make test-db` target (runs dokk-server suite with `DOKK_TEST_DATABASE_URL` against db-up) + merge-train/checkpoint requires it for server-touching lanes | make + process | PG suite runs at every server-lane checkpoint |
 
 ### Phase 1 — Repo rules + merge protection
 
