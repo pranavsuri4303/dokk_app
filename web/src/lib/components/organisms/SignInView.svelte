@@ -65,7 +65,8 @@
 
   function handleEmailInput(event: Event): void {
     clearServerError();
-    if (attempted || emailError) emailError = emailFieldError(eventValue(event));
+    if (attempted || emailError)
+      emailError = emailFieldError(eventValue(event));
   }
 
   function handleEmailBlur(): void {
@@ -135,10 +136,16 @@
       </div>
       <h1 id="dokk-signin-title" class="dokk-signin__title">Dokk</h1>
       <p class="dokk-signin__subtitle">
-        {mode === 'signIn' ? 'Sign in to your Dokk server' : 'Create your Dokk account'}
+        {mode === 'signIn'
+          ? 'Sign in to your Dokk server'
+          : 'Create your Dokk account'}
       </p>
 
-      <div class="dokk-signin__modes" role="group" aria-label="Authentication mode">
+      <div
+        class="dokk-signin__modes"
+        role="group"
+        aria-label="Authentication mode"
+      >
         <button
           type="button"
           class="dokk-signin__mode"
@@ -174,12 +181,12 @@
 
       <form class="dokk-signin__form" novalidate onsubmit={handleSubmit}>
         <div class="dokk-signin__field">
-          <label class="dokk-signin__label" for="dokk-auth-email">Email</label>
           <Input
             id="dokk-auth-email"
             name="email"
             type="email"
             size="md"
+            label="Email"
             bind:value={email}
             placeholder="you@example.com"
             autocomplete="email"
@@ -190,7 +197,11 @@
             onblur={handleEmailBlur}
           />
           {#if emailError}
-            <p id="dokk-auth-email-error" class="dokk-signin__fieldError" role="alert">
+            <p
+              id="dokk-auth-email-error"
+              class="dokk-signin__fieldError"
+              role="alert"
+            >
               {emailError}
             </p>
           {/if}
@@ -198,12 +209,12 @@
 
         {#if mode === 'signUp'}
           <div class="dokk-signin__field">
-            <label class="dokk-signin__label" for="dokk-auth-name">Name</label>
             <Input
               id="dokk-auth-name"
               name="name"
               type="text"
               size="md"
+              label="Name"
               bind:value={name}
               placeholder="Your name"
               autocomplete="name"
@@ -214,7 +225,11 @@
               onblur={handleNameBlur}
             />
             {#if nameError}
-              <p id="dokk-auth-name-error" class="dokk-signin__fieldError" role="alert">
+              <p
+                id="dokk-auth-name-error"
+                class="dokk-signin__fieldError"
+                role="alert"
+              >
                 {nameError}
               </p>
             {/if}
@@ -222,15 +237,19 @@
         {/if}
 
         <div class="dokk-signin__field">
-          <label class="dokk-signin__label" for="dokk-auth-password">Password</label>
           <Input
             id="dokk-auth-password"
             name="password"
             type="password"
             size="md"
+            label="Password"
             bind:value={password}
-            placeholder={mode === 'signIn' ? 'Your password' : 'At least 8 characters'}
-            autocomplete={mode === 'signIn' ? 'current-password' : 'new-password'}
+            placeholder={mode === 'signIn'
+              ? 'Your password'
+              : 'At least 8 characters'}
+            autocomplete={mode === 'signIn'
+              ? 'current-password'
+              : 'new-password'}
             disabled={pending}
             invalid={passwordError !== null}
             describedBy={passwordDescription}
@@ -243,7 +262,11 @@
             </p>
           {/if}
           {#if passwordError}
-            <p id="dokk-auth-password-error" class="dokk-signin__fieldError" role="alert">
+            <p
+              id="dokk-auth-password-error"
+              class="dokk-signin__fieldError"
+              role="alert"
+            >
               {passwordError}
             </p>
           {/if}
@@ -282,7 +305,9 @@
 
   .dokk-signin :global(.dokk-card) {
     width: 100%;
-    max-width: calc(var(--dokk-layout-signIn-fieldMaxWidth) + var(--dokk-spacing-xxl) * 2);
+    max-width: calc(
+      var(--dokk-layout-signIn-fieldMaxWidth) + var(--dokk-spacing-xxl) * 2
+    );
   }
 
   .dokk-signin__content {
@@ -383,11 +408,6 @@
     flex-direction: column;
     gap: var(--dokk-spacing-xs);
     width: 100%;
-  }
-
-  .dokk-signin__label {
-    font: var(--dokk-style-bodyStrong);
-    color: var(--dokk-semantic-onSurface);
   }
 
   .dokk-signin__fieldError {

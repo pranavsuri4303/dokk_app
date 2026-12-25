@@ -8,6 +8,7 @@
   import Code from '$components/atoms/Code.svelte';
   import Divider from '$components/atoms/Divider.svelte';
   import Icon from '$components/atoms/Icon.svelte';
+  import IconButton from '$components/atoms/IconButton.svelte';
   import Input from '$components/atoms/Input.svelte';
   import Kbd from '$components/atoms/Kbd.svelte';
   import Label from '$components/atoms/Label.svelte';
@@ -32,17 +33,58 @@
   import ThemeSwitch from '$components/molecules/ThemeSwitch.svelte';
   import Tooltip from '$components/molecules/Tooltip.svelte';
 
-  const buttonVariants = ['primary', 'secondary', 'ghost', 'destructive'] as const;
+  const buttonVariants = [
+    'primary',
+    'secondary',
+    'ghost',
+    'destructive'
+  ] as const;
   const buttonSizes = ['xs', 'sm', 'md', 'lg'] as const;
-  const badgeVariants = ['default', 'success', 'warning', 'danger', 'info'] as const;
+  const iconTones = [
+    'default',
+    'muted',
+    'accent',
+    'danger',
+    'success',
+    'warning'
+  ] as const;
+  const iconSizes = ['sm', 'md', 'lg', 'xl'] as const;
+  const badgeVariants = [
+    'default',
+    'success',
+    'warning',
+    'danger',
+    'info'
+  ] as const;
 
   const sections = [
-    { id: 'buttons', label: 'Buttons', keys: 'button primary ghost loading' },
+    {
+      id: 'buttons',
+      label: 'Buttons',
+      keys: 'button primary ghost loading'
+    },
+    {
+      id: 'icons',
+      label: 'Icons',
+      keys: 'icon iconbutton clickable ghost circle send'
+    },
     { id: 'fields', label: 'Fields', keys: 'input textarea select search' },
-    { id: 'choices', label: 'Choices', keys: 'checkbox switch toggle radio slider' },
+    {
+      id: 'choices',
+      label: 'Choices',
+      keys: 'checkbox switch toggle radio slider'
+    },
     { id: 'type', label: 'Type', keys: 'kbd code link label badge' },
-    { id: 'feedback', label: 'Feedback', keys: 'alert progress skeleton spinner avatar' },
-    { id: 'overlays', label: 'Overlays', keys: 'dialog dropdown tooltip tabs' },
+    {
+      id: 'feedback',
+      label: 'Feedback',
+      keys: 'alert progress skeleton spinner avatar'
+    },
+    {
+      id: 'overlays',
+      label: 'Overlays',
+      keys: 'dialog dropdown tooltip tabs'
+    },
     { id: 'sidebar', label: 'Sidebar', keys: 'settings divider' },
     { id: 'chat', label: 'Chat', keys: 'bubble composer stream' }
   ] as const;
@@ -61,6 +103,8 @@
   let dialogOpen = $state(false);
   let menuChoice = $state('None');
   let clickCount = $state(0);
+  let iconClickCount = $state(0);
+  let panelOpen = $state(true);
   let composerLog = $state('Send a gallery message to preview the composer.');
   let streamText = $state('Streaming');
   let streaming = $state(false);
@@ -145,8 +189,85 @@
             </div>
           {/each}
           <div class="gallery__row">
-            <Button onclick={() => (clickCount += 1)}>Clicked {clickCount}</Button>
+            <Button onclick={() => (clickCount += 1)}
+              >Clicked {clickCount}</Button
+            >
+            <Button variant="secondary">
+              <Icon name="plus" size="sm" />
+              New chat
+            </Button>
             <span class="gallery__muted">Live click target</span>
+          </div>
+        </section>
+      {/if}
+
+      {#if visible('icons')}
+        <section class="gallery__section" aria-labelledby="gallery-icons">
+          <h2 id="gallery-icons">Icons</h2>
+          <div class="gallery__row">
+            {#each iconTones as tone (tone)}
+              <span class="gallery__icon-sample">
+                <Icon name="sparkles" size="md" {tone} />
+                {tone}
+              </span>
+            {/each}
+          </div>
+          <div class="gallery__row">
+            {#each iconSizes as size (size)}
+              <Icon name="search" {size} tone="muted" />
+            {/each}
+          </div>
+          <div class="gallery__row">
+            {#each buttonVariants as variant (variant)}
+              {#each buttonSizes as size (size)}
+                <IconButton
+                  icon="plus"
+                  label={`${variant} ${size}`}
+                  {variant}
+                  {size}
+                />
+              {/each}
+              <IconButton
+                icon="plus"
+                label={`${variant} disabled`}
+                {variant}
+                disabled
+              />
+              <IconButton
+                icon="plus"
+                label={`${variant} loading`}
+                {variant}
+                loading
+              />
+            {/each}
+          </div>
+          <div class="gallery__row">
+            <IconButton icon="arrowLeft" label="Back" />
+            <IconButton icon="arrowRight" label="Forward" />
+            <IconButton icon="search" label="Search" />
+            <IconButton icon="more" label="More" />
+            <IconButton
+              icon="panelLeft"
+              label="Toggle panel"
+              pressed={panelOpen}
+              onclick={() => (panelOpen = !panelOpen)}
+            />
+            <IconButton
+              icon="copy"
+              label="Copy"
+              onclick={() => (iconClickCount += 1)}
+            />
+            <IconButton
+              icon="send"
+              label="Send"
+              variant="primary"
+              size="lg"
+              shape="circle"
+            />
+            <IconButton icon="mic" label="Voice" size="lg" shape="circle" />
+            <span class="gallery__muted">
+              Clicks: {iconClickCount} · Panel: {panelOpen ? 'open' : 'closed'}
+            </span>
           </div>
         </section>
       {/if}
@@ -155,20 +276,29 @@
         <section class="gallery__section" aria-labelledby="gallery-fields">
           <h2 id="gallery-fields">Fields</h2>
           <div class="gallery__grid">
-            <div>
-              <Label forId="gallery-input">Input</Label>
-              <Input id="gallery-input" bind:value={inputValue} />
-            </div>
-            <div>
-              <Label forId="gallery-invalid">Invalid</Label>
-              <Input id="gallery-invalid" value="Bad" invalid />
-            </div>
-            <div>
-              <Label forId="gallery-disabled">Disabled</Label>
-              <Input id="gallery-disabled" value="Locked" disabled />
-            </div>
-            <SearchField bind:value={searchValue} ariaLabel="Search gallery" />
-            <Textarea bind:value={textareaValue} ariaLabel="Notes" />
+            <Input id="gallery-input" label="Input" bind:value={inputValue} />
+            <Input
+              id="gallery-empty"
+              label="Title"
+              placeholder="Name this chat"
+            />
+            <Input id="gallery-invalid" label="Invalid" value="Bad" invalid />
+            <Input
+              id="gallery-disabled"
+              label="Disabled"
+              value="Locked"
+              disabled
+            />
+            <SearchField
+              bind:value={searchValue}
+              label="Search"
+              ariaLabel="Search gallery"
+            />
+            <Textarea
+              id="gallery-notes"
+              label="Notes"
+              bind:value={textareaValue}
+            />
             <Select
               bind:value={selectValue}
               options={selectOptions}
@@ -176,8 +306,8 @@
             />
           </div>
           <p class="gallery__muted">
-            Input: {inputValue || 'empty'} · Search: {searchValue || 'empty'} ·
-            Model: {selectValue}
+            Input: {inputValue || 'empty'} · Search: {searchValue || 'empty'} · Model:
+            {selectValue}
           </p>
         </section>
       {/if}
@@ -200,8 +330,8 @@
           <Slider bind:value={sliderValue} ariaLabel="Gallery slider" />
           <Slider value={20} disabled ariaLabel="Disabled slider" />
           <p class="gallery__muted">
-            Checked: {checked} · Switch: {switched} · Toggle: {pressed} ·
-            Radio: {radioValue}
+            Checked: {checked} · Switch: {switched} · Toggle: {pressed}
+            · Radio: {radioValue}
           </p>
         </section>
       {/if}
@@ -241,8 +371,11 @@
             <Skeleton />
             <Skeleton width="72%" />
           </div>
-          <Alert variant="info" title="Info">Quiet status for the thread.</Alert>
-          <Alert variant="danger" title="Error">Could not load this conversation.</Alert>
+          <Alert variant="info" title="Info">Quiet status for the thread.</Alert
+          >
+          <Alert variant="danger" title="Error"
+            >Could not load this conversation.</Alert
+          >
           <EmptyState
             icon="chat"
             title="Start a conversation"
@@ -261,7 +394,7 @@
               description="This stays in the current workspace."
               triggerLabel="Open dialog"
             >
-              <Input value="Design review" ariaLabel="Chat title" />
+              <Input value="Design review" label="Chat title" />
             </Dialog>
             <DropdownMenu
               label="Actions"
@@ -273,10 +406,7 @@
               onselect={(id) => (menuChoice = id)}
             />
             <Tooltip text="Copy message">
-              <Button variant="ghost" size="sm">
-                <Icon name="copy" size="sm" />
-                Copy
-              </Button>
+              <IconButton icon="copy" label="Copy message" />
             </Tooltip>
             <span class="gallery__muted">Menu: {menuChoice}</span>
           </div>
@@ -323,7 +453,8 @@
             <ChatBubble role="citation">tokens.json · semantic.dark</ChatBubble>
             <ChatBubble role="assistant">
               {#if streamText}
-                {streamText}{#if streaming}<span class="gallery__caret"></span>{/if}
+                {streamText}{#if streaming}<span class="gallery__caret"
+                  ></span>{/if}
               {:else}
                 <span class="gallery__thinking">
                   <Spinner size="sm" />
@@ -455,7 +586,16 @@
     padding: var(--dokk-spacing-lg);
     border-radius: var(--dokk-radius-lg);
     background: var(--dokk-semantic-surface);
-    border: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surfaceContainerHigh);
+    border: var(--dokk-borderWidth-thin) solid
+      var(--dokk-semantic-surfaceContainerHigh);
+  }
+
+  .gallery__icon-sample {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--dokk-spacing-xs);
+    font: var(--dokk-style-caption);
+    color: var(--dokk-semantic-onSurfaceMuted);
   }
 
   .gallery__muted,

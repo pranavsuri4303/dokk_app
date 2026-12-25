@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { FullAutoFill } from 'svelte/elements';
 
+  const uid = $props.id();
+
   let {
     value = $bindable(''),
     placeholder = '',
@@ -10,6 +12,7 @@
     size = 'sm',
     id = '',
     name = '',
+    label = '',
     ariaLabel = '',
     autocomplete,
     describedBy = '',
@@ -25,6 +28,7 @@
     size?: 'xs' | 'sm' | 'md' | 'lg';
     id?: string;
     name?: string;
+    label?: string;
     ariaLabel?: string;
     autocomplete?: FullAutoFill;
     describedBy?: string;
@@ -32,25 +36,40 @@
     onblur?: (e: Event) => void;
     onchange?: (e: Event) => void;
   } = $props();
+
+  const inputId = $derived(id || uid);
+  const labeled = $derived(label.length > 0);
+  const filled = $derived(value.length > 0);
+  const fieldPlaceholder = $derived(labeled ? placeholder || ' ' : placeholder);
 </script>
 
-<div class="dokk-input-wrap" data-invalid={invalid} data-disabled={disabled} data-size={size}>
+<div
+  class="dokk-input-wrap"
+  data-invalid={invalid}
+  data-disabled={disabled}
+  data-size={size}
+  data-labeled={labeled}
+  data-filled={filled}
+>
   <input
     class="dokk-input"
-    {id}
+    id={inputId}
     {name}
     {type}
     bind:value
-    {placeholder}
+    placeholder={fieldPlaceholder}
     {disabled}
     {autocomplete}
-    aria-label={ariaLabel || undefined}
+    aria-label={labeled ? undefined : ariaLabel || undefined}
     aria-invalid={invalid}
     aria-describedby={describedBy || undefined}
-    oninput={oninput}
-    onblur={onblur}
-    onchange={onchange}
+    {oninput}
+    {onblur}
+    {onchange}
   />
+  {#if labeled}
+    <label class="dokk-input__label" for={inputId}>{label}</label>
+  {/if}
 </div>
 
 <style>
@@ -64,8 +83,10 @@
     border: var(--dokk-borderWidth-thin) solid var(--dokk-comp-input-border);
     background: var(--dokk-comp-input-bg);
     transition:
-      border-color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard),
-      box-shadow var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard);
+      border-color var(--dokk-motion-duration-short)
+        var(--dokk-motion-easing-standard),
+      box-shadow var(--dokk-motion-duration-short)
+        var(--dokk-motion-easing-standard);
   }
 
   .dokk-input-wrap[data-size='xs'] {
@@ -88,9 +109,20 @@
     padding: 0 var(--dokk-controlSize-lg-padding-x);
   }
 
+  .dokk-input-wrap[data-labeled='true'] {
+    position: relative;
+    align-items: flex-end;
+    height: auto;
+    min-height: calc(var(--dokk-spacing-xxl) + var(--dokk-spacing-md));
+    padding: var(--dokk-spacing-lg) var(--dokk-spacing-md)
+      var(--dokk-spacing-xs);
+    border-radius: var(--dokk-radius-lg);
+  }
+
   .dokk-input-wrap:focus-within {
     border-color: var(--dokk-comp-input-focus-border);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--dokk-comp-input-focus-border) 25%, transparent);
+    box-shadow: 0 0 0 2px
+      color-mix(in srgb, var(--dokk-comp-input-focus-border) 25%, transparent);
   }
 
   .dokk-input-wrap[data-invalid='true'] {
@@ -98,7 +130,8 @@
   }
 
   .dokk-input-wrap[data-invalid='true']:focus-within {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--dokk-color-danger-400) 25%, transparent);
+    box-shadow: 0 0 0 2px
+      color-mix(in srgb, var(--dokk-color-danger-400) 25%, transparent);
   }
 
   .dokk-input-wrap[data-disabled='true'] {
@@ -116,11 +149,52 @@
     font: var(--dokk-style-body);
   }
 
+  .dokk-input-wrap[data-labeled='true'] .dokk-input {
+    height: auto;
+  }
+
   .dokk-input::placeholder {
+    color: var(--dokk-comp-input-placeholder-fg);
+  }
+
+  .dokk-input-wrap[data-labeled='true'] .dokk-input::placeholder {
+    color: transparent;
+  }
+
+  .dokk-input-wrap[data-labeled='true']:focus-within .dokk-input::placeholder {
     color: var(--dokk-comp-input-placeholder-fg);
   }
 
   .dokk-input:disabled {
     cursor: not-allowed;
+  }
+
+  .dokk-input__label {
+    position: absolute;
+    left: var(--dokk-spacing-md);
+    top: 50%;
+    transform: translateY(-50%);
+    font: var(--dokk-style-body);
+    color: var(--dokk-comp-input-placeholder-fg);
+    pointer-events: none;
+    transition:
+      top var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard),
+      transform var(--dokk-motion-duration-short)
+        var(--dokk-motion-easing-standard),
+      color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard),
+      font-size var(--dokk-motion-duration-short)
+        var(--dokk-motion-easing-standard);
+  }
+
+  .dokk-input-wrap[data-labeled='true']:focus-within .dokk-input__label,
+  .dokk-input-wrap[data-labeled='true'][data-filled='true'] .dokk-input__label {
+    top: var(--dokk-spacing-xs);
+    transform: none;
+    font: var(--dokk-style-caption);
+    color: var(--dokk-semantic-onSurfaceMuted);
+  }
+
+  .dokk-input-wrap[data-invalid='true'] .dokk-input__label {
+    color: var(--dokk-color-danger-400);
   }
 </style>

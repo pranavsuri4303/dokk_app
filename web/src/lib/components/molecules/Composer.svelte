@@ -1,7 +1,6 @@
 <script lang="ts">
   import Textarea from '../atoms/Textarea.svelte';
-  import Button from '../atoms/Button.svelte';
-  import Icon from '../atoms/Icon.svelte';
+  import IconButton from '../atoms/IconButton.svelte';
 
   let {
     disabled = false,
@@ -40,7 +39,11 @@
   }
 </script>
 
-<form class="dokk-composer" aria-label="Message composer" onsubmit={handleSubmit}>
+<form
+  class="dokk-composer"
+  aria-label="Message composer"
+  onsubmit={handleSubmit}
+>
   <div class="dokk-composer__shell">
     <label class="sr-only" for="dokk-composer-input">Message</label>
     <Textarea
@@ -53,19 +56,24 @@
     />
     <div class="dokk-composer__actions">
       {#if streaming}
-        <Button variant="secondary" size="sm" onclick={onstop}>
-          <Icon name="stop" size="sm" />
-          Stop
-        </Button>
+        <IconButton
+          icon="stop"
+          label="Stop"
+          variant="secondary"
+          size="lg"
+          shape="circle"
+          onclick={onstop}
+        />
       {:else}
-        <Button
+        <IconButton
           type="submit"
-          size="sm"
+          icon="send"
+          label="Send"
+          variant="primary"
+          size="lg"
+          shape="circle"
           disabled={disabled || !draft.trim()}
-        >
-          <Icon name="send" size="sm" />
-          Send
-        </Button>
+        />
       {/if}
     </div>
   </div>
@@ -73,7 +81,8 @@
 
 <style>
   .dokk-composer {
-    padding: var(--dokk-spacing-md) var(--dokk-spacing-xl) var(--dokk-spacing-lg);
+    padding: var(--dokk-spacing-md) var(--dokk-spacing-xl)
+      var(--dokk-spacing-lg);
     background: var(--dokk-semantic-background);
   }
 
@@ -85,7 +94,8 @@
     margin: 0 auto;
     padding: var(--dokk-spacing-sm);
     border-radius: var(--dokk-radius-lg);
-    border: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surfaceContainerHigh);
+    border: var(--dokk-borderWidth-thin) solid
+      var(--dokk-semantic-surfaceContainerHigh);
     background: var(--dokk-semantic-surface);
   }
 
@@ -103,6 +113,8 @@
 
   .dokk-composer__actions {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
+    gap: var(--dokk-spacing-sm);
   }
 </style>

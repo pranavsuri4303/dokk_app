@@ -1,6 +1,6 @@
 <script lang="ts">
   import Sidebar from './Sidebar.svelte';
-  import Icon from '../atoms/Icon.svelte';
+  import IconButton from '../atoms/IconButton.svelte';
   import { sidebar } from '$stores/sidebar.svelte';
 
   type ChatItem = {
@@ -51,13 +51,15 @@
   />
 
   <main class="dokk-shell__main">
-    <button
-      class="dokk-shell__menu-btn"
-      onclick={() => sidebar.toggleMobile()}
-      aria-label="Open sidebar"
-    >
-      <Icon name="menu" size="md" />
-    </button>
+    <div class="dokk-shell__menu-btn">
+      <IconButton
+        icon="menu"
+        label="Open sidebar"
+        variant="secondary"
+        size="lg"
+        onclick={() => sidebar.toggleMobile()}
+      />
+    </div>
     {@render children?.()}
   </main>
 </div>
@@ -86,21 +88,6 @@
     top: var(--dokk-spacing-sm);
     left: var(--dokk-spacing-sm);
     z-index: calc(var(--dokk-zIndex-sticky) - 1);
-    width: var(--dokk-hitTarget-web);
-    height: var(--dokk-hitTarget-web);
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--dokk-radius-md);
-    border: none;
-    background: var(--dokk-semantic-surface);
-    color: var(--dokk-semantic-onSurface);
-    cursor: pointer;
-    box-shadow: var(--dokk-elevation-shadow-level1);
-    transition: background-color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard);
-  }
-
-  .dokk-shell__menu-btn:hover {
-    background: var(--dokk-semantic-surfaceRaised);
   }
 
   @media (max-width: 768px) {

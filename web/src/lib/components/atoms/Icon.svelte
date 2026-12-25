@@ -7,10 +7,12 @@
 
   let {
     name,
-    size = 'md'
+    size = 'md',
+    tone = 'default'
   }: {
     name: DokkIconName;
     size?: 'sm' | 'md' | 'lg' | 'xl' | 'display';
+    tone?: 'default' | 'muted' | 'accent' | 'danger' | 'success' | 'warning';
   } = $props();
 
   const nodes = $derived(dokkIconNodes[name] ?? []);
@@ -41,6 +43,7 @@
   <svg
     class="dokk-icon"
     data-size={size}
+    data-tone={tone}
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
@@ -58,6 +61,23 @@
 <style>
   .dokk-icon {
     flex-shrink: 0;
+    color: inherit;
+  }
+
+  .dokk-icon[data-tone='muted'] {
+    color: var(--dokk-semantic-onSurfaceMuted);
+  }
+  .dokk-icon[data-tone='accent'] {
+    color: var(--dokk-semantic-accent);
+  }
+  .dokk-icon[data-tone='danger'] {
+    color: var(--dokk-color-danger-400);
+  }
+  .dokk-icon[data-tone='success'] {
+    color: var(--dokk-color-success-400);
+  }
+  .dokk-icon[data-tone='warning'] {
+    color: var(--dokk-color-warning-400);
   }
 
   .dokk-icon[data-size='sm'] {

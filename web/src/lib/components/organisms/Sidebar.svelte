@@ -1,6 +1,7 @@
 <script lang="ts">
   import Button from '../atoms/Button.svelte';
   import Icon from '../atoms/Icon.svelte';
+  import IconButton from '../atoms/IconButton.svelte';
   import Divider from '../atoms/Divider.svelte';
   import Spinner from '../atoms/Spinner.svelte';
   import SidebarItem from '../molecules/SidebarItem.svelte';
@@ -53,13 +54,16 @@
 >
   <nav class="dokk-sidebar__inner">
     <section class="dokk-sidebar__top">
-      <button
-        class="dokk-sidebar__toggle"
-        onclick={() => sidebar.toggle()}
-        aria-label={sidebar.expanded ? 'Collapse sidebar' : 'Expand sidebar'}
-      >
-        <Icon name={sidebar.expanded ? 'chevronLeft' : 'chevronRight'} size="md" />
-      </button>
+      <div class="dokk-sidebar__toggle">
+        <IconButton
+          icon={sidebar.expanded ? 'panelLeft' : 'panelRight'}
+          label={sidebar.expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+          variant="ghost"
+          size="lg"
+          pressed={!sidebar.expanded}
+          onclick={() => sidebar.toggle()}
+        />
+      </div>
 
       {#if sidebar.expanded}
         <div class="dokk-sidebar__new-chat">
@@ -88,10 +92,15 @@
           <span class="dokk-sidebar__empty-text">Loading chats…</span>
         </div>
       {:else if chatsError && chats.length === 0}
-        <div class="dokk-sidebar__empty dokk-sidebar__empty--error" role="alert">
+        <div
+          class="dokk-sidebar__empty dokk-sidebar__empty--error"
+          role="alert"
+        >
           <span class="dokk-sidebar__empty-text">Couldn’t load chats</span>
           {#if onretrychats}
-            <Button variant="ghost" size="sm" onclick={onretrychats}>Retry</Button>
+            <Button variant="ghost" size="sm" onclick={onretrychats}
+              >Retry</Button
+            >
           {/if}
         </div>
       {:else if chats.length === 0 && sidebar.expanded}
@@ -152,8 +161,10 @@
     min-width: var(--dokk-layout-sidebar-minWidth);
     max-width: var(--dokk-layout-sidebar-maxWidth);
     background: var(--dokk-semantic-surface);
-    border-right: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surfaceContainerHigh);
-    transition: width var(--dokk-motion-duration-medium) cubic-bezier(0.22, 1, 0.36, 1);
+    border-right: var(--dokk-borderWidth-thin) solid
+      var(--dokk-semantic-surfaceContainerHigh);
+    transition: width var(--dokk-motion-duration-medium)
+      cubic-bezier(0.22, 1, 0.36, 1);
     overflow: hidden;
     z-index: var(--dokk-zIndex-sticky);
   }
@@ -181,21 +192,7 @@
 
   .dokk-sidebar__toggle {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--dokk-radius-md);
-    border: none;
-    background: transparent;
-    color: var(--dokk-comp-sidebar-item-fg);
-    cursor: pointer;
     align-self: flex-end;
-    transition: background-color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard);
-  }
-
-  .dokk-sidebar__toggle:hover {
-    background: var(--dokk-comp-sidebar-item-hover-bg);
   }
 
   .dokk-sidebar[data-expanded='false'] .dokk-sidebar__toggle {
@@ -266,7 +263,8 @@
       top: 0;
       z-index: var(--dokk-zIndex-overlay);
       transform: translateX(-100%);
-      transition: transform var(--dokk-motion-duration-medium) cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform var(--dokk-motion-duration-medium)
+        cubic-bezier(0.22, 1, 0.36, 1);
       box-shadow: var(--dokk-elevation-shadow-level3);
     }
 

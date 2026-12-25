@@ -6,18 +6,20 @@
     value = $bindable(''),
     placeholder = 'Search',
     ariaLabel = 'Search',
+    label = '',
     oninput
   }: {
     value?: string;
     placeholder?: string;
     ariaLabel?: string;
+    label?: string;
     oninput?: (e: Event) => void;
   } = $props();
 </script>
 
-<div class="dokk-search">
+<div class="dokk-search" data-labeled={label.length > 0}>
   <Icon name="search" size="sm" />
-  <Input type="search" bind:value {placeholder} {ariaLabel} {oninput} />
+  <Input type="search" bind:value {placeholder} {ariaLabel} {label} {oninput} />
 </div>
 
 <style>
@@ -25,18 +27,43 @@
     position: relative;
     display: flex;
     align-items: center;
+    align-self: start;
     width: 100%;
   }
 
   .dokk-search :global(.dokk-icon) {
     position: absolute;
+    top: 50%;
     left: var(--dokk-component-input-padding-x);
+    transform: translateY(-50%);
     pointer-events: none;
     color: var(--dokk-comp-input-placeholder-fg);
     z-index: 1;
   }
 
+  .dokk-search[data-labeled='true'] :global(.dokk-icon) {
+    top: auto;
+    bottom: var(--dokk-spacing-sm);
+    left: var(--dokk-spacing-md);
+    transform: none;
+  }
+
   .dokk-search :global(.dokk-input-wrap) {
-    padding-left: calc(var(--dokk-component-input-padding-x) + var(--dokk-iconSize-sm) + var(--dokk-spacing-sm));
+    padding-left: calc(
+      var(--dokk-component-input-padding-x) + var(--dokk-iconSize-sm) +
+        var(--dokk-spacing-sm)
+    );
+  }
+
+  .dokk-search[data-labeled='true'] :global(.dokk-input-wrap) {
+    padding-left: calc(
+      var(--dokk-spacing-md) + var(--dokk-iconSize-sm) + var(--dokk-spacing-sm)
+    );
+  }
+
+  .dokk-search[data-labeled='true'] :global(.dokk-input__label) {
+    left: calc(
+      var(--dokk-spacing-md) + var(--dokk-iconSize-sm) + var(--dokk-spacing-sm)
+    );
   }
 </style>

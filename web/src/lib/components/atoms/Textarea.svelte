@@ -1,4 +1,6 @@
 <script lang="ts">
+  const uid = $props.id();
+
   let {
     value = $bindable(''),
     placeholder = '',
@@ -7,6 +9,7 @@
     size = 'sm',
     id = '',
     name = '',
+    label = '',
     ariaLabel = '',
     rows = 3,
     oninput,
@@ -20,12 +23,18 @@
     size?: 'xs' | 'sm' | 'md' | 'lg';
     id?: string;
     name?: string;
+    label?: string;
     ariaLabel?: string;
     rows?: number;
     oninput?: (e: Event) => void;
     onblur?: (e: Event) => void;
     onkeydown?: (e: KeyboardEvent) => void;
   } = $props();
+
+  const inputId = $derived(id || uid);
+  const labeled = $derived(label.length > 0);
+  const filled = $derived(value.length > 0);
+  const fieldPlaceholder = $derived(labeled ? placeholder || ' ' : placeholder);
 </script>
 
 <div
@@ -33,21 +42,26 @@
   data-invalid={invalid}
   data-disabled={disabled}
   data-size={size}
+  data-labeled={labeled}
+  data-filled={filled}
 >
   <textarea
     class="dokk-textarea"
-    {id}
+    id={inputId}
     {name}
     bind:value
-    {placeholder}
+    placeholder={fieldPlaceholder}
     {disabled}
     {rows}
-    aria-label={ariaLabel || undefined}
+    aria-label={labeled ? undefined : ariaLabel || undefined}
     aria-invalid={invalid}
-    oninput={oninput}
-    onblur={onblur}
-    onkeydown={onkeydown}
+    {oninput}
+    {onblur}
+    {onkeydown}
   ></textarea>
+  {#if labeled}
+    <label class="dokk-textarea__label" for={inputId}>{label}</label>
+  {/if}
 </div>
 
 <style>
@@ -55,30 +69,45 @@
     display: flex;
     width: 100%;
     min-height: calc(var(--dokk-controlSize-sm-height) * 2);
-    padding: var(--dokk-controlSize-sm-padding-y) var(--dokk-controlSize-sm-padding-x);
+    padding: var(--dokk-controlSize-sm-padding-y)
+      var(--dokk-controlSize-sm-padding-x);
     border-radius: var(--dokk-radius-md);
     border: var(--dokk-borderWidth-thin) solid var(--dokk-comp-input-border);
     background: var(--dokk-comp-input-bg);
     transition:
-      border-color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard),
-      box-shadow var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard);
+      border-color var(--dokk-motion-duration-short)
+        var(--dokk-motion-easing-standard),
+      box-shadow var(--dokk-motion-duration-short)
+        var(--dokk-motion-easing-standard);
   }
 
   .dokk-textarea-wrap[data-size='xs'] {
-    padding: var(--dokk-controlSize-xs-padding-y) var(--dokk-controlSize-xs-padding-x);
+    padding: var(--dokk-controlSize-xs-padding-y)
+      var(--dokk-controlSize-xs-padding-x);
   }
 
   .dokk-textarea-wrap[data-size='md'] {
-    padding: var(--dokk-controlSize-md-padding-y) var(--dokk-controlSize-md-padding-x);
+    padding: var(--dokk-controlSize-md-padding-y)
+      var(--dokk-controlSize-md-padding-x);
   }
 
   .dokk-textarea-wrap[data-size='lg'] {
-    padding: var(--dokk-controlSize-lg-padding-y) var(--dokk-controlSize-lg-padding-x);
+    padding: var(--dokk-controlSize-lg-padding-y)
+      var(--dokk-controlSize-lg-padding-x);
+  }
+
+  .dokk-textarea-wrap[data-labeled='true'] {
+    position: relative;
+    min-height: calc(var(--dokk-spacing-xxl) * 2 + var(--dokk-spacing-md));
+    padding: var(--dokk-spacing-lg) var(--dokk-spacing-md)
+      var(--dokk-spacing-sm);
+    border-radius: var(--dokk-radius-lg);
   }
 
   .dokk-textarea-wrap:focus-within {
     border-color: var(--dokk-comp-input-focus-border);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--dokk-comp-input-focus-border) 25%, transparent);
+    box-shadow: 0 0 0 2px
+      color-mix(in srgb, var(--dokk-comp-input-focus-border) 25%, transparent);
   }
 
   .dokk-textarea-wrap[data-invalid='true'] {
@@ -106,7 +135,42 @@
     color: var(--dokk-comp-input-placeholder-fg);
   }
 
+  .dokk-textarea-wrap[data-labeled='true'] .dokk-textarea::placeholder {
+    color: transparent;
+  }
+
+  .dokk-textarea-wrap[data-labeled='true']:focus-within
+    .dokk-textarea::placeholder {
+    color: var(--dokk-comp-input-placeholder-fg);
+  }
+
   .dokk-textarea:disabled {
     cursor: not-allowed;
+  }
+
+  .dokk-textarea__label {
+    position: absolute;
+    left: var(--dokk-spacing-md);
+    top: var(--dokk-spacing-md);
+    font: var(--dokk-style-body);
+    color: var(--dokk-comp-input-placeholder-fg);
+    pointer-events: none;
+    transition:
+      top var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard),
+      color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard),
+      font-size var(--dokk-motion-duration-short)
+        var(--dokk-motion-easing-standard);
+  }
+
+  .dokk-textarea-wrap[data-labeled='true']:focus-within .dokk-textarea__label,
+  .dokk-textarea-wrap[data-labeled='true'][data-filled='true']
+    .dokk-textarea__label {
+    top: var(--dokk-spacing-xs);
+    font: var(--dokk-style-caption);
+    color: var(--dokk-semantic-onSurfaceMuted);
+  }
+
+  .dokk-textarea-wrap[data-invalid='true'] .dokk-textarea__label {
+    color: var(--dokk-color-danger-400);
   }
 </style>
