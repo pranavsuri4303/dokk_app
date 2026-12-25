@@ -267,7 +267,12 @@ mod tests {
         assert_eq!(updated.name, rec.name);
         assert_eq!(updated.url, "https://mcp.example.test/v2");
         assert_eq!(updated.config, Some(json!({"headers": {"X-Test": "1"}})));
-        assert_eq!(updated.created_at, rec.created_at);
+        // timestamptz stores microseconds — compare at the DB's precision
+        // (Linux Utc::now() carries nanoseconds; macOS does not).
+        assert_eq!(
+            updated.created_at.timestamp_micros(),
+            rec.created_at.timestamp_micros()
+        );
         assert!(updated.updated_at >= rec.updated_at);
     }
 
