@@ -32,13 +32,12 @@ text. Never modify `vendor/`.
   (module structure, new seams, nonsensical vendor behavior needing a root fix) →
   STOP and escalate to the operator with options; never symptom-patch into a bigger
   problem later.
-- **Style (user directive 2026-12-23):** lean comments — why over what, no
-  restated signatures, no essay headers. Existing bloat is TD-1, not a lane
-  blocker; new code is lean from the first commit. **Never strip API docs
-  (`# Errors`, `# Panics`, safety) to meet the density cap** — trim verbose
-  prose/restated signatures instead; split children inherit the parent's
-  docs (Phase R retro F1: lanes stripped `# Errors` to hit ≤0.30 and added
-  blanket `missing_errors_doc` allows — a refactor regression, not lean style).
+- **Style:** comments follow the keep-list in root `AGENTS.md`. Keep legal
+  headers, foreign/vendor/protocol constraints, real public API contract docs,
+  and issue/RFC links. Kill narration, banners, lane playbooks, and restated
+  signatures. Keep real public `# Errors` / `# Panics` / safety docs. Do not
+  strip those to hit the density cap (Phase R retro F1). Empty stub `# Errors`
+  that only restate Always Unimplemented are not API contracts.
 
 ## Lane invariants
 

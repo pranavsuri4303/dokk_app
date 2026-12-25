@@ -1,5 +1,7 @@
 # CLAUDE.md — Dokk engineering playbook
 
+Harness-agnostic entry: [`AGENTS.md`](AGENTS.md). Nested crate cards live next to the code they own. This file stays the Claude Code playbook and the home of the five API contract rules.
+
 Dokk is an open-source (MIT) AI workspace. Binding scope:
 `docs/plans/scope-2026-12-23-full-stack.md` as amended by
 `docs/plans/scope-2026-12-24-open-source.md` — owned Rust server, owned
@@ -9,9 +11,9 @@ native apps follow on the same core. Open WebUI v0.14.3
 (`vendor/open-webui`, SHA `dd63cdd5`) is the behavioral reference; copying
 material where it saves time is authorized with notices (`docs/legal.md`);
 `vendor/` stays unmodified and unshipped. Phase R (architecture refactor)
-is complete — live reference: `docs/architecture.md`. Next phase: owned
-Rust server (scope Step 3), with a cross-platform design-system spike
-ahead of the web app. Native-everywhere remains the platform goal
+is complete — live reference: `docs/architecture.md`. The owned server and
+web app exist; remaining product work is parity, cutover, and UI quality.
+Native-everywhere remains the platform goal
 (`docs/plans/scope-2026-12-23-native-everywhere.md`). The five contract
 rules are the v1 baseline for the internal client↔owned-server API;
 evolution follows the amendment (versioned cited slices, never invented
@@ -28,7 +30,7 @@ OWUI v0.14.3 is the behavioral reference, not a runtime dependency. Crates:
 (macOS-only gix/PTY/Ollama) · `dokk-cli` (binary `dokk`). Design system:
 `design/tokens.json` → `scripts/gen-tokens.py` → `DokkTheme.swift` + `tokens.css`.
 The agentic loop, RAG, MCP, and subagents run **server-side** (rules 3/5); clients never
-orchestrate them. (The superseded Path A "never rebuild the server" stance is dead.)
+orchestrate them. Dokk owns the server; Path A is historical only.
 
 ## The 5 mandatory Open WebUI v0.14.3 API contract rules
 

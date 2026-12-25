@@ -28,6 +28,7 @@ build/
 # Editors
 .vscode/
 .idea/
+.cursor/
 
 # Claude Code agent worktrees (per-lane isolation; removed after merge)
 .claude/worktrees/

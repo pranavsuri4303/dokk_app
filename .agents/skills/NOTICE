@@ -1,0 +1,4 @@
+Vendored skills
+
+- svelte-core-bestpractices and svelte-code-writer: copied from https://github.com/sveltejs/ai-tools (MIT). LICENSE files sit next to each skill.
+- dokk-* skills are original to this repo.

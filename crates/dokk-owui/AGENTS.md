@@ -1,57 +1,52 @@
-# dokk-owui — pure-Rust Open WebUI v0.14.3 client
+# dokk-owui — OWUI-compatible client
 
-## Ownership
+Authority: root [`AGENTS.md`](../../AGENTS.md) > [`docs/agents/_invariants.md`](../../docs/agents/_invariants.md) > this file.
 
-This crate owns the typed REST + realtime client for the self-hosted rocket-server.
-Every domain lane (J2 `owui-coder`) works here first: contract slice, wire types,
-and mock-transport wire-shape tests. No other crate depends on `dokk-owui` internals
-— consumers go through the public `OwuiClient` API.
+Typed REST + socket.io client for any OWUI-shaped server (`dokk-server` or the interim reference host). WASM-ready. No UniFFI.
 
-## Key seams (read before starting)
+## Read first
 
-- **`src/resources/`** — per-domain REST clients. One file per domain (invariant R1).
-  Exemplars: `chats.rs` (list + paginated get + DAG types), `models.rs` (minimal CRUD),
-  `knowledge.rs` (paginated list). Every other domain file is an R6 stub.
-- **`src/auth.rs`** — PKCE native-client session flow (rule 2). `AuthSource::ApiKey`
-  for REST only; `AuthSource::Session` for everything realtime+completions.
-- **`src/completions.rs`** — SSE streaming (`stream_sse`, `CompletionRequest`, `ChatChunk`).
-  Rule 3: `chat_id`, `id`, `stream: true`, plus `session_id` (socket.io `sid`), never fabricated.
-- **`src/realtime.rs`** — `RealtimeTransport` trait + `EventEnvelope` / `RealtimeEvent` types.
-  CONNECT auth, `events` envelope, sequence tracking. Lane 1.1 wiring.
-- **`src/socketio.rs`** — R6 stub for `socketio-next =0.2.1` (spike verdict). Concrete
-  client behind `RealtimeTransport`; Lane 1.1 owns this file.
-- **`src/transport.rs`** — `Transport` trait (async, object-safe, WASM-ready).
-  `HttpTransport` is `#[cfg(not(target_arch = "wasm32"))]`.
-- **`src/mock.rs`** — `MockTransport` with scripted responses, route-aware auth guard,
-  and chunked stream mock for SSE tests.
-- **`src/lib.rs`** — `OwuiClient` with domain accessors (`client.chats()`, etc.).
-  Frozen after Phase 0 (R2): integrator-only. New domains add stub accessors in
-  `lib.rs` → stop, message integrator.
+- `src/client.rs` — `OwuiClient`
+- `src/auth/` — PKCE, refresh, loopback
+- `src/transport/` — `Transport` trait
+- `src/completions/` — rule-3 request + SSE
+- `src/socketio/` — native realtime
+- `src/resources/chats.rs` — implemented resource exemplar
+- `docs/api/domains/<domain>.json` via jq, never the aggregate whole
 
-## Exemplar file paths for new domain work
+## Own
 
-- New resource: copy `src/resources/models.rs` + its tests.
-- Wire-shape tests: copy the mock-transport pattern in `src/lib.rs` tests
-  (`stream_completion_end_to_end_offline`) and `src/resources/chats.rs` tests.
-- New stub: copy `src/resources/activity.rs` (single `NotImplemented` method).
+`src/resources/<domain>/**`, matching wire tests, `docs/api/domains/<domain>.json`.
+
+## Never touch
+
+`src/lib.rs`, `src/resources/mod.rs`, `Cargo.toml`, `dokk-core`, `apple/`, `vendor/`.
+
+## Seams
+
+- Layers: domain (`dokk-domain` re-exports) ← application (`client`, `resources`, `completions`) ← infrastructure (`transport`, `auth`, `socketio`, `mock`).
+- DAG flatten lives in `dokk-domain`; this crate re-exports it.
+- `sk-` keys are REST-only. Realtime takes session tokens.
+- `session_id` is the socket.io sid, omitted when no socket exists, never fabricated.
+- New resource: copy `src/resources/models.rs`. Stub: `src/resources/activity.rs`.
+- Native-only code is `#[cfg(not(target_arch = "wasm32"))]`.
 
 ## Gates
 
 ```sh
-source "$HOME/.cargo/env"
-cargo test -p dokk-owui                    # crate-specific tests
-cargo clippy -p dokk-owui -- -D warnings   # pedantic lint
-cargo check -p dokk-owui --target wasm32-unknown-unknown  # WASM readiness (R7)
-cargo fmt --all -- --check                 # from repo root
+cargo test -p dokk-owui
+cargo clippy -p dokk-owui --all-targets -- -D warnings
+cargo check -p dokk-owui --target wasm32-unknown-unknown
+make contract-check
+make check
 ```
 
-## Stop conditions
+## Stop
 
-- **Frozen files (R2):** `src/lib.rs` (accessor additions), `Cargo.toml` (new deps).
-  Message the integrator — never edit. `src/resources/mod.rs` is integrator-only
-  after Phase 0.7.
-- **`vendor/`:** immutable. Read-only mining for contract citations; never modify.
-- **No `todo!()` / `unimplemented!()`:** stubs return `OwuiError::NotImplemented`
-  with the owning lane named in the hint (R6).
-- **No secrets (R9):** zero tokens/keys in fixtures, errors, or logs.
-- **No unsafe:** `#![forbid(unsafe_code)]` at crate root.
+- Frozen wiring or new dependency → integrator.
+- Field not in the contract slice → do not invent it.
+- Stubs return `OwuiError::NotImplemented` naming the owner (R6). Never `todo!()`.
+
+## Security
+
+`#![forbid(unsafe_code)]`. Zero tokens in fixtures, errors, or logs (R9).

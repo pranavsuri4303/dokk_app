@@ -1,53 +1,43 @@
-# dokk-local — macOS-only local power tools (`#[cfg(target_os = "macos")]`)
+# dokk-local — macOS-only tools
 
-## Ownership
+Authority: root [`AGENTS.md`](../../AGENTS.md) > [`docs/agents/_invariants.md`](../../docs/agents/_invariants.md) > this file.
 
-This crate owns Mac-native tools that exist only in the app: local git repo
-browsing via `gix`, a native PTY terminal via `portable-pty`, and direct Ollama
-offline fallback. `dokk-local` is macOS-only by design — every module is gated
-behind `cfg(target_os = "macos")`, so the crate compiles as an empty shell on
-other targets.
+Leaf crate: `gix` browsing, `portable-pty`, local Ollama. Empty shell off macOS.
 
-## Key seams (read before starting)
+## Read first
 
-- **`src/git.rs`** — `RepoBrowser` wrapping `gix` 0.73. `open(path)`,
-  `status()` (→ `Result<Vec<FileStatus>, LocalError>`), `branches()`,
-  `log(limit)`, `diff_worktree(path)`. Owned by Phase 3 (M3/M4).
-- **`src/pty.rs`** — `PtySession` wrapping `portable-pty` 0.9. `spawn(...)`,
-  `resize(cols, rows)`, `read(buf)` / `write(bytes)`, `try_wait()`
-  (→ `Result<Option<ExitStatus>, LocalError>`), `kill()`. Owned by
-  Phase 3 PTY terminal UI lane.
-- **`src/ollama.rs`** — `OllamaClient` at `http://localhost:11434`. `list_models()`,
-  `chat_stream()`, SSE chunk parsing. Used as fallback when rocket-server is
-  unreachable (Phase 3 M3/M4).
-- **`src/error.rs`** — `LocalError`: Io, Git, Pty, Ollama variants.
-- **`tests/pty_echo.rs`** — PTY integration test (env-gated, requires macOS + TTY).
+- `src/git.rs`
+- `src/pty.rs`
+- `src/ollama.rs`
+- `src/error.rs`
 
-## Exemplar file paths for new domain work
+## Own
 
-- New local tool module: copy `src/ollama.rs` pattern (struct with async methods
-  behind `cfg(target_os = "macos")`).
-- Integration tests: `tests/` directory, env-gated with explicit skip.
-- FFI wiring (Phase 3): add flat record types to `dokk-core` via integrator
-  (dokk-local never exposes its own FFI — it feeds through dokk-core's flat
-  types, per P3).
+`crates/dokk-local/src/**` and tests.
+
+## Never touch
+
+Other crates, UniFFI, `vendor/`. Do not add macOS-only deps to the workspace shared graph.
+
+## Seams
+
+- Every module is `#[cfg(target_os = "macos")]`.
+- HTTP to Ollama uses rustls, never native-tls/openssl.
+- FFI needs flat records from `dokk-core`; this crate exposes no UniFFI.
 
 ## Gates
 
 ```sh
-source "$HOME/.cargo/env"
-cargo test -p dokk-local                    # unit tests (PTY integration test env-gated)
-cargo clippy -p dokk-local -- -D warnings   # pedantic lint
-cargo fmt --all -- --check                  # from repo root
+cargo test -p dokk-local
+cargo clippy -p dokk-local --all-targets -- -D warnings
+make check
 ```
 
-## Stop conditions
+## Stop
 
-- **Mac-only by design:** every module is `#[cfg(target_os = "macos")]`. Never add
-  cross-platform deps or leak macOS types into `dokk-owui` or `dokk-core` internals.
-- **No `todo!()` / `unimplemented!()`:** stubs return `LocalError` (R6).
-- **No secrets (R9):** never hardcode paths, keys, or tokens.
-- **Frozen files (R2):** `Cargo.toml` (deps). Message the integrator for new
-  crate dependencies.
-- **Never depend on `dokk-owui` internals:** `dokk-local` is a leaf crate consumed
-  by `dokk-core` / CLI at the application layer, not a peer of the OWUI client.
+- New dependency → integrator (`Cargo.toml` frozen).
+- Cross-platform types leaking into `dokk-owui` / `dokk-core` → stop.
+
+## Security
+
+No secrets, tokens, or machine-specific absolute paths in code or fixtures (R9).

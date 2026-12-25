@@ -1,0 +1,53 @@
+# web — SvelteKit app
+
+Authority: root [`AGENTS.md`](../AGENTS.md) > [`docs/agents/_invariants.md`](../docs/agents/_invariants.md) > this file.
+
+Browser client for the owned server. REST + `/ws/socket.io`. No client-side agent loop.
+
+## Read first
+
+- `src/lib/api/http.ts` — fetch wrapper
+- `src/lib/api/socketio.ts` — realtime
+- `src/lib/stores/{auth,chat,realtime}.svelte.ts`
+- `src/lib/components/` — atoms / molecules / organisms
+- `src/routes/gallery/+page.svelte` — component and variant viewing page
+- `src/lib/stores/theme.svelte.ts` — five dark themes via `data-theme`
+- `design/generated/tokens.css`
+- `src/lib/icons/catalog.ts` — generated Lucide catalog; do not hand-edit
+
+## Own
+
+`web/src/**`, `web/tests/**`.
+
+## Never touch
+
+`vendor/`, generated `tokens.css` by hand, server crates.
+
+## Seams
+
+- Same-origin proxy to the owned server. Do not log secrets.
+- `session_id` on completions is the socket sid when a socket exists.
+- Tokens from `tokens.css` only. Missing token → design-system.
+- Icons from `Icon.svelte` and the generated Lucide catalog only.
+- Dark is the default (`html.dark`). Theme ids: `zinc` (default), `graphite`, `slate`, `ember`, `tide`.
+- Interactive overlays use Bits UI, styled with the same scoped `dokk-*` CSS as the other components.
+- Follow `.agents/skills/dokk-ui/SKILL.md`.
+- Chat history is a DAG; flatten before rendering a thread.
+
+## Gates
+
+```sh
+make web-check
+```
+
+From `web/`: `npm run build`, `npm run check`, `npm run lint`, `npm test`.
+
+## Stop
+
+- New dependency → ask first.
+- Contract field not in `docs/api/domains/` → do not invent it.
+- P4: loading/empty/error, cancellation, keyboard, a11y.
+
+## Security
+
+Zero tokens in source, logs, or Playwright fixtures (R9).
