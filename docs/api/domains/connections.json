@@ -1,0 +1,392 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: connections",
+    "version": "0.14.3-slice.connections.1",
+    "description": "HAND-CURATED domain slice mined from the SHA-pinned vendor source (v0.14.3, dd63cdd5). Structure mirrors docs/api/openapi-subset.json. SCOPE: Dokk-native per-user provider-connector CRUD over the `connections` table (migration 0001: id, user_id FK, kind CHECK IN ('openai','ollama','mcp'), url, key_hash, config jsonb). The vendor has NO /api/v1/connections router: provider connections are admin Config lists — OpenAI OPENAI_API_BASE_URLS / OPENAI_API_KEYS / OPENAI_API_CONFIGS (backend/open_webui/routers/openai.py:506-558) and Ollama OLLAMA_BASE_URLS / OLLAMA_API_CONFIGS (backend/open_webui/routers/ollama.py:275-345) — and MCP/tool connectors live in tool_server.connections (backend/open_webui/routers/configs.py:325-410). Field names and validation derive from the vendor connection forms: ConnectionVerificationForm {url, key, config} (routers/openai.py:1028-1032; routers/ollama.py:232-236), ToolServerConnection {url, path, type, auth_type, forward_cookies, headers, key, config, info} (routers/configs.py:325-336), ImageConnection {id, name, type, url, key, config} (routers/images.py:245-253); connection ids are server-generated uuids (utils/images/connections.py:106-108). Every path here is Dokk-native (x-dokk-note on each op) because the vendor has no per-user equivalent; Dokk normalizes the vendor admin-global connection lists into per-user rows. SECRETS (P6 root fix): keys are write-only — SHA-256 hex stored in key_hash (same at-rest hashing as vendor API keys, models/users.py:966) and NEVER returned; responses expose has_key only. TIMESTAMPS: Dokk timestamptz columns serialize as RFC3339 strings (created_at/updated_at); vendor config-list connections carry no timestamps. DEFERRED (not contracted in this slice): live connectivity probes — vendor POST /openai/verify (routers/openai.py:1028-1121), POST /ollama/verify (routers/ollama.py:232-273), POST /api/v1/configs/connectors/verify (routers/configs.py:542-544) — until a provider-client seam exists. NOT IN SCOPE: the vendor admin config routes GET/POST /api/v1/configs/connections (routers/configs.py:167-190, ENABLE_BASE_MODELS_CACHE bool only) belong to the configs slice.",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet. There is no vendor /api/v1/connections router; /api/v1/connections is a Dokk owned-server surface over the connections table."
+    }
+  ],
+  "paths": {
+    "/api/v1/connections": {
+      "get": {
+        "operationId": "listConnections",
+        "summary": "List the caller's provider connections (keys never returned)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:343-347 (get_tool_servers_config); backend/open_webui/routers/images.py:265-268 (get_config); connection shapes backend/open_webui/routers/configs.py:325-336, backend/open_webui/routers/images.py:245-253",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Owned-server endpoint (AuthUser extractor: Bearer session JWT or sk- API key). Returns only connections whose user_id is the caller, oldest first (created_at ascending). Secrets are never echoed: each item carries has_key instead of key/key_hash. Timestamps are RFC3339 strings.",
+        "x-dokk-note": "Dokk-native per-user CRUD; vendor lists connections admin-globally (configs.py:343-347; images.py:265-268) and has no per-user connections router.",
+        "responses": {
+          "200": {
+            "description": "Caller's connections.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      },
+      "post": {
+        "operationId": "createConnection",
+        "summary": "Create a provider connection (openai | ollama | mcp)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection); backend/open_webui/routers/openai.py:1028-1032 (ConnectionVerificationForm); backend/open_webui/routers/ollama.py:232-236 (ConnectionVerificationForm); backend/open_webui/routers/images.py:245-253 (ImageConnection)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Owned-server endpoint (AuthUser). Body CreateConnectionRequest. kind must be openai|ollama|mcp; url must be non-empty after trimming; config, when present, must be a JSON object; key is optional and write-only. Duplicate (kind, url) for the same user → 409 Conflict. The stored key is sha256(key) hex only; the response never contains the key or its hash.",
+        "x-dokk-note": "Dokk-native endpoint; vendor stores provider connections as admin Config lists (openai.py:511-515, :532-535; ollama.py:284-289, :318-321) and MCP connectors in tool_server.connections (configs.py:339-347). Field names follow the vendor connection forms; key hashing follows vendor API-key hashing (models/users.py:966).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created connection (no secret material).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid kind, empty url, or config present but not a JSON object."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "409": {
+            "description": "A connection with the same (kind, url) already exists for this user."
+          }
+        }
+      }
+    },
+    "/api/v1/connections/{id}": {
+      "get": {
+        "operationId": "getConnection",
+        "summary": "Get one connection the caller owns",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/images.py:245-253 (ImageConnection); backend/open_webui/routers/configs.py:325-336 (ToolServerConnection)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Owned-server endpoint (AuthUser). Returns one ConnectionResponse when the connection exists and belongs to the caller; otherwise 404 (no existence leak for another user's id).",
+        "x-dokk-note": "Dokk-native; vendor has no per-connection lookup route.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/images/connections.py:106"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connection row (no secret material).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "404": {
+            "description": "Connection missing or owned by another user."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteConnection",
+        "summary": "Delete a connection the caller owns",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:350-410 (set_tool_servers_config)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Owned-server endpoint (AuthUser). Deletes the caller's connection and returns bare JSON true. Unknown or other-user ids → 404 (DELETE is scoped by user_id).",
+        "x-dokk-note": "Dokk-native; vendor removes a connection by rewriting the whole admin Config list (configs.py:350-410).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/images/connections.py:106"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bare JSON true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "404": {
+            "description": "Connection missing or owned by another user."
+          }
+        }
+      }
+    },
+    "/api/v1/connections/{id}/update": {
+      "post": {
+        "operationId": "updateConnection",
+        "summary": "Partially update a connection the caller owns",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/openai.py:518-558 (update_config); backend/open_webui/routers/ollama.py:306-345 (update_config); backend/open_webui/routers/configs.py:325-336 (ToolServerConnection)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Owned-server endpoint (AuthUser). Body UpdateConnectionRequest: omitted or null fields stay unchanged; key = \"\" clears the stored key (key_hash → NULL), key = non-empty replaces sha256(key); config must be a JSON object when present; url must be non-empty when present. Duplicate (kind, new url) for the same user → 409. 404 when the connection is missing or owned by another user. id and kind are immutable.",
+        "x-dokk-note": "Dokk-native partial update; vendor updates provider connections by rewriting whole config lists (openai.py:518-558; ollama.py:306-345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/images/connections.py:106"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated connection (no secret material).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty url, or config present but not a JSON object."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "404": {
+            "description": "Connection missing or owned by another user."
+          },
+          "409": {
+            "description": "The new url collides with another connection of the same user and kind."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "ConnectionKind": {
+        "type": "string",
+        "enum": [
+          "openai",
+          "ollama",
+          "mcp"
+        ],
+        "description": "Connector kind. openai and ollama are model-provider connectors; mcp is a tool-server connector (vendor ToolServerConnection.type 'mcp' at routers/configs.py:328).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:328; backend/open_webui/routers/openai.py:506-515; backend/open_webui/routers/ollama.py:275-289",
+        "x-dokk-note": "Dokk's connections.kind CHECK restricts the set to openai|ollama|mcp (migration 0001). The vendor 'openapi' tool-server type is not a Dokk connection kind."
+      },
+      "CreateConnectionRequest": {
+        "type": "object",
+        "required": [
+          "kind",
+          "url"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ConnectionKind"
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Base URL of the provider or connector (e.g. https://api.openai.com/v1, http://localhost:11434, https://mcp.example.com). Stored trimmed.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/openai.py:1029; backend/open_webui/routers/ollama.py:233; backend/open_webui/routers/configs.py:326"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional credential. Write-only: trimmed, SHA-256 hex hashed at rest, never returned. Empty string or null = no key.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/openai.py:1030; backend/open_webui/routers/ollama.py:234; backend/open_webui/routers/configs.py:332",
+            "x-dokk-note": "Dokk deviation: vendor keeps connection keys plaintext in Config (openai.py:514, :534) and returns them in config reads; Dokk stores only connections.key_hash (sha256 hex, vendor API-key precedent models/users.py:966) and exposes has_key."
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Free-form provider/connector settings (vendor api_configs entry / ToolServerConnection.config). 400 when present and not a JSON object.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/openai.py:1032; backend/open_webui/routers/ollama.py:236; backend/open_webui/routers/configs.py:333"
+          }
+        },
+        "x-dokk-note": "Dokk-native request shape assembled from the vendor connection forms; the vendor has no create-connection endpoint."
+      },
+      "UpdateConnectionRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "Replacement base URL; omitted or null = unchanged. Empty after trim → 400.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/openai.py:518-558; backend/open_webui/routers/ollama.py:306-345"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Omitted or null = unchanged. Empty string clears the stored key. Any non-empty value replaces the SHA-256 hash. Never returned.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/openai.py:518-558 (update_config)",
+            "x-dokk-note": "Dokk-native partial-update semantics; vendor rewrites the whole provider config list."
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Omitted or null = unchanged; a JSON object replaces the stored config; any other JSON type → 400.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336"
+          }
+        },
+        "x-dokk-note": "Dokk-native; no vendor equivalent (vendor updates connection lists wholesale)."
+      },
+      "ConnectionResponse": {
+        "type": "object",
+        "description": "A stored provider connection. NEVER carries key, key_hash, or any secret material — has_key signals whether a hash is stored. Timestamps are RFC3339 strings (Dokk timestamptz).",
+        "required": [
+          "id",
+          "user_id",
+          "kind",
+          "url",
+          "config",
+          "has_key",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Server-generated UUID (v7).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/images.py:246; backend/open_webui/utils/images/connections.py:106"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Owner; always the caller.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection)",
+            "x-dokk-note": "Dokk per-user ownership column (connections.user_id, migration 0001); vendor connections are admin-global."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConnectionKind"
+          },
+          "url": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:326; backend/open_webui/routers/images.py:249"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:333; backend/open_webui/routers/images.py:251"
+          },
+          "has_key": {
+            "type": "boolean",
+            "description": "True when a key hash is stored. The key and its hash are NEVER serialized.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:332; backend/open_webui/routers/images.py:250",
+            "x-dokk-note": "Dokk-native: vendor returns plaintext key fields (configs.py:332; images.py:250; openai.py:514); Dokk returns only presence."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC3339 timestamp.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection)",
+            "x-dokk-note": "Dokk timestamptz row lifecycle; vendor config-list connections carry no timestamps."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC3339 timestamp.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection)",
+            "x-dokk-note": "Dokk timestamptz row lifecycle; vendor config-list connections carry no timestamps."
+          }
+        },
+        "x-dokk-note": "Dokk-native response shape. No name field: the connections table has none (labels live in free-form config if needed). key/key_hash are never serialized."
+      }
+    }
+  }
+}
