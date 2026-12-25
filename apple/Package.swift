@@ -21,9 +21,17 @@ let package = Package(
         .iOS(.v17),
     ],
     products: [
+        .library(name: "DokkCore", targets: ["DokkCore"]),
         .library(name: "DokkShared", targets: ["DokkShared"]),
+        .library(name: "DokkBridge", targets: ["DokkBridge"]),
         .executable(name: "DokkMac", targets: ["DokkMac"]),
         .executable(name: "DokkiOS", targets: ["DokkiOS"]),
+    ],
+    dependencies: [
+        .package(
+            url: "https://github.com/pointfreeco/swift-snapshot-testing.git",
+            from: "1.19.7"
+        ),
     ],
     targets: [
         .binaryTarget(
@@ -59,7 +67,10 @@ let package = Package(
         ),
         .testTarget(
             name: "DokkSharedTests",
-            dependencies: ["DokkShared"],
+            dependencies: [
+                "DokkShared",
+                .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+            ],
             path: "Tests/DokkSharedTests"
         ),
     ]
