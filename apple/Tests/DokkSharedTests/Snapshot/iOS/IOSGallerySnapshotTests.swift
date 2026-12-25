@@ -8,7 +8,7 @@
     struct GallerySnapshotTests {
         private static let gallerySize = CGSize(
             width: DokkTheme.Layout.Content.maxWidth,
-            height: DokkTheme.Spacing.xxl * 56)
+            height: DokkTheme.Spacing.xxl * 72)
 
         @Test @MainActor
         func gallery_allComponents() {
