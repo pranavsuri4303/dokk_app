@@ -184,6 +184,19 @@ bypass actor — enforcement for everyone else, self-enforced bar for the train:
 | D5 | Contract evolution: hard-fail now or at first release | hard-fail once a slice ships with a release tag; warning during port |
 | D6 | Pre-commit hook via repo-local `core.hooksPath` (no new tool) | **Yes** — matches gate.sh style |
 
+## Progress log (2026-12-25 wave)
+
+| Item | Status |
+|---|---|
+| P0.1 server-db red (FK fixtures) | ✅ merged main `53d59ba`, CI green on main |
+| P0.2 citations job (vendor depth-1 checkout) | ✅ `chore/stability-wave-1` |
+| P0.3 `make test-db` + merge-bar amendment (CLAUDE.md, _invariants) | ✅ |
+| P1.1 ruleset (operator UI) | ⏳ recipe above, operator action |
+| P1.2 CODEOWNERS / P1.3 pre-commit hook / P1.4 actionlint job / P1.5 PR template / P1.6 prettier gate | ✅ |
+| P2.2 schema snapshot + P2.4 migration safety lint (+ CI `migrations` job) | ✅ |
+| P4.1 dependabot / P4.2 cargo-deny (+ `publish=false` root fix) | ✅ |
+| P2.3 upgrade-path / P2.5 restore drill / P3.x / P4.3+ coverage / TD-11..13 | deferred (release tag / Wave E / next waves) |
+
 ## Rollout order
 
 P0 (green + citations real) → D1 → P1 (protection/hooks/CODEOWNERS) → P2
