@@ -4268,9 +4268,9 @@
         "description": "GET /models/defaults response (no response_model; uppercase keys).",
         "properties": {
           "DEFAULT_FUNCTION_CALLING": {
-            "description": "config models.default_params['function_calling'] (:738); null when unset.",
+            "description": "config models.default_params['function_calling'] (:738); null when unset. The stored value is the mode string 'native' or 'legacy' (src/lib/components/chat/Settings/Advanced/AdvancedParams.svelte:629-639; compared to 'legacy' in utils/middleware.py:2475).",
             "type": [
-              "boolean",
+              "string",
               "null"
             ]
           },

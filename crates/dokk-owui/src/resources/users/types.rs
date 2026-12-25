@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// One user row — Dokk subset of vendor `UserModel` (`models/users.py:194-228`).
 /// `archived_at` is Unix **SECONDS**.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct UserRow {
     pub id: String,
     pub email: String,
@@ -18,6 +19,7 @@ pub struct UserRow {
 /// List-entry row: `UserRow` + group/team id lists
 /// (vendor `UserGroupIdsModel`, `models/users.py:303-305`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct UserListEntry {
     #[serde(flatten)]
     pub user: UserRow,
@@ -27,6 +29,7 @@ pub struct UserListEntry {
 
 /// `GET /api/v1/users/` response (`models/users.py:317-319`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct UserListResponse {
     /// One page (`PAGE_ITEM_COUNT` = 30).
     pub users: Vec<UserListEntry>,
@@ -35,6 +38,7 @@ pub struct UserListResponse {
 
 /// Query parameters for `GET /api/v1/users/`. All fields optional.
 #[derive(Debug, Clone, Default)]
+#[allow(missing_docs)]
 pub struct UserListQuery<'a> {
     pub query: Option<&'a str>,
     pub order_by: Option<&'a str>,
@@ -48,6 +52,7 @@ pub struct UserListQuery<'a> {
 /// `POST /api/v1/users/{user_id}/update` body (`models/users.py:384-401`).
 /// All fields optional; unset fields are omitted from the wire payload.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct UserUpdateForm {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
@@ -65,6 +70,7 @@ pub struct UserUpdateForm {
 ///
 /// `sessions_revoked` appears only in POST responses (`false` always — Dokk has no MFA).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct UserAdminConfig {
     #[serde(rename = "SHOW_ADMIN_DETAILS", skip_serializing_if = "Option::is_none")]
     pub show_admin_details: Option<bool>,

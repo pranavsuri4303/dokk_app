@@ -675,7 +675,7 @@
         "required": ["DEFAULT_MODEL_METADATA", "DEFAULT_FUNCTION_CALLING"],
         "properties": {
           "DEFAULT_MODEL_METADATA": { "type": ["object", "null"], "description": "config models.default_metadata (:737)." },
-          "DEFAULT_FUNCTION_CALLING": { "type": ["boolean", "null"], "description": "config models.default_params['function_calling'] (:738); null when unset." }
+          "DEFAULT_FUNCTION_CALLING": { "type": ["string", "null"], "description": "config models.default_params['function_calling'] (:738); null when unset. The stored value is the mode string 'native' or 'legacy' (src/lib/components/chat/Settings/Advanced/AdvancedParams.svelte:629-639; compared to 'legacy' in utils/middleware.py:2475)." }
         }
       },
       "SubagentsConfigForm": {

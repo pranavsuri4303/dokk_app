@@ -30,11 +30,8 @@ impl FilesResource {
     }
 
     /// List files, 50 per page, newest-updated first (`GET /api/v1/files/`).
-    ///
     /// `page` is 1-indexed (default 1). `content=false` omits `data` on each item.
-    ///
     /// # Errors
-    ///
     /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn list(
         &self,
@@ -52,15 +49,11 @@ impl FilesResource {
     }
 
     /// Upload a file via `multipart/form-data` (`POST /api/v1/files/`).
-    ///
     /// `metadata` is an optional JSON-encoded string (honoured keys: `knowledge_id`,
     /// `file_hash`, `directory_id`, `channel_id`; `routers/files.py:449-499`).
     /// `process` defaults to `true` on the server.
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (400 bad extension/metadata, 413 too large) /
-    /// [`OwuiError::Network`] / [`OwuiError::Decode`].
+    /// [`OwuiError::Http`] (400 bad extension/metadata, 413 too large) / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn upload(
         &self,
         filename: &str,
@@ -92,11 +85,8 @@ impl FilesResource {
     }
 
     /// Search files by glob filename pattern (`GET /api/v1/files/search`).
-    ///
     /// Returns 404 when nothing matches — vendor `routers/files.py:675-679`.
-    ///
     /// # Errors
-    ///
     /// [`OwuiError::Http`] (404 no matches) / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn search(
         &self,
@@ -120,11 +110,8 @@ impl FilesResource {
     }
 
     /// Search the caller's own files by glob pattern (`GET /api/v1/files/user/search`).
-    ///
     /// An empty array is not an error (unlike `search`).
-    ///
     /// # Errors
-    ///
     /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn search_user(
         &self,
@@ -150,11 +137,8 @@ impl FilesResource {
     }
 
     /// Count files (`GET /api/v1/files/count`).
-    ///
     /// Admins see the total across all users; non-admins see only their own.
-    ///
     /// # Errors
-    ///
     /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn count(&self) -> Result<i64, OwuiError> {
         send_json(
@@ -165,9 +149,7 @@ impl FilesResource {
     }
 
     /// Count the caller's own files (`GET /api/v1/files/user/count`).
-    ///
     /// # Errors
-    ///
     /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn count_user(&self) -> Result<i64, OwuiError> {
         send_json(
@@ -178,9 +160,7 @@ impl FilesResource {
     }
 
     /// Delete every file (admin only) (`DELETE /api/v1/files/all`).
-    ///
     /// # Errors
-    ///
     /// [`OwuiError::Http`] (403 not admin) / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn delete_all(&self) -> Result<FileMessageResponse, OwuiError> {
         send_json(
@@ -191,11 +171,8 @@ impl FilesResource {
     }
 
     /// Get one file with `full_text` flag (`GET /api/v1/files/{id}`).
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (404 not found/accessible) / [`OwuiError::Network`] / [`OwuiError::Decode`] /
-    /// [`OwuiError::InvalidInput`] (bad UUID).
+    /// [`OwuiError::Http`] (404 not found/accessible) / [`OwuiError::Network`] / [`OwuiError::Decode`] / [`OwuiError::InvalidInput`] (bad UUID).
     pub async fn get(&self, id: &str) -> Result<FileDetailResponse, OwuiError> {
         validate_uuid(id)?;
         let path = format!("/api/v1/files/{}", encode_path_segment(id));
@@ -207,11 +184,8 @@ impl FilesResource {
     }
 
     /// Delete one file (`DELETE /api/v1/files/{id}`).
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (404 not found/no write access) / [`OwuiError::Network`] / [`OwuiError::Decode`] /
-    /// [`OwuiError::InvalidInput`] (bad UUID).
+    /// [`OwuiError::Http`] (404 not found/no write access) / [`OwuiError::Network`] / [`OwuiError::Decode`] / [`OwuiError::InvalidInput`] (bad UUID).
     pub async fn delete(&self, id: &str) -> Result<FileMessageResponse, OwuiError> {
         validate_uuid(id)?;
         let path = format!("/api/v1/files/{}", encode_path_segment(id));
@@ -223,14 +197,10 @@ impl FilesResource {
     }
 
     /// Poll extraction status (`GET /api/v1/files/{id}/process/status`).
-    ///
     /// JSON poll only (`stream=false`). The SSE stream variant is skipped: it
     /// requires a streaming status type outside the completions module.
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (404) / [`OwuiError::Network`] / [`OwuiError::Decode`] /
-    /// [`OwuiError::InvalidInput`] (bad UUID).
+    /// [`OwuiError::Http`] (404) / [`OwuiError::Network`] / [`OwuiError::Decode`] / [`OwuiError::InvalidInput`] (bad UUID).
     pub async fn process_status(&self, id: &str) -> Result<FileProcessStatus, OwuiError> {
         validate_uuid(id)?;
         let path = format!("/api/v1/files/{}/process/status", encode_path_segment(id));
@@ -242,11 +212,8 @@ impl FilesResource {
     }
 
     /// Get extracted text content (`GET /api/v1/files/{id}/data/content`).
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (404) / [`OwuiError::Network`] / [`OwuiError::Decode`] /
-    /// [`OwuiError::InvalidInput`] (bad UUID).
+    /// [`OwuiError::Http`] (404) / [`OwuiError::Network`] / [`OwuiError::Decode`] / [`OwuiError::InvalidInput`] (bad UUID).
     pub async fn data_content(&self, id: &str) -> Result<FileContentResponse, OwuiError> {
         validate_uuid(id)?;
         let path = format!("/api/v1/files/{}/data/content", encode_path_segment(id));
@@ -258,11 +225,8 @@ impl FilesResource {
     }
 
     /// Replace extracted text and re-index (`POST /api/v1/files/{id}/data/content/update`).
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (400 empty, 404 no access, 413 too large) /
-    /// [`OwuiError::Network`] / [`OwuiError::Decode`] / [`OwuiError::InvalidInput`] (bad UUID).
+    /// [`OwuiError::Http`] (400 empty, 404 no access, 413 too large) / [`OwuiError::Network`] / [`OwuiError::Decode`] / [`OwuiError::InvalidInput`] (bad UUID).
     pub async fn update_data_content(
         &self,
         id: &str,
@@ -282,11 +246,8 @@ impl FilesResource {
     }
 
     /// Rename a file (`POST /api/v1/files/{id}/rename`).
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (400 empty filename, 404 no access) /
-    /// [`OwuiError::Network`] / [`OwuiError::Decode`] / [`OwuiError::InvalidInput`] (bad UUID).
+    /// [`OwuiError::Http`] (400 empty filename, 404 no access) / [`OwuiError::Network`] / [`OwuiError::Decode`] / [`OwuiError::InvalidInput`] (bad UUID).
     pub async fn rename(&self, id: &str, filename: &str) -> Result<FileModel, OwuiError> {
         validate_uuid(id)?;
         let path = format!("/api/v1/files/{}/rename", encode_path_segment(id));

@@ -20,16 +20,16 @@ the source files, not the phantom `impl=0` rows.
 | models | ✅ | ✅ | partial 2/25 (list + detail) | ✅ `list_models` | ✅ list | ✅ picker | ✅ picker |
 | completions | ✅ | ✅ agentic loop server-side | ✅ SSE + rule-3 quad | ✅ send / new-chat | ✅ `ask` (TD-6: REST-only) | ✅ stream | ✅ stream |
 | realtime | ✅ | ✅ socketioxide | ✅ Socket.IO | ✅ subscribe | -- | ✅ via bridge | ✅ `/ws/socket.io` |
-| folders | ✅ | ✅ | ✅ | stub | -- | -- | -- |
-| pins | ✅ | ✅ | ✅ | stub | -- | -- | -- |
-| knowledge | ✅ | ✅ + pgvector retrieval | partial 1/39 (list) | stub | -- | -- | -- |
-| files | ✅ | ✅ | stub | stub | -- | -- | -- |
-| prompts | ✅ | ✅ | stub | stub | -- | -- | -- |
-| tools | ✅ | ✅ | stub | stub | -- | -- | -- |
-| connections | ✅ | ✅ | stub | stub | -- | -- | -- |
-| configs | ✅ | ✅ | stub | stub | -- | -- | -- |
-| groups | ✅ | ✅ | stub | stub | -- | -- | -- |
-| users | ✅ | ✅ admin | stub | stub | -- | -- | -- |
+| folders | ✅ | ✅ | ✅ | partial (list/create/rename/move/delete/expanded) | -- | -- | -- |
+| pins | ✅ | ✅ | ✅ | ✅ list/pin/unpin | -- | -- | -- |
+| knowledge | ✅ | ✅ + pgvector retrieval | partial 1/39 (list) | partial (list) | -- | -- | -- |
+| files | ✅ | ✅ | partial 13/16 (raw-content downloads need response headers) | stub | -- | -- | -- |
+| prompts | ✅ | ✅ | partial 11/16 (rest are server 501 stubs) | stub | -- | -- | -- |
+| tools | ✅ | ✅ | partial 5/7 (tool servers; `/tools/` + specs deferred server-side) | stub | -- | -- | -- |
+| connections | ✅ | ✅ | ✅ 5/5 | stub | -- | -- | -- |
+| configs | ✅ | ✅ | partial 17/32 (rest are server 501 stubs) | stub | -- | -- | -- |
+| groups | ✅ | ✅ | partial 9/12 (rest are server 501 stubs) | stub | -- | -- | -- |
+| users | ✅ | ✅ admin | partial 8/37 (rest are server 501 stubs) | stub | -- | -- | -- |
 | health | ✅ | ✅ | `/health` on `OwuiClient`; resource stub | stub | ✅ `status` | -- | -- |
 
 ## Still stub on the client

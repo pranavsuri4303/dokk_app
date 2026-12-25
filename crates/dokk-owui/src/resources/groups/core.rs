@@ -28,13 +28,10 @@ impl GroupsResource {
     }
 
     /// List groups (`GET /api/v1/groups/`).
-    ///
     /// Pass `share = Some(false)` to filter to non-shared groups (pending DDL —
     /// the owned server returns an empty list until the `groups.data.config.share`
     /// column lands; `routers/groups.py:107-110`).
-    ///
     /// # Errors
-    ///
     /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn list(&self, share: Option<bool>) -> Result<Vec<GroupResponse>, OwuiError> {
         let mut req = TransportRequest::get("/api/v1/groups/", self.auth.clone());
@@ -45,11 +42,8 @@ impl GroupsResource {
     }
 
     /// Create a group (`POST /api/v1/groups/create`). Admin only.
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (403 non-admin, 404 parent not found, 422 invalid),
-    /// [`OwuiError::Network`], [`OwuiError::Decode`].
+    /// [`OwuiError::Http`] (403 non-admin, 404 parent not found, 422 invalid), [`OwuiError::Network`], [`OwuiError::Decode`].
     pub async fn create(&self, form: &GroupCreateForm) -> Result<GroupResponse, OwuiError> {
         let body = serde_json::to_value(form)?;
         send_json(
@@ -60,11 +54,8 @@ impl GroupsResource {
     }
 
     /// Fetch one group (`GET /api/v1/groups/id/{id}`). Admin only.
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (403 non-admin, 404 not found),
-    /// [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
+    /// [`OwuiError::Http`] (403 non-admin, 404 not found), [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
     pub async fn get(&self, id: &str) -> Result<GroupResponse, OwuiError> {
         validate_uuid(id)?;
         let path = format!("/api/v1/groups/id/{}", encode_path_segment(id));
@@ -76,14 +67,10 @@ impl GroupsResource {
     }
 
     /// Fetch group info (`GET /api/v1/groups/id/{id}/info`).
-    ///
     /// Non-admins may call this only for groups they are a member of; non-members
     /// get a 404 (Dokk hides group existence from non-members).
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (404 not found or not a member),
-    /// [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
+    /// [`OwuiError::Http`] (404 not found or not a member), [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
     pub async fn get_info(&self, id: &str) -> Result<GroupInfoResponse, OwuiError> {
         validate_uuid(id)?;
         let path = format!("/api/v1/groups/id/{}/info", encode_path_segment(id));
@@ -95,11 +82,8 @@ impl GroupsResource {
     }
 
     /// Export group with direct member ids (`GET /api/v1/groups/id/{id}/export`). Admin only.
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (403 non-admin, 404 not found),
-    /// [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
+    /// [`OwuiError::Http`] (403 non-admin, 404 not found), [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
     pub async fn export(&self, id: &str) -> Result<GroupExportResponse, OwuiError> {
         validate_uuid(id)?;
         let path = format!("/api/v1/groups/id/{}/export", encode_path_segment(id));
@@ -111,14 +95,10 @@ impl GroupsResource {
     }
 
     /// Update a group (`POST /api/v1/groups/id/{id}/update`). Admin only.
-    ///
     /// `form.parent_group_id` is tri-state: omit to keep, `Some(None)` for root,
     /// `Some(Some(id))` to reparent.
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (403 non-admin, 404 not found, 422 cycle/invalid),
-    /// [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
+    /// [`OwuiError::Http`] (403 non-admin, 404 not found, 422 cycle/invalid), [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
     pub async fn update(
         &self,
         id: &str,
@@ -135,13 +115,9 @@ impl GroupsResource {
     }
 
     /// Add users to a group (`POST /api/v1/groups/id/{id}/users/add`). Admin only.
-    ///
     /// Unknown user ids are silently dropped. Returns updated group.
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (403 non-admin, 404 not found),
-    /// [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
+    /// [`OwuiError::Http`] (403 non-admin, 404 not found), [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
     pub async fn add_users(&self, id: &str, user_ids: &[&str]) -> Result<GroupResponse, OwuiError> {
         validate_uuid(id)?;
         let path = format!("/api/v1/groups/id/{}/users/add", encode_path_segment(id));
@@ -154,11 +130,8 @@ impl GroupsResource {
     }
 
     /// Remove users from a group (`POST /api/v1/groups/id/{id}/users/remove`). Admin only.
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (403 non-admin, 404 not found),
-    /// [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
+    /// [`OwuiError::Http`] (403 non-admin, 404 not found), [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
     pub async fn remove_users(
         &self,
         id: &str,
@@ -175,13 +148,9 @@ impl GroupsResource {
     }
 
     /// Delete a group (`DELETE /api/v1/groups/id/{id}/delete`). Admin only.
-    ///
     /// Also removes all access grants for the group as principal.
-    ///
     /// # Errors
-    ///
-    /// [`OwuiError::Http`] (403 non-admin, 404 not found),
-    /// [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
+    /// [`OwuiError::Http`] (403 non-admin, 404 not found), [`OwuiError::Network`], [`OwuiError::Decode`], [`OwuiError::InvalidInput`].
     pub async fn delete(&self, id: &str) -> Result<bool, OwuiError> {
         validate_uuid(id)?;
         let path = format!("/api/v1/groups/id/{}/delete", encode_path_segment(id));

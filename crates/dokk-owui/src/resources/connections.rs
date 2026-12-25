@@ -12,6 +12,7 @@ use crate::transport::{validate_uuid, HttpMethod, Transport, TransportRequest};
 
 /// A stored provider connection. Keys are never returned; `has_key` signals presence.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConnectionResponse {
     pub id: String,
     pub user_id: String,
@@ -28,6 +29,7 @@ pub struct ConnectionResponse {
 
 /// Body for `POST /api/v1/connections`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct CreateConnectionRequest {
     pub kind: String,
     pub url: String,
@@ -38,9 +40,9 @@ pub struct CreateConnectionRequest {
 }
 
 /// Body for `POST /api/v1/connections/{id}/update`. Omitted fields stay unchanged.
-///
 /// `key: Some("")` clears the stored hash; `key: None` leaves it unchanged.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct UpdateConnectionRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
@@ -52,6 +54,7 @@ pub struct UpdateConnectionRequest {
 
 /// Client for the `connections` domain.
 #[derive(Clone)]
+#[allow(missing_docs)]
 pub struct ConnectionsResource {
     transport: Arc<dyn Transport>,
     auth: AuthSource,
@@ -65,7 +68,6 @@ impl ConnectionsResource {
     }
 
     /// List the caller's connections, oldest first (`GET /api/v1/connections`).
-    ///
     /// # Errors
     /// [`OwuiError::Http`] / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn list(&self) -> Result<Vec<ConnectionResponse>, OwuiError> {
@@ -77,7 +79,6 @@ impl ConnectionsResource {
     }
 
     /// Create a provider connection (`POST /api/v1/connections`).
-    ///
     /// # Errors
     /// [`OwuiError::Http`] (400/409) / [`OwuiError::Network`] / [`OwuiError::Decode`].
     pub async fn create(
@@ -93,7 +94,6 @@ impl ConnectionsResource {
     }
 
     /// Get one connection the caller owns (`GET /api/v1/connections/{id}`).
-    ///
     /// # Errors
     /// [`OwuiError::InvalidInput`] / [`OwuiError::Http`] (404) /
     /// [`OwuiError::Network`] / [`OwuiError::Decode`].
@@ -108,7 +108,6 @@ impl ConnectionsResource {
     }
 
     /// Delete a connection the caller owns (`DELETE /api/v1/connections/{id}`).
-    ///
     /// # Errors
     /// [`OwuiError::InvalidInput`] / [`OwuiError::Http`] (404) /
     /// [`OwuiError::Network`] / [`OwuiError::Decode`].
@@ -123,7 +122,6 @@ impl ConnectionsResource {
     }
 
     /// Partially update a connection (`POST /api/v1/connections/{id}/update`).
-    ///
     /// # Errors
     /// [`OwuiError::InvalidInput`] / [`OwuiError::Http`] (400/404/409) /
     /// [`OwuiError::Network`] / [`OwuiError::Decode`].

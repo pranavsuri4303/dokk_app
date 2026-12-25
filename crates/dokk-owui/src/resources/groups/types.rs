@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 /// Vendor `GroupResponse` (`models/groups.py:104-105`; `routers/groups.py:85-88`).
 /// Timestamps are Unix SECONDS.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct GroupResponse {
     pub id: String,
     pub user_id: String,
@@ -33,6 +34,7 @@ pub struct GroupResponse {
 /// Reduced group view for `/info` — no permissions, data, or meta.
 /// Vendor `GroupInfoResponse` (`models/groups.py:108-116`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct GroupInfoResponse {
     pub id: String,
     pub user_id: String,
@@ -50,6 +52,7 @@ pub struct GroupInfoResponse {
 
 /// Group with direct member ids — vendor `GroupExportResponse` (`routers/groups.py:142-144`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct GroupExportResponse {
     #[serde(flatten)]
     pub group: GroupResponse,
@@ -58,6 +61,7 @@ pub struct GroupExportResponse {
 
 /// Create body — vendor `GroupForm` (`models/groups.py:119-147`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct GroupCreateForm {
     pub name: String,
     pub description: String,
@@ -76,6 +80,7 @@ pub struct GroupCreateForm {
 /// (set to root), `Some(Some(id))` = set parent. Matches the server's
 /// `double_option` deserializer (`types.rs:21-25`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct GroupUpdateForm {
     pub name: String,
     pub description: String,

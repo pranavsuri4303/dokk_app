@@ -31,10 +31,8 @@ impl ConfigsResource {
 
     /// Boot config (`GET /api/config`). Unauthenticated; optional bearer adds
     /// the verified block.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (401 invalid token), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// Http error; network or decode failure.
     pub async fn get_app_config(&self) -> Result<ConfigAppResponse, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -44,10 +42,8 @@ impl ConfigsResource {
     }
 
     /// Dump the full config table (`GET /api/v1/configs/export`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn export(&self) -> Result<ConfigValueMap, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -58,10 +54,8 @@ impl ConfigsResource {
 
     /// Upsert a config dict, then return the full table
     /// (`POST /api/v1/configs/import`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin, 422 bad body), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn import_config(&self, form: ConfigImportForm) -> Result<ConfigValueMap, OwuiError> {
         let body = serde_json::to_value(&form).map_err(|e| OwuiError::Decode(e.to_string()))?;
         send_json(
@@ -73,10 +67,8 @@ impl ConfigsResource {
 
     /// All config keys under a dotted namespace prefix
     /// (`GET /api/v1/configs/namespace/{namespace}`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn get_namespace(&self, namespace: &str) -> Result<ConfigValueMap, OwuiError> {
         let path = format!(
             "/api/v1/configs/namespace/{}",
@@ -91,10 +83,8 @@ impl ConfigsResource {
 
     /// Store the UI section visibility map
     /// (`POST /api/v1/configs/interface/visibility`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin, 422 non-boolean value),
-    /// [`OwuiError::Network`], [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn set_interface_visibility(
         &self,
         form: ConfigVisibilityForm,
@@ -112,10 +102,8 @@ impl ConfigsResource {
     }
 
     /// Read connections config (`GET /api/v1/configs/connections`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn get_connections(&self) -> Result<ConfigConnectionsForm, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -125,10 +113,8 @@ impl ConfigsResource {
     }
 
     /// Update connections config (`POST /api/v1/configs/connections`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin, 422 bad body), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn set_connections(
         &self,
         form: ConfigConnectionsForm,
@@ -142,10 +128,8 @@ impl ConfigsResource {
     }
 
     /// Read code execution config (`GET /api/v1/configs/code_execution`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn get_code_execution(&self) -> Result<ConfigCodeInterpreterForm, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -155,10 +139,8 @@ impl ConfigsResource {
     }
 
     /// Update code execution config (`POST /api/v1/configs/code_execution`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin, 422 bad body), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn set_code_execution(
         &self,
         form: ConfigCodeInterpreterForm,
@@ -172,10 +154,8 @@ impl ConfigsResource {
     }
 
     /// Read models config (`GET /api/v1/configs/models`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn get_models(&self) -> Result<ConfigModelsForm, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -185,10 +165,8 @@ impl ConfigsResource {
     }
 
     /// Update models config (`POST /api/v1/configs/models`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin, 422 bad body), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn set_models(&self, form: ConfigModelsForm) -> Result<ConfigModelsForm, OwuiError> {
         let body = serde_json::to_value(&form).map_err(|e| OwuiError::Decode(e.to_string()))?;
         send_json(
@@ -200,10 +178,8 @@ impl ConfigsResource {
 
     /// Model defaults for use in completions (`GET /api/v1/configs/models/defaults`).
     /// Any verified user.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 pending user), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn get_models_defaults(&self) -> Result<ConfigModelsDefaults, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -213,10 +189,8 @@ impl ConfigsResource {
     }
 
     /// Read subagents config (`GET /api/v1/configs/subagents`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn get_subagents(&self) -> Result<ConfigSubagentsForm, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -226,10 +200,8 @@ impl ConfigsResource {
     }
 
     /// Update subagents config (`POST /api/v1/configs/subagents`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin, 422 bad body), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn set_subagents(
         &self,
         form: ConfigSubagentsForm,
@@ -243,10 +215,8 @@ impl ConfigsResource {
     }
 
     /// Store default prompt suggestions (`POST /api/v1/configs/suggestions`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin, 422 bad body), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn set_suggestions(
         &self,
         form: ConfigSetSuggestionsForm,
@@ -260,10 +230,8 @@ impl ConfigsResource {
     }
 
     /// Read the banner list (`GET /api/v1/configs/banners`). Any verified user.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 pending user), [`OwuiError::Network`],
-    /// [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn get_banners(&self) -> Result<Vec<ConfigBanner>, OwuiError> {
         send_json(
             self.transport.as_ref(),
@@ -273,10 +241,8 @@ impl ConfigsResource {
     }
 
     /// Replace the banner list (`POST /api/v1/configs/banners`). Admin only.
-    ///
     /// # Errors
-    /// [`OwuiError::Http`] (403 non-admin, 422 missing required banner fields),
-    /// [`OwuiError::Network`], [`OwuiError::Decode`].
+    /// 403 non-admin; network or decode failure.
     pub async fn set_banners(
         &self,
         form: ConfigSetBannersForm,

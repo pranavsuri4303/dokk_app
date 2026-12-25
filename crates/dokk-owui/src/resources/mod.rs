@@ -67,13 +67,26 @@ pub use canvases::CanvasesResource;
 pub use channels::ChannelsResource;
 pub use chats::{ChatListEntry, ChatsResource, CHATS_PATH};
 pub use comments::CommentsResource;
-pub use configs::ConfigsResource;
-pub use connections::ConnectionsResource;
+pub use configs::{
+    ConfigAppResponse, ConfigBanner, ConfigCodeInterpreterForm, ConfigConnectionsForm,
+    ConfigFeatures, ConfigImportForm, ConfigModelsDefaults, ConfigModelsForm, ConfigOAuthPublic,
+    ConfigPromptSuggestion, ConfigSetBannersForm, ConfigSetSuggestionsForm, ConfigSubagentsForm,
+    ConfigSuggestionsResponse, ConfigValueMap, ConfigVisibilityForm, ConfigsResource,
+};
+pub use connections::{
+    ConnectionResponse, ConnectionsResource, CreateConnectionRequest, UpdateConnectionRequest,
+};
 pub use evaluations::EvaluationsResource;
-pub use files::FilesResource;
+pub use files::{
+    FileContentResponse, FileData, FileDetailResponse, FileListResponse, FileMessageResponse,
+    FileModel, FileProcessStatus, FileUploadResponse, FilesResource,
+};
 pub use folders::FoldersResource;
 pub use functions::FunctionsResource;
-pub use groups::GroupsResource;
+pub use groups::{
+    GroupCreateForm, GroupExportResponse, GroupInfoResponse, GroupResponse, GroupUpdateForm,
+    GroupsResource,
+};
 pub use health::HealthResource;
 pub use images::ImagesResource;
 pub use knowledge::{KnowledgeEntry, KnowledgeResource, KNOWLEDGE_PATH};
@@ -89,7 +102,10 @@ pub use notes::NotesResource;
 pub use notifications::NotificationsResource;
 pub use pins::PinsResource;
 pub use pipelines::PipelinesResource;
-pub use prompts::PromptsResource;
+pub use prompts::{
+    PromptAccessResponse, PromptForm, PromptHistoryModel, PromptHistoryResponse, PromptMetaForm,
+    PromptModel, PromptVersionForm, PromptsResource,
+};
 pub use runtimes::RuntimesResource;
 pub use saml::SamlResource;
 pub use scim::ScimResource;
@@ -101,8 +117,11 @@ pub use tasks::TasksResource;
 pub use teams::TeamsResource;
 pub use templates::TemplatesResource;
 pub use tether::TetherResource;
-pub use tools::ToolsResource;
-pub use users::UsersResource;
+pub use tools::{ToolCreateForm, ToolServer, ToolUpdateForm, ToolsResource};
+pub use users::{
+    UserAdminConfig, UserListEntry, UserListQuery, UserListResponse, UserRow, UserUpdateForm,
+    UsersResource,
+};
 pub use utils::UtilsResource;
 pub use videos::VideosResource;
 

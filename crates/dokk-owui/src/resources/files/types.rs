@@ -8,6 +8,7 @@ use serde_json::Value;
 /// Extracted content and status embedded in `FileModel.data`.
 /// Vendor `FileData` (`models/files.py:27-32`). status: pending|processing|completed|failed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct FileData {
     pub status: String,
     #[serde(default)]
@@ -19,6 +20,7 @@ pub struct FileData {
 /// One file row — vendor `FileModelResponse` (`models/files.py:77-89`).
 /// Timestamps are Unix **seconds**.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct FileModel {
     pub id: String,
     pub user_id: String,
@@ -41,6 +43,7 @@ pub struct FileModel {
 /// Upload response: `FileModel` fields plus observed extras `status` and `path`
 /// (pydantic extra='allow', `routers/files.py:599`, `models/files.py:89`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct FileUploadResponse {
     #[serde(flatten)]
     pub file: FileModel,
@@ -54,6 +57,7 @@ pub struct FileUploadResponse {
 
 /// `GET /api/v1/files/` response — vendor `FileListResponse` (`models/files.py:100-102`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct FileListResponse {
     pub items: Vec<FileModel>,
     pub total: i64,
@@ -62,6 +66,7 @@ pub struct FileListResponse {
 /// `GET /api/v1/files/{id}` response: `FileModel` dump + `full_text`.
 /// No `response_model` declared; `routers/files.py:762`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct FileDetailResponse {
     #[serde(flatten)]
     pub file: FileModel,
@@ -74,6 +79,7 @@ pub struct FileDetailResponse {
 
 /// `GET /api/v1/files/{id}/process/status` response (`routers/files.py:823`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct FileProcessStatus {
     pub status: String,
     #[serde(default)]
@@ -82,12 +88,14 @@ pub struct FileProcessStatus {
 
 /// `GET .../data/content` and `POST .../data/content/update` response.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct FileContentResponse {
     pub content: String,
 }
 
 /// Delete-route `{message}` response (`routers/files.py:735`, `:1210`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct FileMessageResponse {
     pub message: String,
 }

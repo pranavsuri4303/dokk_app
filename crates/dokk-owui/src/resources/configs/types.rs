@@ -14,6 +14,7 @@ use serde_json::Value;
 
 /// OAuth block of `GET /api/config` (`main.py:2504-2513`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigOAuthPublic {
     /// `{name: display_name}` — `{}` when OAuth is disabled.
     pub providers: BTreeMap<String, String>,
@@ -27,6 +28,7 @@ pub struct ConfigOAuthPublic {
 /// projected by Dokk server, do not rely on them).
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigFeatures {
     pub slim: bool,
     pub auth_sessions: bool,
@@ -62,6 +64,7 @@ pub struct ConfigFeatures {
 /// Base keys always present; verified block (`default_models` …) only for
 /// `admin|user`; `onboarding` only for anonymous callers when no users exist.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigAppResponse {
     pub status: bool,
     pub name: String,
@@ -98,6 +101,7 @@ pub struct ConfigAppResponse {
 
 /// Body of `POST /api/v1/configs/import` (`routers/configs.py:110-111`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigImportForm {
     /// Arbitrary dotted-key → JSON-value map upserted into the config table.
     pub config: serde_json::Map<String, Value>,
@@ -106,6 +110,7 @@ pub struct ConfigImportForm {
 /// `{section_id: visible}` body/echo for `POST /interface/visibility`
 /// (`routers/configs.py:146-147`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigVisibilityForm {
     pub visibility: BTreeMap<String, bool>,
 }
@@ -117,6 +122,7 @@ pub type ConfigValueMap = serde_json::Map<String, Value>;
 
 /// `GET/POST /connections` form (`routers/configs.py:55-57`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigConnectionsForm {
     #[serde(rename = "ENABLE_BASE_MODELS_CACHE")]
     pub enable_base_models_cache: bool,
@@ -124,6 +130,7 @@ pub struct ConfigConnectionsForm {
 
 /// `GET/POST /code_execution` form — 15 fields (`routers/configs.py:58-74`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigCodeInterpreterForm {
     #[serde(rename = "ENABLE_CODE_EXECUTION")]
     pub enable_code_execution: bool,
@@ -159,6 +166,7 @@ pub struct ConfigCodeInterpreterForm {
 
 /// `GET/POST /models` form — 5 fields (`routers/configs.py:75-81`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigModelsForm {
     #[serde(default, rename = "DEFAULT_MODELS")]
     pub default_models: Option<String>,
@@ -174,16 +182,19 @@ pub struct ConfigModelsForm {
 
 /// `GET /models/defaults` response (`routers/configs.py:734-739`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigModelsDefaults {
     #[serde(rename = "DEFAULT_MODEL_METADATA")]
     pub default_model_metadata: Option<Value>,
-    /// `models.default_params['function_calling']`; null when unset.
+    /// `models.default_params['function_calling']`: `"native"`, `"legacy"`, or null
+    /// (vendor `AdvancedParams.svelte:629-639`).
     #[serde(rename = "DEFAULT_FUNCTION_CALLING")]
-    pub default_function_calling: Option<bool>,
+    pub default_function_calling: Option<String>,
 }
 
 /// `GET/POST /subagents` form — 7 fields (`routers/configs.py:82-90`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigSubagentsForm {
     #[serde(rename = "ENABLE_SUBAGENTS")]
     pub enable_subagents: bool,
@@ -205,6 +216,7 @@ pub struct ConfigSubagentsForm {
 
 /// One prompt suggestion (`routers/configs.py:965-967`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigPromptSuggestion {
     pub title: Vec<String>,
     pub content: String,
@@ -212,6 +224,7 @@ pub struct ConfigPromptSuggestion {
 
 /// Body of `POST /suggestions` (`routers/configs.py:970-972`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigSetSuggestionsForm {
     pub suggestions: Option<Vec<ConfigPromptSuggestion>>,
     #[serde(default)]
@@ -220,6 +233,7 @@ pub struct ConfigSetSuggestionsForm {
 
 /// Response from `POST /suggestions` (`routers/configs.py:998`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigSuggestionsResponse {
     pub suggestions: Option<Value>,
     pub i18n: Value,
@@ -229,6 +243,7 @@ pub struct ConfigSuggestionsResponse {
 
 /// One banner row (`config.py:2328-2335`). `timestamp` is epoch **SECONDS**.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigBanner {
     #[serde(default)]
     pub i18n: Option<Value>,
@@ -245,6 +260,7 @@ pub struct ConfigBanner {
 
 /// Body of `POST /banners` (`routers/configs.py:1004-1005`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ConfigSetBannersForm {
     pub banners: Vec<ConfigBanner>,
 }

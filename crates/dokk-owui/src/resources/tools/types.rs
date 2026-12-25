@@ -8,6 +8,7 @@ use serde_json::Value;
 
 /// One MCP tool server row — contract schema `ToolServerResponse`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ToolServer {
     pub id: String,
     pub user_id: String,
@@ -23,6 +24,7 @@ pub struct ToolServer {
 
 /// Body for `POST /api/v1/tools/servers` — contract schema `CreateToolServerRequest`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ToolCreateForm {
     pub name: String,
     pub url: String,
@@ -35,6 +37,7 @@ pub struct ToolCreateForm {
 ///
 /// Only present fields are applied; omitted fields leave the row unchanged.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct ToolUpdateForm {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,

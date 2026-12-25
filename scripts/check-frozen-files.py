@@ -33,7 +33,9 @@ def owned(domain: str) -> list[str]:
     d = domain.lower()
     pats = [
         f"crates/dokk-owui/src/resources/{d}.rs",
+        f"crates/dokk-owui/src/resources/{d}/**",
         f"crates/dokk-core/src/ffi/{d}.rs",
+        f"crates/dokk-core/src/ffi/{d}/**",
         f"crates/dokk-cli/src/cmd/{d}.rs",
         f"apple/shared/features/{d}/**",
         f"docs/api/domains/{d}.json",

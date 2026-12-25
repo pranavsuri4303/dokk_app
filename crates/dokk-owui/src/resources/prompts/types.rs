@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// `created_at` / `updated_at` are Unix **seconds**.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct PromptModel {
     #[serde(default)]
     pub id: Option<String>,
@@ -38,6 +39,7 @@ pub struct PromptModel {
 
 /// `GET /api/v1/prompts/id/{prompt_id}` — `PromptModel` + `user` + `write_access`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct PromptAccessResponse {
     #[serde(flatten)]
     pub prompt: PromptModel,
@@ -49,6 +51,7 @@ pub struct PromptAccessResponse {
 
 /// Body for `POST /api/v1/prompts/create` and `POST …/update`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct PromptForm {
     pub command: String,
     pub name: String,
@@ -71,6 +74,7 @@ pub struct PromptForm {
 
 /// Body for `POST …/update/meta`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct PromptMetaForm {
     pub name: String,
     pub command: String,
@@ -80,6 +84,7 @@ pub struct PromptMetaForm {
 
 /// Body for `POST …/update/version`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct PromptVersionForm {
     pub version_id: String,
 }
@@ -88,6 +93,7 @@ pub struct PromptVersionForm {
 ///
 /// `created_at` is Unix **seconds**.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct PromptHistoryModel {
     pub id: String,
     pub prompt_id: String,
@@ -103,6 +109,7 @@ pub struct PromptHistoryModel {
 
 /// `GET …/history` element — `PromptHistoryModel` + enriched `user`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
 pub struct PromptHistoryResponse {
     #[serde(flatten)]
     pub entry: PromptHistoryModel,
