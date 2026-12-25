@@ -2290,7 +2290,7 @@
           }
         },
         "type": "object",
-        "x-dokk-note": "Dokk-owned server stores the machine in files.content_status (pending|processing|ready|error, migration 0001) and keeps extracted content OUT of the row (Wave D knowledge); the wire data object keeps the vendor shape: status mapped ready→completed, error→failed, error text from files.meta.error, content absent until extraction lands.",
+        "x-dokk-note": "Dokk-owned server stores the machine in files.content_status (pending|processing|ready|error, migration 0001) and extracted text at files.meta.content (the knowledge retrieval seam); the wire data object keeps the vendor shape: status mapped ready→completed, error→failed, error text from files.meta.error, content from files.meta.content (omitted from wire meta to match vendor FileMeta).",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:565, :252, :367, :376, :847; backend/open_webui/models/files.py:27"
       },
       "FileDetailResponse": {
@@ -2331,7 +2331,7 @@
             ]
           },
           "path": {
-            "description": "Storage path; null when the blob is absent. Dokk keeps it null until blob storage lands.",
+            "description": "Storage path; null when the blob is absent. Dokk stores bytes in files.blob and keeps path null.",
             "type": [
               "string",
               "null"
@@ -9477,7 +9477,7 @@
           }
         ],
         "summary": "Upload a file (multipart/form-data); optionally extract/index it",
-        "x-dokk-note": "Dokk-owned server normalizations (P6): (1) DEDUP — files.hash (ix_files_hash, migration 0001) is populated on upload and an existing (user_id, hash) row is returned instead of inserting a duplicate; vendor inserts a new row every upload (models/files.py:121-151). (2) `hash` is returned non-null on upload; vendor leaves File.hash NULL (only meta.file_hash is written, :567-573). (3) Processing runs INLINE: no background worker exists yet, so process=true returns the record already at completed (process_in_background accepted but has no effect). (4) No blob storage yet: raw bytes are hashed and dropped; `path` stays NULL and is omitted from the response. (5) rag.file.allowed_extensions / rag.file.max_size gates deferred until ConfigStore lands (Wave C configs). (6) upload with process=false also reports data.status (pending) — vendor's data is {} (:565). (7) Empty basename rejected 400. (8) `/api/v1/files` (no slash) is served directly alongside the canonical `/api/v1/files/`. (9) Request bodies are capped at 50 MiB by the router (vendor default rag.file.max_size is unset/unlimited).",
+        "x-dokk-note": "Dokk-owned server normalizations (P6): (1) DEDUP — files.hash (ix_files_hash, migration 0001) is populated on upload and an existing (user_id, hash) row is returned instead of inserting a duplicate; vendor inserts a new row every upload (models/files.py:121-151). (2) `hash` is returned non-null on upload; vendor leaves File.hash NULL (only meta.file_hash is written, :567-573). (3) Processing runs INLINE: no background worker exists yet, so process=true returns the record already at completed (process_in_background accepted but has no effect). (4) Bytes are persisted in `files.blob` (bytea, migration 0004); `path` stays NULL and is omitted from the response because the artifact is stored in the DB, not at a filesystem path. (5) rag.file.allowed_extensions / rag.file.max_size gates deferred until ConfigStore lands (Wave C configs). (6) upload with process=false also reports data.status (pending) — vendor's data is {} (:565). (7) Empty basename rejected 400. (8) `/api/v1/files` (no slash) is served directly alongside the canonical `/api/v1/files/`. (9) Request bodies are capped at 50 MiB by the router (vendor default rag.file.max_size is unset/unlimited). (10) process=true deterministically extracts text (plain text, markdown and other text payloads; UTF-8 with Latin-1 fallback; binary/empty bytes yield no text) and stores it in `files.meta.content` — the seam knowledge retrieval reads (`knowledge/retrieval.rs:file_text`); the wire exposes it as `File.data.content` and strips it from `meta`. Extraction failures set status failed with `meta.error`. Richer extractors (PDF/OCR) swap in behind a `TextExtractor` seam. (11) `GET /{id}/content` and the other content routes serve the persisted blob.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:393-403 (upload_file; File/Form/Query params :397-400); upload_file_handler :437-446; metadata JSON parse :449-457; basename :460-465; uuid id :509-511; sha256 hash :546-555; insert :557-577 (FileForm models/files.py:105-111); process branches backend/open_webui/routers/files.py:584-619; return_model FileModelResponse models/files.py:77-89"
       }
     },
@@ -9509,7 +9509,7 @@
           }
         ],
         "summary": "Delete every file (admin only)",
-        "x-dokk-note": "P6 normalization: vendor get_admin_user raises 401 for an authenticated non-admin (utils/auth.py:678-684) — Dokk returns 403 Forbidden (upstream candidate). Blob and vector cleanup are no-ops until storage/Wave D land; only rows are deleted.",
+        "x-dokk-note": "P6 normalization: vendor get_admin_user raises 401 for an authenticated non-admin (utils/auth.py:678-684) — Dokk returns 403 Forbidden (upstream candidate). Blobs live in `files.blob` on the deleted rows (implicit cleanup); vector cleanup remains a no-op until knowledge integration.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:718-740 (delete_all_files; get_admin_user :720; message :735); get_admin_user utils/auth.py:678-684; Files.delete_all_files models/files.py:552-560"
       }
     },
@@ -9742,7 +9742,7 @@
           }
         ],
         "summary": "Delete one file (owner/admin/write grant)",
-        "x-dokk-note": "Dokk: KB-join/vector/blob cleanup deferred (Wave D + storage); row delete only. Access = owner or admin (write grants deferred).",
+        "x-dokk-note": "Dokk: KB-join/vector cleanup deferred (Wave D); the row delete also drops the stored blob (same row). Access = owner or admin (write grants deferred).",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:1165-1220 (delete_file_by_id; 404 :1171-1175; write access :1177; kb cleanup :1179-1187; delete :1189; message :1210); Files.delete_file_by_id models/files.py:542-550"
       },
       "get": {
@@ -9780,7 +9780,7 @@
           }
         ],
         "summary": "One file in full plus full_text flag",
-        "x-dokk-note": "Dokk resolves access as owner or admin; access_grants read grants are deferred to the groups lane. data.content is empty until knowledge extraction (Wave D) → full_text is false; path is always null (no blob storage yet).",
+        "x-dokk-note": "Dokk resolves access as owner or admin; access_grants read grants are deferred to the groups lane. full_text is computed from `data.content` (extracted text at `files.meta.content`) against `rag.full_context_char_threshold` (default 50000, config.py:979-993). `path` stays null: the raw bytes live in `files.blob`, not at a filesystem path.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:746-767 (get_file_by_id, response_model=Optional[dict]; 404 :750-754; access :756; full_text :757-761; return :762); is_full_text retrieval/utils.py:1445-1450; Files.get_file_by_id models/files.py:153-171"
       }
     },
@@ -9830,7 +9830,7 @@
           }
         ],
         "summary": "Download the stored bytes (inline PDF, text inline, else attachment)",
-        "x-dokk-note": "Dokk: R6 NotImplemented stub — no blob storage provider in v1 (files.path stays NULL).",
+        "x-dokk-note": "Dokk: serves the persisted bytes from `files.blob`; 404 'Original file is unavailable.' when no blob exists. Content-Disposition/Content-Type follow vendor rules (routers/files.py:983-993).",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:950-1013 (get_file_content_by_id; attachment query :954; access :965; path-missing 404 :967-968; Content-Disposition rules :983-991; FileResponse :993)"
       }
     },
@@ -9871,7 +9871,7 @@
           }
         ],
         "summary": "Serve the stored bytes only when the file's owner is an admin",
-        "x-dokk-note": "Dokk: R6 NotImplemented stub — no blob storage provider in v1.",
+        "x-dokk-note": "Dokk: serves `files.blob` when the FILE OWNER is an admin (vendor gate routers/files.py:1028-1033) and the caller has read access; else 404.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:1016-1062 (get_html_file_content_by_id; owner-is-admin gate :1028-1033; access :1035; FileResponse :1043)"
       }
     },
@@ -9920,7 +9920,7 @@
           }
         ],
         "summary": "Attachment download; falls back to the extracted text as .txt",
-        "x-dokk-note": "Dokk: R6 NotImplemented stub — no blob storage provider in v1.",
+        "x-dokk-note": "Dokk: serves `files.blob` as an attachment, falling back to `files.meta.content` as text/plain when no blob exists (routers/files.py:1090-1108).",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:1065-1113 (get_file_content_by_id duplicate name; access :1077; Content-Disposition :1083; FileResponse :1091; text fallback :1093-1108)"
       }
     },
@@ -9960,7 +9960,7 @@
           }
         ],
         "summary": "Extracted text content of a file",
-        "x-dokk-note": "Dokk: R6 NotImplemented stub — extracted content lives outside the row and is owned by Wave D knowledge.",
+        "x-dokk-note": "Dokk: returns `files.meta.content` (extracted text written by the upload pipeline); an empty string when no extraction ran.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:834-852 (get_file_data_content_by_id; access :846; return :847)"
       }
     },
@@ -10016,7 +10016,7 @@
           }
         ],
         "summary": "Replace a file's extracted text and re-index it",
-        "x-dokk-note": "Dokk: R6 NotImplemented stub — requires the knowledge extraction/vector pipeline (Wave D).",
+        "x-dokk-note": "Dokk: persists the new text at `files.meta.content` (blank content → 400 with the vendor EMPTY_CONTENT message, routers/files.py:879-880). Re-indexing linked knowledge collections is done via the knowledge file/update route (vendor inline reindex deferred).",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:858-859 (ContentForm); :862-944 (update_file_data_content_by_id; empty content 400 :879-880; max-size 413 :882-887; process_file :889-894; reindex KBs :906-925; return :939)"
       }
     },
