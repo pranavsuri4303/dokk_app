@@ -349,8 +349,8 @@ jobs:
           DOKK_TEST_DATABASE_URL: postgres://dokk_mig:dokk_mig_pw@localhost:5432/dokk_mig
         run: make schema-check
 
-      # Lenient pre-cutover; --strict hard-gates expand/contract at first
-      # deployment (Wave E, plan P2.4).
+      # Report-only until crates/dokk-server/deployed-migration is committed at
+      # first deployment; later migrations are then hard-gated (plan P2.4).
       - name: Migration safety lint (P2.4)
         run: make migration-safety-check
 
@@ -396,6 +396,49 @@ jobs:
           DOKK_DATABASE_URL: postgres://dokk_smoke:dokk_smoke_pw@localhost:5432/dokk_smoke
           DOKK_JWT_SECRET: ci-smoke-jwt-secret-material-at-least-256-bits!!
         run: ./scripts/server-smoke.sh
+
+  restore-drill:
+    name: Backup/restore drill
+    needs: workspace
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_USER: dokk_drill
+          POSTGRES_PASSWORD: dokk_drill_pw
+          POSTGRES_DB: dokk_drill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - name: Set up Rust toolchain
+        run: rustup show
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-server-smoke-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install postgresql-client (pg_dump, pg_restore, psql)
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Run backup/restore drill
+        env:
+          DOKK_DATABASE_URL: postgres://dokk_drill:dokk_drill_pw@localhost:5432/dokk_drill
+        run: ./scripts/restore-drill.sh
 
   supply-chain:
     name: Supply chain (cargo-deny)

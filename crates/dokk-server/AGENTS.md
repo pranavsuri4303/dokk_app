@@ -34,6 +34,7 @@ cargo test -p dokk-server
 make test-db          # requires make db-up
 make check
 make server-smoke     # when the HTTP/auth flow changed
+make restore-drill    # when migrations or the backup scripts changed
 ```
 
 `make check` alone is not the server merge bar.

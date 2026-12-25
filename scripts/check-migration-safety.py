@@ -12,6 +12,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MIGRATIONS_DIR = REPO_ROOT / "crates" / "dokk-server" / "migrations"
+# Highest migration version applied to a deployed database. Committed at first
+# deployment (docs/ops-runbook.md); later migrations are then hard-gated.
+DEPLOYED_MARKER = REPO_ROOT / "crates" / "dokk-server" / "deployed-migration"
 EXCERPT_LIMIT = 100
 
 RULES: tuple[tuple[re.Pattern[str], str, str], ...] = (
@@ -140,6 +143,22 @@ def scan_file(path: Path) -> list[Finding]:
     return findings
 
 
+def version_of(path: Path) -> int:
+    prefix = path.name.split("_", 1)[0]
+    if not prefix.isdigit():
+        fail(f"migration file name must start with a numeric version: {path.name}")
+    return int(prefix)
+
+
+def deployed_version() -> int | None:
+    if not DEPLOYED_MARKER.is_file():
+        return None
+    text = DEPLOYED_MARKER.read_text(encoding="utf-8").strip()
+    if not text.isdigit():
+        fail(f"{DEPLOYED_MARKER.relative_to(REPO_ROOT).as_posix()} must hold one migration version number")
+    return int(text)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Flag destructive DDL in dokk-server migrations (expand/contract policy)"
@@ -147,7 +166,7 @@ def main() -> None:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="exit 1 if any finding exists (post-cutover enforcement)",
+        help="exit 1 if any finding exists, deployed or not",
     )
     args = parser.parse_args()
 
@@ -174,8 +193,20 @@ def main() -> None:
     )
     if args.strict and findings:
         fail("destructive migration operations found (strict expand/contract mode)")
-    if findings and not args.strict:
-        print("check-migration-safety: pre-release report only; pass --strict to enforce")
+    deployed = deployed_version()
+    if deployed is None:
+        if findings:
+            print("check-migration-safety: nothing deployed yet (no deployed-migration marker); report only")
+        return
+    if not any(version_of(p) == deployed for p in paths):
+        fail(f"deployed-migration names version {deployed}, which is not in {rel_dir}")
+    blocked = [f for f in findings if version_of(f.path) > deployed]
+    if blocked:
+        fail(
+            f"{len(blocked)} destructive operation(s) in migrations after deployed version "
+            f"{deployed}; split into expand/contract across releases"
+        )
+    print(f"check-migration-safety: migrations after deployed version {deployed} are expand-only")
 
 
 if __name__ == "__main__":

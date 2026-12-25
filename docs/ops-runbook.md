@@ -1,0 +1,73 @@
+# dokk-server ops runbook
+
+Plan: `docs/plans/stability-machinery-2026-12-25.md` P2.5, P5.1–P5.3. Every
+production step needs the operator's explicit OK. Nothing here has been run
+against a production host yet.
+
+Migrations run when the binary boots (`sqlx::migrate!`); there is no separate
+migrate command. A backup is one `pg_dump` custom-format archive: schema,
+data, and the `_sqlx_migrations` journal.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `scripts/db-backup.sh [OUT_DIR]` | Dumps `DOKK_DATABASE_URL` to `OUT_DIR/dokk-<UTC>.dump` (0600), verifies it is readable, prints the path |
+| `scripts/db-restore.sh ARCHIVE` | Restores into an empty `DOKK_DATABASE_URL`; refuses a populated database |
+| `scripts/db-restore.sh --clean ARCHIVE` | Replaces a populated database (rollback). Stop the server first |
+| `make restore-drill` | Seed → backup → restore → boot → verify on scratch databases; CI job `restore-drill` |
+| `make migration-safety-check` | Destructive DDL lint; hard gate once `crates/dokk-server/deployed-migration` exists |
+
+The scripts use host `pg_dump`/`pg_restore`/`psql` (client major ≥ server
+major), falling back to the dev container when the host has none.
+
+## Deploy
+
+| # | Step | Pass when |
+|---|---|---|
+| 1 | Release gates green on the commit being deployed (`docs/release.md`) | `make check`, `make test-db`, `make server-smoke`, `make restore-drill` |
+| 2 | `scripts/db-backup.sh <backup dir>`; copy the archive off the host | path printed; archive stored in a second location |
+| 3 | Keep the running binary as `dokk-server.prev` | file exists |
+| 4 | Stop the service, install the new binary, start the service | process up; log shows `listening` |
+| 5 | Verify | `GET /health` → `{"status":"ok"}`; sign in; open an existing chat; send one message |
+| 6 | Record the deployed commit and the highest migration version | noted with the backup |
+
+## Rollback
+
+A migration that has run is not reversed; rollback is restore plus the old
+binary.
+
+| # | Step |
+|---|---|
+| 1 | Stop the service |
+| 2 | `scripts/db-restore.sh --clean <archive from deploy step 2>` |
+| 3 | Reinstall `dokk-server.prev` and start the service |
+| 4 | Repeat deploy step 5 |
+
+Writes made between the backup and the rollback are lost. Say so before
+rolling back.
+
+## First deployment (one time)
+
+| # | Step |
+|---|---|
+| 1 | Decide whether to squash migrations into `0001` first (allowed only before this point, plan P2.1) |
+| 2 | Deploy as above |
+| 3 | Commit `crates/dokk-server/deployed-migration` containing the highest applied version (for example `0004`) |
+
+Step 3 turns expand/contract into a hard gate: `make check` and the CI
+`migrations` job fail on any `DROP`, `RENAME`, or `ALTER … TYPE` in a later
+migration. From then on the dev-database reset freedom ends for production
+schema: landed migrations are never edited, and destructive changes ship as
+expand in one release and contract in a later one. Update the marker after
+each deploy that applies new migrations.
+
+## Open operator decisions
+
+| Decision | Why it blocks cutover |
+|---|---|
+| Where Postgres 16 + pgvector runs on the target host | the host inventory (`docs/infra-inventory.md`) shows no Postgres and no Docker |
+| systemd unit, service user, install path, `DOKK_ENV_FILE` location (0600) | unit install needs interactive sudo |
+| Backup schedule, retention, and off-host destination | the host has no `crontab` binary and no existing backup job |
+| Whether existing Open WebUI data is imported | no import path exists in the repo today |
+| Tailscale serve remap from the current service to `dokk-server` | shared node; other services must keep their ports |

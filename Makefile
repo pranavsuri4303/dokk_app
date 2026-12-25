@@ -4,7 +4,7 @@
 CARGO ?= cargo
 PYTHON ?= python3
 
-.PHONY: help fmt fmt-check lint test test-db tokens tokens-check icons icons-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset server server-smoke web-check
+.PHONY: help fmt fmt-check lint test test-db tokens tokens-check icons icons-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server server-smoke web-check
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -59,7 +59,7 @@ citations-check: ## Validate contract x-source citations against vendor (skips w
 schema-check: ## P2.2: fail if live schema drifts from crates/dokk-server/schema.sql (needs db-up)
 	$(PYTHON) scripts/check-schema-snapshot.py
 
-migration-safety-check: ## P2.4: report destructive ops in migrations (--strict hard-gates post-cutover)
+migration-safety-check: ## P2.4: destructive ops in migrations; hard gate once crates/dokk-server/deployed-migration exists
 	$(PYTHON) scripts/check-migration-safety.py
 
 deny-check: ## P4.2: cargo-deny supply-chain gate (licenses, advisories, bans)
@@ -130,6 +130,12 @@ db-reset: ## Destroy the dev Postgres volume and recreate (disposable test data)
 
 server: ## Run the owned Dokk server locally (auto-generates a dev JWT secret)
 	./scripts/dev-server.sh
+
+db-backup: ## Back up DOKK_DATABASE_URL (default dev DB) to build/backups/
+	./scripts/db-backup.sh
+
+restore-drill: ## P2.5: seed -> backup -> restore -> boot -> verify on scratch databases (needs db-up)
+	./scripts/restore-drill.sh
 
 server-smoke: db-reset ## Boot the server and run the end-to-end HTTP smoke flow (fresh dev DB)
 	./scripts/server-smoke.sh

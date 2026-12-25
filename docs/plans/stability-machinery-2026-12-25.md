@@ -201,7 +201,10 @@ bypass actor — enforcement for everyone else, self-enforced bar for the train:
 | P2.2 schema snapshot + P2.4 migration safety lint (+ CI `migrations` job) | ✅ |
 | P4.1 dependabot / P4.2 cargo-deny (+ `publish=false` root fix) | ✅ |
 | TD-11 unit jobs + test plans; TD-12 XcodeGen; TD-13 galleries | ✅ landed; snapshot CI still deferred (TD-11) |
-| P2.3 upgrade-path / P2.5 restore drill / P3.x / P4.3+ coverage | deferred (release tag / Wave E / next waves) |
+| P2.5 restore drill (`scripts/db-backup.sh`, `db-restore.sh`, `restore-drill.sh`, `make restore-drill`, CI `restore-drill`) | ✅ local green; CI job unproven until billing is restored |
+| P5.1 deploy runbook / P5.2 journal in every backup | ✅ `docs/ops-runbook.md`; not yet run against a host |
+| P2.4 / P5.3 hard gate | ✅ mechanism: committing `crates/dokk-server/deployed-migration` at first deployment enforces it; marker not committed (nothing deployed) |
+| P2.3 upgrade-path / P3.x / P4.3+ coverage | deferred (release tag / next waves) |
 | GitHub Actions billing | ❌ jobs do not start until the operator fixes Billing & plans |
 
 ## Rollout order

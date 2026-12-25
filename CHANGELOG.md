@@ -18,6 +18,8 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
   sequence gap→resync; env-gated python-socketio fixture test
 - App packaging: `make app` / `make ios-sim` → launchable DokkMac.app + iOS sim
   app over generated UniFFI bindings; `@Observable` migration
+- Server ops: `scripts/db-backup.sh` / `db-restore.sh`, `make restore-drill` + CI job,
+  `docs/ops-runbook.md`; migration expand/contract hard gate via `deployed-migration` marker
 
 ### Fixed
 - `dokk ask` new conversations use the vendor-native new-chat path
