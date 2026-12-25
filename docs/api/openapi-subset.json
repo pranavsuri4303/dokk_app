@@ -12109,7 +12109,7 @@
           }
         ],
         "summary": "Create a knowledge base",
-        "x-dokk-note": "NOT USED by Dokk v1 read flows (KB management is server-side); recorded as ground truth.",
+        "x-dokk-note": "Implemented by the knowledge lane (Wave D): admin or users holding `workspace.knowledge` permission.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:350-395 (create_new_knowledge); permission gate workspace.knowledge :357-363; KnowledgeForm models/knowledge.py:169-173"
       }
     },
@@ -13388,7 +13388,7 @@
             "description": "KnowledgeFilesResponse with files=[FileMetadataResponse of the added file] (:1654-1657)."
           },
           "400": {
-            "description": "Unknown KB (:1573-1577), external KB (:1578-1579), no write access (:1581-1595), unknown directory (:1597), unknown/unprocessed file (:1599-1609), capacity (:1621-1623), indexing failure (:1644-1651)."
+            "description": "Unknown KB (:1573-1577), external KB (:1578-1579), no write access (:1581-1595), unknown directory (:1597), unknown/unprocessed file (:1599-1609), capacity (:1621-1623), indexing failure (:1644-1651). Unknown directory is 404 (not 400): `_verify_directory_in_knowledge` (:158-173, called at :1597)."
           },
           "403": {
             "description": "Caller cannot read the file (:1611-1617)."
@@ -13429,6 +13429,9 @@
         "responses": {
           "200": {
             "description": "{'status': true}."
+          },
+          "403": {
+            "description": "No write access (_verify_knowledge_write_access, routers/knowledge.py:2405-2430)."
           },
           "404": {
             "description": "File not in KB (:2565-2569) or target dir not in KB (:2571)."
@@ -13872,6 +13875,9 @@
           },
           "400": {
             "description": "Batch/file/KB limits exceeded (:1509-1530)."
+          },
+          "403": {
+            "description": "No write access (_verify_knowledge_write_access, routers/knowledge.py:2405-2430)."
           },
           "404": {
             "description": "Unknown KB (:1514-1516)."
