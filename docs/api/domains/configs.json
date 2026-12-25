@@ -1,0 +1,958 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: configs",
+    "version": "0.14.3-slice.configs.1",
+    "description": "HAND-CURATED domain slice mined from the SHA-pinned vendor source (v0.14.3, dd63cdd5). Covers the admin config router mounted at /api/v1/configs (routers/configs.py:51 router, mounted at backend/open_webui/main.py:808) plus the public app projection GET /api/config (backend/open_webui/main.py:2378-2703). BACKING STORE: per-key `config` table — key TEXT primary key, value JSON NOT NULL, updated_at (models/config.py:106-113); Dokk keeps the same key/value shape in migration 0001's `config` table with updated_at timestamptz. Vendor updated_at is epoch SECONDS (int(time.time()), models/config.py:222) and is never serialized on the wire — every route returns only key-value maps or form objects. DEFAULTS: vendor resolves unset keys from a process-level DEFAULTS map (models/config.py:115,3420-3622) seeded from env; the owned server has no env-default map, so unset keys resolve to the schema's explicit default or null (noted per field). AUTH: every /api/v1/configs route is admin-only (get_admin_user, routers/configs.py:115 and throughout) except GET /models/defaults and GET /banners which are verified-user (get_verified_user, :735,:1031). Vendor get_admin_user answers 401 ACCESS_PROHIBITED for an authenticated non-admin (utils/auth.py:678-684) and get_verified_user answers 401 for pending users (:620-626) — DOKK NORMALIZES BOTH TO 403 Forbidden (authenticated-but-unauthorized; P6 root fix; recorded as an upstream candidate). GET /api/config is unauthenticated with an OPTIONAL bearer/cookie token (main.py:2383-2402); a token that fails validation is 401. IMPLEMENTATION STATUS in the owned server: KV export/import/namespace, interface/visibility, connections, code_execution, models, models/defaults, subagents, suggestions, banners and GET /api/config are implemented; routes marked x-dokk-status=pending answer 501 NotImplemented (outbound catalog/verify probes, OAuth dynamic client registration, tool-server/machines domains, router-model validation) — see docs/plans/server-port.md Wave C.",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet. Configs router mounted at /api/v1/configs (backend/open_webui/main.py:808); GET /api/config is an app-level route at the server root."
+    }
+  ],
+  "paths": {
+    "/api/config": {
+      "get": {
+        "operationId": "getAppConfig",
+        "summary": "Public app boot config — unauthenticated, optional bearer adds the signed-in projection",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:2378-2703 (get_app_config); optional token :2383-2402; onboarding gate :2410-2412; config key allowlist :2416-2495; response assembly :2497-2703; public features :2514-2528; authenticated features :2535-2607; verified block :2610-2678; pending overlay :2679-2690",
+        "security": [],
+        "description": "No query params. UNAUTHENTICATED: the app boot endpoint. An Authorization: Bearer token (or session cookie) is OPTIONAL (:2383-2402): a token that fails decode → 401 detail 'Invalid token' (:2393-2400); a valid token resolves the user and adds the signed-in projection. Blocks: (1) always status/name/version/default_locale/i18n/oauth/features(public); (2) onboarding:true ONLY when the caller is anonymous and no users exist (:2410-2412, :2498), otherwise the key is OMITTED; (3) role admin|user adds the verified block default_models/fallback_default_models/default_pinned_models/default_prompt_suggestions/default_prompt_suggestions_i18n/user_count/code/audio/file/permissions/google_drive/onedrive/ui/license_metadata (:2610-2678); (4) role pending adds only ui{pending_user_overlay_title,pending_user_overlay_content} (:2679-2690). oauth.providers is {} when oauth.enable is false (:2504-2511). SECRET RULE (Dokk): the projection reads an explicit allowlist of config keys and NEVER returns key material — openai.api_configs, oauth.* client secrets, tool_server.connections, machines.connections and webui.url are never projected (vendor does not return them here either; the allowlist is the enforcement). x-dokk-projection: Dokk emits an anonymous base (onboarding,status,name,version,default_locale,i18n,oauth,features) + the 5-key verified block subset (default_models,fallback_default_models,default_pinned_models,default_prompt_suggestions,default_prompt_suggestions_i18n,user_count,code,file,permissions,ui) + pending ui overlay; name is 'Dokk', version is CARGO_PKG_VERSION, oauth.providers is {} (no OAuth providers), audio/google_drive/onedrive/license_metadata/metadata are absent, and only the feature flags listed in FeaturesConfig.x-dokk-projection are emitted. Absent keys are treated as absent (rule 4).",
+        "responses": {
+          "200": {
+            "description": "AppConfigResponse; the body is caller-dependent (anonymous vs pending vs verified). No response_model is declared in vendor — shape is the assembled dict.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AppConfigResponse" }
+              }
+            }
+          },
+          "401": { "description": "A token was supplied but invalid/expired (main.py:2393-2400)." }
+        }
+      }
+    },
+    "/api/v1/configs/export": {
+      "get": {
+        "operationId": "exportConfig",
+        "summary": "Dump the whole config table as {dotted_key: value} (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:136-138 (export_config); response_model=dict; get_admin_user :137; Config.get_all models/config.py:190-200",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Returns Config.get_all(): every config row keyed by its dotted key, raw stored JSON values. No filtering — admins can read back any stored row (key-material values included; v1 admin-vendor parity). Values are arbitrary JSON. Vendor non-admin → 401; Dokk → 403.",
+        "responses": {
+          "200": {
+            "description": "{dotted.key: value} map (empty object when no rows).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConfigValueMap" }
+              }
+            }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401 ACCESS_PROHIBITED)." }
+        }
+      }
+    },
+    "/api/v1/configs/import": {
+      "post": {
+        "operationId": "importConfig",
+        "summary": "Upsert an arbitrary config dict, then return the full config table (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:110-130 (ImportConfigForm :110-111; import_config :114-130; Config.get_all return :130); Config.upsert models/config.py:202-235",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Body {config: {dotted_key: value}}; every pair is upserted (ON CONFLICT DO UPDATE, models/config.py:230-234) and the route returns the same shape as /export. Vendor additionally triggers update_mfa_config (:118), set_tool_servers/set_machines re-hydration (:119-122) and a config-import event (:123-129) — Dokk performs the table upsert only (no MFA/tool-server side effects).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ImportConfigForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Full config table after the upsert ({dotted.key: value}).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConfigValueMap" }
+              }
+            }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." },
+          "422": { "description": "Body is not {config: object}." }
+        }
+      }
+    },
+    "/api/v1/configs/namespace/{namespace}": {
+      "get": {
+        "operationId": "getConfigNamespace",
+        "summary": "All config keys under a dotted namespace prefix (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:141-143 (get_config_namespace); Config.get_namespace models/config.py:174-188 (select LIKE '{namespace}.%' :185)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "namespace", "in": "path", "required": true, "schema": { "type": "string" }, "description": "Dotted namespace segment(s), e.g. 'ui', 'folders', 'models'. Matches keys starting '{namespace}.'. Vendor passes it into SQL LIKE unescaped (models/config.py:185); Dokk escapes LIKE metacharacters so the namespace is always a literal prefix (P6)." }
+        ],
+        "description": "ADMIN ONLY. Keys keep their FULL dotted names in the response (e.g. {'folders.enable': true}), unlike the section forms which strip the namespace.",
+        "responses": {
+          "200": {
+            "description": "{dotted.key: value} for keys under the namespace (empty object when none).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConfigValueMap" }
+              }
+            }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." }
+        }
+      }
+    },
+    "/api/v1/configs/interface/visibility": {
+      "post": {
+        "operationId": "setInterfaceVisibility",
+        "summary": "Store the UI section visibility map (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:146-161 (InterfaceVisibilityForm :146-147 visibility: dict[str, StrictBool]; set_interface_visibility :150-161; upsert ui.visibility :152; echo return :161)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Upserts config key `ui.visibility` with the submitted map and echoes the validated form back verbatim as {'visibility': {...}}. StrictBool: every value must be a JSON boolean (non-bools → 422).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/InterfaceVisibilityForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Echo of the validated form.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/InterfaceVisibilityForm" }
+              }
+            }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." },
+          "422": { "description": "Missing visibility map or non-boolean value (StrictBool)." }
+        }
+      }
+    },
+    "/api/v1/configs/connections": {
+      "get": {
+        "operationId": "getConnectionsConfig",
+        "summary": "Read the connections config section (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:167-173 (ConnectionsConfigForm :167-168; get_connections_config :171-173); CONNECTIONS_CONFIG_KEYS :55-57 (ENABLE_BASE_MODELS_CACHE -> models.base_models_cache)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Form view of the key-map: ENABLE_BASE_MODELS_CACHE ↔ config key `models.base_models_cache`. Unset → false (vendor env default False, config.py:363).",
+        "responses": {
+          "200": {
+            "description": "ConnectionsConfigForm.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConnectionsConfigForm" }
+              }
+            }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." }
+        }
+      },
+      "post": {
+        "operationId": "setConnectionsConfig",
+        "summary": "Write the connections config section and echo it back (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:176-192 (set_connections_config; model_dump(exclude_unset=True) :182; read-back return :183-192); get_config_values :96-98",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Form field names are mapped to storage keys via CONNECTIONS_CONFIG_KEYS (:55-57) and upserted; the route then re-reads and returns the section form. Vendor uses exclude_unset (:182) — omitted form fields are not written.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ConnectionsConfigForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ConnectionsConfigForm read back from storage.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConnectionsConfigForm" }
+              }
+            }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." },
+          "422": { "description": "ENABLE_BASE_MODELS_CACHE missing or not a boolean." }
+        }
+      }
+    },
+    "/api/v1/configs/connections/catalog": {
+      "get": {
+        "operationId": "getConnectionsCatalog",
+        "summary": "Remote provider catalog for adding connections (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:195-219 (CATALOG_URL :195; get_catalog :198-213; route :216-219)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Outbound HTTP GET to catalog.openwebui.com/v1/providers (404 in OFFLINE_MODE, 502 on fetch failure). No config-table access.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (outbound catalog probe deferred).",
+        "responses": {
+          "200": { "description": "Remote catalog JSON (pass-through).", "content": { "application/json": { "schema": { "type": "object" } } } },
+          "502": { "description": "Catalog fetch failed (:212-213)." }
+        }
+      }
+    },
+    "/api/v1/configs/connectors/catalog": {
+      "get": {
+        "operationId": "getConnectorsCatalog",
+        "summary": "Remote MCP connector catalog (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:198-225 (get_connectors_catalog :222-225)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Outbound HTTP GET to catalog.openwebui.com/v1/connectors.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (outbound catalog probe deferred).",
+        "responses": {
+          "200": { "description": "Remote catalog JSON (pass-through).", "content": { "application/json": { "schema": { "type": "object" } } } },
+          "502": { "description": "Catalog fetch failed (:212-213)." }
+        }
+      }
+    },
+    "/api/v1/configs/connectors/auth": {
+      "post": {
+        "operationId": "getConnectorAuth",
+        "summary": "Probe how an MCP server wants auth (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:228-262 (ConnectorAuthForm :228-229; get_connector_auth :232-262)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Probes the submitted URL for OAuth 2.1 protected-resource metadata / dynamic registration / bearer, returns {auth_type}. Outbound network probe.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (outbound auth detection deferred).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["url"], "properties": { "url": { "type": "string" } }, "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:228-229" } } }
+        },
+        "responses": {
+          "200": { "description": "{auth_type: 'oauth_2.1_cimd'|'oauth_2.1'|'oauth_2.1_static'|'bearer'|'none'} (:248,:249,:259).", "content": { "application/json": { "schema": { "type": "object", "required": ["auth_type"], "properties": { "auth_type": { "type": "string" } } } } } },
+          "502": { "description": "Server unreachable (:260-262)." }
+        }
+      }
+    },
+    "/api/v1/configs/oauth/clients/register": {
+      "post": {
+        "operationId": "registerOAuthClient",
+        "summary": "Dynamic OAuth 2.1 client registration for tool servers (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:265-319 (OAuthClientRegistrationForm :265-272; register_oauth_client :275-319)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Runs OAuth dynamic client registration / static credentials / client-id-metadata-document against the server, returns {status: true, oauth_client_info: <encrypted>} (:310-313). OAuth domain + outbound network — deferred.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (OAuth client registration deferred).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["url", "client_id"], "properties": { "url": { "type": "string" }, "client_id": { "type": "string" }, "client_name": { "type": ["string", "null"] }, "client_secret": { "type": ["string", "null"] }, "auth_type": { "type": ["string", "null"] }, "oauth_server_url": { "type": ["string", "null"] }, "oauth_scope": { "type": ["string", "null"] } }, "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:265-272" } } }
+        },
+        "responses": {
+          "200": { "description": "{status: true, oauth_client_info}.", "content": { "application/json": { "schema": { "type": "object" } } } },
+          "400": { "description": "Registration failed (:316-319)." },
+          "403": { "description": "ENABLE_TOOL_SERVERS false (:282-283)." }
+        }
+      }
+    },
+    "/api/v1/configs/connectors": {
+      "get": {
+        "operationId": "getToolServersConfig",
+        "summary": "Read the MCP/OpenAPI tool-server connection list (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-347 (ToolServerConnection :325-336; ToolServersConfigForm :339-340; get_tool_servers_config :343-347; {TOOL_SERVER_CONNECTIONS: Config.get('tool_server.connections')} :347)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Returns {'TOOL_SERVER_CONNECTIONS': list}. NOTE: connection entries may carry `key` / OAuth client material — the tool-server/connectors domain owns its projection.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (tool-server/mcp domain deferred).",
+        "responses": {
+          "200": { "description": "{TOOL_SERVER_CONNECTIONS: ToolServerConnection[]}.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolServersConfigForm" } } } }
+        }
+      },
+      "post": {
+        "operationId": "setToolServersConfig",
+        "summary": "Replace the tool-server connection list (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:350-409 (set_tool_servers_config; existing OAuth-client cleanup :357-370; upsert tool_server.connections :373-374; set_tool_servers :376; OAuth client add :378-399; event :401-408; return :409)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Replaces config key `tool_server.connections`, re-hydrates tool servers, and registers OAuth clients for MCP entries.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (tool-server/mcp domain deferred).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolServersConfigForm" } } }
+        },
+        "responses": {
+          "200": { "description": "{TOOL_SERVER_CONNECTIONS: <stored list>}.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolServersConfigForm" } } } }
+        }
+      }
+    },
+    "/api/v1/configs/tool_servers": {
+      "get": {
+        "operationId": "getToolServersConfigLegacy",
+        "summary": "Legacy alias of GET /api/v1/configs/connectors — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:343-346 (include_in_schema=False legacy path :344-345)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Same handler and response as GET /connectors; hidden from the vendor OpenAPI schema (include_in_schema=False).",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (tool-server/mcp domain deferred).",
+        "responses": {
+          "200": { "description": "{TOOL_SERVER_CONNECTIONS: ToolServerConnection[]}.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolServersConfigForm" } } } }
+        }
+      },
+      "post": {
+        "operationId": "setToolServersConfigLegacy",
+        "summary": "Legacy alias of POST /api/v1/configs/connectors — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:350-352 (include_in_schema=False legacy path :351)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Same handler as POST /connectors.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (tool-server/mcp domain deferred).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolServersConfigForm" } } }
+        },
+        "responses": {
+          "200": { "description": "{TOOL_SERVER_CONNECTIONS: <stored list>}.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolServersConfigForm" } } } }
+        }
+      }
+    },
+    "/api/v1/configs/machines": {
+      "get": {
+        "operationId": "getMachinesConfig",
+        "summary": "Read the machine-connection list (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:412-440 (MachineConnection :412-428; MachinesConfigForm :431-435; get_machines_config :438-440; {MACHINE_CONNECTIONS: Config.get('machines.connections')} :440)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Returns {'MACHINE_CONNECTIONS': list} from config key `machines.connections`.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (machines domain deferred).",
+        "responses": {
+          "200": { "description": "{MACHINE_CONNECTIONS: MachineConnection[]}.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MachinesConfigForm" } } } }
+        }
+      },
+      "post": {
+        "operationId": "setMachinesConfig",
+        "summary": "Replace the machine-connection list, preserving managed SSH/local entries (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:443-484 (set_machines_config :443-484; managed-entry merge :453-470; upsert machines.connections :472; set_machines :474; return :484)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Accepts MACHINE_CONNECTIONS (or legacy TERMINAL_SERVER_CONNECTIONS, :433-435), preserves managed ssh:// / local:// entries from storage (:453-470), upserts config key `machines.connections`.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (machines domain deferred).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MachinesConfigForm" } } }
+        },
+        "responses": {
+          "200": { "description": "{MACHINE_CONNECTIONS: <stored list>}.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MachinesConfigForm" } } } }
+        }
+      }
+    },
+    "/api/v1/configs/machines/verify": {
+      "post": {
+        "operationId": "verifyMachineConnection",
+        "summary": "Probe a machine connection; returns its type (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:487-539 (verify_machine_connection :487-539; returns {status: true, type: 'orchestrator'|'terminal'} :522,:532)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Outbound GET {url}/api/v1/terminals/templates then {url}/api/config to detect machine type.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (machines domain deferred).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MachineConnection" } } }
+        },
+        "responses": {
+          "200": { "description": "{status: true, type: 'orchestrator'|'terminal'}.", "content": { "application/json": { "schema": { "type": "object", "required": ["status", "type"], "properties": { "status": { "type": "boolean" }, "type": { "type": "string", "enum": ["orchestrator", "terminal"] } } } } } },
+          "400": { "description": "Empty URL or unreachable machine (:500,:539)." }
+        }
+      }
+    },
+    "/api/v1/configs/connectors/verify": {
+      "post": {
+        "operationId": "verifyToolServerConfig",
+        "summary": "Verify an MCP/OpenAPI tool-server connection (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:542-676 (verify_tool_servers_config :544-676; MCP branch :552-636; openapi branch :637-668)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Connects to the tool server (MCP: list_tool_specs; OpenAPI: fetch spec) and returns {status: true, specs|...} or the OAuth discovery metadata. Outbound network.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (tool-server/mcp domain deferred).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolServerConnection" } } }
+        },
+        "responses": {
+          "200": { "description": "{status: true, specs} (MCP) or tool-server data (OpenAPI).", "content": { "application/json": { "schema": { "type": "object" } } } },
+          "400": { "description": "Verification failed (:586-589,:630-633,:673-676)." },
+          "403": { "description": "ENABLE_TOOL_SERVERS false (:548-549)." }
+        }
+      }
+    },
+    "/api/v1/configs/tool_servers/verify": {
+      "post": {
+        "operationId": "verifyToolServerConfigLegacy",
+        "summary": "Legacy alias of POST /api/v1/configs/connectors/verify — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:542-544 (include_in_schema=False legacy path :543)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Same handler as /connectors/verify.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (tool-server/mcp domain deferred).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolServerConnection" } } }
+        },
+        "responses": {
+          "200": { "description": "{status: true, ...}.", "content": { "application/json": { "schema": { "type": "object" } } } }
+        }
+      }
+    },
+    "/api/v1/configs/code_execution": {
+      "get": {
+        "operationId": "getCodeExecutionConfig",
+        "summary": "Read the code-execution/interpreter config section (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:680-700 (CodeInterpreterConfigForm :680-695; get_code_execution_config :698-700); CODE_EXECUTION_CONFIG_KEYS :58-74",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Maps 15 form fields ↔ config keys (CODE_EXECUTION_CONFIG_KEYS :58-74). Response always carries all 15 keys; unset keys resolve to vendor defaults (ENABLE_* true, *_ENGINE 'pyodide', nullable fields null).",
+        "responses": {
+          "200": {
+            "description": "CodeInterpreterConfigForm with all 15 fields.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CodeInterpreterConfigForm" } } }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." }
+        }
+      },
+      "post": {
+        "operationId": "setCodeExecutionConfig",
+        "summary": "Write the code-execution/interpreter config section and echo it (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:703-722 (set_code_execution_config; model_dump() full write :707; read-back return :708-722)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Vendor writes model_dump() — ALL 15 fields including nulls (not exclude_unset) — then re-reads and returns the form. Dokk mirrors the full write. JUPYTER_AUTH_TOKEN / JUPYTER_AUTH_PASSWORD are stored config values; they are admin-visible in this form and in /export, but are NEVER projected by GET /api/config.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CodeInterpreterConfigForm" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "CodeInterpreterConfigForm read back from storage.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CodeInterpreterConfigForm" } } }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." },
+          "422": { "description": "Missing required non-nullable field (ENABLE_* / *_ENGINE)." }
+        }
+      }
+    },
+    "/api/v1/configs/models/defaults": {
+      "get": {
+        "operationId": "getModelsDefaults",
+        "summary": "Default model metadata + function-calling flag (any verified user)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:734-739 (get_models_defaults; get_verified_user :735; DEFAULT_MODEL_METADATA :737; DEFAULT_FUNCTION_CALLING from models.default_params.function_calling :738)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "VERIFIED USER (admin or user; pending → 403 in Dokk / 401 in vendor). No response_model — keys are UPPERCASE: DEFAULT_MODEL_METADATA (config models.default_metadata, null when unset) and DEFAULT_FUNCTION_CALLING (config models.default_params.function_calling, null when unset).",
+        "responses": {
+          "200": {
+            "description": "{DEFAULT_MODEL_METADATA, DEFAULT_FUNCTION_CALLING}.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelsDefaultsResponse" } } }
+          },
+          "403": { "description": "Pending user (Dokk normalization; vendor 401)." }
+        }
+      }
+    },
+    "/api/v1/configs/models": {
+      "get": {
+        "operationId": "getModelsConfig",
+        "summary": "Read the models config section (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:726-744 (ModelsConfigForm :726-731; get_models_config :742-744); MODELS_CONFIG_KEYS :75-81",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Maps 5 fields ↔ config keys: DEFAULT_MODELS→ui.default_models, DEFAULT_PINNED_MODELS→ui.default_pinned_models, MODEL_ORDER_LIST→ui.model_order_list, DEFAULT_MODEL_METADATA→models.default_metadata, DEFAULT_MODEL_PARAMS→models.default_params. All 5 keys present; unset → null.",
+        "responses": {
+          "200": {
+            "description": "ModelsConfigForm with all 5 fields.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelsConfigForm" } } }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." }
+        }
+      },
+      "post": {
+        "operationId": "setModelsConfig",
+        "summary": "Write the models config section and echo it (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:747-763 (set_models_config; model_dump() full write :749; read-back return :750-763)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Full model_dump() write — all 5 fields including nulls (vendor :749; omitted optional keys become null). DEFAULT_MODEL_METADATA / DEFAULT_MODEL_PARAMS must be objects or null (vendor `dict | None`; Dokk rejects other JSON types with 400).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelsConfigForm" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "ModelsConfigForm read back from storage.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelsConfigForm" } } }
+          },
+          "400": { "description": "DEFAULT_MODEL_METADATA or DEFAULT_MODEL_PARAMS is not an object/null." },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." }
+        }
+      }
+    },
+    "/api/v1/configs/subagents": {
+      "get": {
+        "operationId": "getSubagentsConfig",
+        "summary": "Read the subagents config section (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:766-794 (SubagentsConfigForm :766-789; field validators :775-789; get_subagents_config :792-794); SUBAGENTS_CONFIG_KEYS :82-90",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Maps 7 fields ↔ config keys (subagents.enable, .max_concurrent, .max_async, .max_iterations, .max_output, .system_prompt, .model_ids). All 7 keys present; unset → ENABLE_SUBAGENTS false, limits null, SYSTEM_PROMPT '', MODEL_IDS [].",
+        "responses": {
+          "200": {
+            "description": "SubagentsConfigForm with all 7 fields.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SubagentsConfigForm" } } }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." }
+        }
+      },
+      "post": {
+        "operationId": "setSubagentsConfig",
+        "summary": "Write the subagents config section and echo it (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:797-813 (set_subagents_config; model_dump() full write :803; read-back return :804-813); limit normalizers :775-789 (''/0→None for all; -1→None for concurrent/async; gt=0)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Full model_dump() write (all 7 fields). Limit normalization (vendor :775-789): ''/0 → null for every limit; -1 ALSO → null for SUBAGENTS_MAX_CONCURRENT and SUBAGENTS_MAX_ASYNC only (legacy unlimited); remaining values must be > 0 else 422 in vendor / 400 in Dokk (negative -1 on ITERATIONS/OUTPUT is rejected).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SubagentsConfigForm" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "SubagentsConfigForm read back from storage.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SubagentsConfigForm" } } }
+          },
+          "400": { "description": "A limit failed the > 0 rule (Dokk normalization of vendor 422)." },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." }
+        }
+      }
+    },
+    "/api/v1/configs/router_models": {
+      "get": {
+        "operationId": "getRouterModelsConfig",
+        "summary": "Read the router-models config section (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:904-918 (RouterModelsConfigForm :904-913; get_router_models_config :916-918); ROUTER_MODELS_CONFIG_KEYS :91-93 (ROUTER_MODELS -> router.models)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Returns {ROUTER_MODELS: <list>} from config key `router.models`.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (router-model validation touches the models domain; deferred).",
+        "responses": {
+          "200": { "description": "{ROUTER_MODELS: RouterModel[]}.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RouterModelsConfigForm" } } } }
+        }
+      },
+      "post": {
+        "operationId": "setRouterModelsConfig",
+        "summary": "Replace router models, validate routes against live models, delete removed model rows (admin) — DEFERRED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:921-962 (set_router_models_config; model-id collision check :929-940; upsert :942-948; removed-model row deletion :949-952; return :953-962); RouterModelRoute :816-836; RouterModelMeta :839-860; RouterModelDecisionsConfig :863-871; RouterModel :879-901",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Validates unique ids and route targets against the model list, upserts config key `router.models`, and DELETES model rows for removed router models (:949-952). Cross-domain side effects — deferred.",
+        "x-dokk-status": "pending — owned server answers 501 NotImplemented (router-model validation + model-row deletion deferred).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RouterModelsConfigForm" } } }
+        },
+        "responses": {
+          "200": { "description": "{ROUTER_MODELS: <stored list>}.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RouterModelsConfigForm" } } } },
+          "400": { "description": "Model id collision or route uses another router model (:936-940)." }
+        }
+      }
+    },
+    "/api/v1/configs/suggestions": {
+      "post": {
+        "operationId": "setDefaultSuggestions",
+        "summary": "Store default prompt suggestions + i18n map and return them (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:965-998 (PromptSuggestion :965-967; SetDefaultSuggestionsForm :970-972; set_default_suggestions :975-998; upsert ui.prompt_suggestions / ui.prompt_suggestions_i18n :982-987; return :998)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Body {suggestions: PromptSuggestion[]|null, i18n: object|null}. Upserts `ui.prompt_suggestions` = suggestions (null allowed) and `ui.prompt_suggestions_i18n` = i18n (null → {}), then reads both back and returns {suggestions, i18n} with lowercase keys (NOT the uppercase form names). No GET counterpart in the vendor router.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SetDefaultSuggestionsForm" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "{suggestions: <stored value>, i18n: <stored value>}.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DefaultSuggestionsResponse" } } }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." },
+          "422": { "description": "PromptSuggestion missing title[] or content." }
+        }
+      }
+    },
+    "/api/v1/configs/banners": {
+      "get": {
+        "operationId": "getBanners",
+        "summary": "Read the banner list (any verified user)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:1028-1033 (get_banners; get_verified_user :1031; Config.get('ui.banners') :1033); BannerModel config.py:2328-2335",
+        "security": [{ "bearerAuth": [] }],
+        "description": "VERIFIED USER (admin or user; pending → 403 in Dokk). Returns the stored `ui.banners` array of BannerModel (empty array when unset; vendor env default [] config.py:2339).",
+        "responses": {
+          "200": {
+            "description": "Array of BannerModel.",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/BannerModel" } } } }
+          },
+          "403": { "description": "Pending user (Dokk normalization; vendor 401)." }
+        }
+      },
+      "post": {
+        "operationId": "setBanners",
+        "summary": "Replace the banner list and return it (admin)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:1004-1025 (SetBannersForm :1004-1005; set_banners :1008-1025; upsert ui.banners :1015; read-back return :1016-1025); BannerModel config.py:2328-2335",
+        "security": [{ "bearerAuth": [] }],
+        "description": "ADMIN ONLY. Body {banners: BannerModel[]}; upserts `ui.banners` with model_dump() output (i18n/title present as null when omitted) and returns the stored list.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SetBannersForm" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Array of BannerModel read back from storage.",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/BannerModel" } } } }
+          },
+          "403": { "description": "Authenticated non-admin (Dokk normalization; vendor 401)." },
+          "422": { "description": "BannerModel missing id/type/content/dismissible/timestamp." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "ConfigValueMap": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Raw config-table projection: dotted config key -> stored JSON value (bool/int/string/array/object/null). No response_model in vendor — dict is serialized verbatim.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/config.py:190-200 (get_all); :174-188 (get_namespace)"
+      },
+      "ImportConfigForm": {
+        "type": "object",
+        "description": "POST /import body.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:110-111",
+        "required": ["config"],
+        "properties": {
+          "config": { "type": "object", "additionalProperties": true, "description": "Arbitrary dotted-key -> JSON-value map upserted into the config table." }
+        }
+      },
+      "InterfaceVisibilityForm": {
+        "type": "object",
+        "description": "POST /interface/visibility body and echo response.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:146-147",
+        "required": ["visibility"],
+        "properties": {
+          "visibility": { "type": "object", "additionalProperties": { "type": "boolean" }, "description": "UI section id -> visible. StrictBool values (vendor `dict[str, StrictBool]`)." }
+        }
+      },
+      "ConnectionsConfigForm": {
+        "type": "object",
+        "description": "GET/POST /connections form. Stored under config key `models.base_models_cache` (routers/configs.py:55-57). Unset → false (vendor env default config.py:363).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:167-168; :55-57",
+        "required": ["ENABLE_BASE_MODELS_CACHE"],
+        "properties": {
+          "ENABLE_BASE_MODELS_CACHE": { "type": "boolean" }
+        }
+      },
+      "CodeInterpreterConfigForm": {
+        "type": "object",
+        "description": "GET/POST /code_execution form; 15 fields mapped to CODE_EXECUTION_CONFIG_KEYS (routers/configs.py:58-74). All 15 keys are required on POST (pydantic has no defaults; nullable fields still require the key in vendor — Dokk accepts omitted nullable fields as null). Vendor defaults when unset: ENABLE_* true, *_ENGINE 'pyodide', nullable fields null.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:680-695; env defaults config.py:394-443",
+        "required": ["ENABLE_CODE_EXECUTION", "CODE_EXECUTION_ENGINE", "ENABLE_CODE_INTERPRETER", "CODE_INTERPRETER_ENGINE"],
+        "properties": {
+          "ENABLE_CODE_EXECUTION": { "type": "boolean", "default": true },
+          "CODE_EXECUTION_ENGINE": { "type": "string", "default": "pyodide" },
+          "CODE_EXECUTION_JUPYTER_URL": { "type": ["string", "null"] },
+          "CODE_EXECUTION_JUPYTER_AUTH": { "type": ["string", "null"] },
+          "CODE_EXECUTION_JUPYTER_AUTH_TOKEN": { "type": ["string", "null"], "description": "Stored config value; admin-visible here and via /export, never projected by GET /api/config." },
+          "CODE_EXECUTION_JUPYTER_AUTH_PASSWORD": { "type": ["string", "null"], "description": "Stored config value; never projected by GET /api/config." },
+          "CODE_EXECUTION_JUPYTER_TIMEOUT": { "type": ["integer", "null"] },
+          "ENABLE_CODE_INTERPRETER": { "type": "boolean", "default": true },
+          "CODE_INTERPRETER_ENGINE": { "type": "string", "default": "pyodide" },
+          "CODE_INTERPRETER_PROMPT_TEMPLATE": { "type": ["string", "null"] },
+          "CODE_INTERPRETER_JUPYTER_URL": { "type": ["string", "null"] },
+          "CODE_INTERPRETER_JUPYTER_AUTH": { "type": ["string", "null"] },
+          "CODE_INTERPRETER_JUPYTER_AUTH_TOKEN": { "type": ["string", "null"], "description": "Stored config value; never projected by GET /api/config." },
+          "CODE_INTERPRETER_JUPYTER_AUTH_PASSWORD": { "type": ["string", "null"], "description": "Stored config value; never projected by GET /api/config." },
+          "CODE_INTERPRETER_JUPYTER_TIMEOUT": { "type": ["integer", "null"] }
+        }
+      },
+      "ModelsConfigForm": {
+        "type": "object",
+        "description": "GET/POST /models form; 5 fields mapped to MODELS_CONFIG_KEYS (routers/configs.py:75-81). All fields nullable (pydantic `str | None`, `list[str] | None`, `dict | None`); POST writes all 5 (model_dump) so omitted keys become null.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:726-731",
+        "properties": {
+          "DEFAULT_MODELS": { "type": ["string", "null"] },
+          "DEFAULT_PINNED_MODELS": { "type": ["string", "null"] },
+          "MODEL_ORDER_LIST": { "type": ["array", "null"], "items": { "type": "string" } },
+          "DEFAULT_MODEL_METADATA": { "type": ["object", "null"] },
+          "DEFAULT_MODEL_PARAMS": { "type": ["object", "null"] }
+        }
+      },
+      "ModelsDefaultsResponse": {
+        "type": "object",
+        "description": "GET /models/defaults response (no response_model; uppercase keys).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:734-739",
+        "required": ["DEFAULT_MODEL_METADATA", "DEFAULT_FUNCTION_CALLING"],
+        "properties": {
+          "DEFAULT_MODEL_METADATA": { "type": ["object", "null"], "description": "config models.default_metadata (:737)." },
+          "DEFAULT_FUNCTION_CALLING": { "type": ["boolean", "null"], "description": "config models.default_params['function_calling'] (:738); null when unset." }
+        }
+      },
+      "SubagentsConfigForm": {
+        "type": "object",
+        "description": "GET/POST /subagents form; 7 fields mapped to SUBAGENTS_CONFIG_KEYS (routers/configs.py:82-90). Required fields ENABLE_SUBAGENTS and SUBAGENTS_SYSTEM_PROMPT; limits nullable and default null; SUBAGENTS_MODEL_IDS defaults [].",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:766-774",
+        "required": ["ENABLE_SUBAGENTS", "SUBAGENTS_SYSTEM_PROMPT"],
+        "properties": {
+          "ENABLE_SUBAGENTS": { "type": "boolean", "default": false },
+          "SUBAGENTS_MAX_CONCURRENT": { "type": ["integer", "null"], "description": "> 0; 0 and -1 normalize to null." },
+          "SUBAGENTS_MAX_ASYNC": { "type": ["integer", "null"], "description": "> 0; 0 and -1 normalize to null." },
+          "SUBAGENTS_MAX_ITERATIONS": { "type": ["integer", "null"], "description": "> 0; 0 normalizes to null, -1 is rejected." },
+          "SUBAGENTS_MAX_OUTPUT": { "type": ["integer", "null"], "description": "> 0; 0 normalizes to null, -1 is rejected." },
+          "SUBAGENTS_SYSTEM_PROMPT": { "type": "string", "default": "" },
+          "SUBAGENTS_MODEL_IDS": { "type": "array", "items": { "type": "string" }, "default": [] }
+        }
+      },
+      "PromptSuggestion": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:965-967",
+        "required": ["title", "content"],
+        "properties": {
+          "title": { "type": "array", "items": { "type": "string" } },
+          "content": { "type": "string" }
+        }
+      },
+      "SetDefaultSuggestionsForm": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:970-972",
+        "required": ["suggestions"],
+        "properties": {
+          "suggestions": { "type": ["array", "null"], "items": { "$ref": "#/components/schemas/PromptSuggestion" } },
+          "i18n": { "type": ["object", "null"] }
+        }
+      },
+      "DefaultSuggestionsResponse": {
+        "type": "object",
+        "description": "Lowercase read-back envelope (routers/configs.py:998).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:988-998",
+        "required": ["suggestions", "i18n"],
+        "properties": {
+          "suggestions": { "type": ["array", "null"], "items": { "$ref": "#/components/schemas/PromptSuggestion" } },
+          "i18n": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "BannerModel": {
+        "type": "object",
+        "description": "Banner row stored in config ui.banners. Pydantic dump includes i18n/title as null when omitted.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/config.py:2328-2335",
+        "required": ["id", "type", "content", "dismissible", "timestamp"],
+        "properties": {
+          "i18n": { "type": ["object", "null"], "description": "locale -> key -> translation." },
+          "id": { "type": "string" },
+          "type": { "type": "string" },
+          "title": { "type": ["string", "null"] },
+          "content": { "type": "string" },
+          "dismissible": { "type": "boolean" },
+          "timestamp": { "type": "integer", "description": "Epoch SECONDS (pydantic int; vendor sends time.time()-based values)." }
+        }
+      },
+      "SetBannersForm": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:1004-1005",
+        "required": ["banners"],
+        "properties": {
+          "banners": { "type": "array", "items": { "$ref": "#/components/schemas/BannerModel" } }
+        }
+      },
+      "ToolServerConnection": {
+        "type": "object",
+        "description": "One external tool-server / MCP connector entry. extra='allow' (routers/configs.py:336). Carries auth material (`key`, OAuth `config`) — belongs to the tool-server/connectors domain.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336",
+        "required": ["url", "path"],
+        "properties": {
+          "url": { "type": "string" },
+          "path": { "type": "string" },
+          "type": { "type": ["string", "null"], "default": "openapi", "description": "openapi | mcp." },
+          "auth_type": { "type": ["string", "null"] },
+          "forward_cookies": { "type": "boolean", "default": false },
+          "headers": { "type": ["object", "string", "null"] },
+          "key": { "type": ["string", "null"] },
+          "config": { "type": ["object", "null"] },
+          "info": { "type": ["object", "null"] }
+        }
+      },
+      "ToolServersConfigForm": {
+        "type": "object",
+        "description": "GET/POST /connectors (+ legacy /tool_servers) form. Stored under config key `tool_server.connections`.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:339-340; :347",
+        "required": ["TOOL_SERVER_CONNECTIONS"],
+        "properties": {
+          "TOOL_SERVER_CONNECTIONS": { "type": "array", "items": { "$ref": "#/components/schemas/ToolServerConnection" } }
+        }
+      },
+      "MachineConnection": {
+        "type": "object",
+        "description": "One machine/terminal-server entry. extra='allow' (:428). Carries auth material (`key`) — belongs to the machines domain.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:412-428",
+        "required": ["url"],
+        "properties": {
+          "id": { "type": ["string", "null"], "default": "" },
+          "name": { "type": ["string", "null"], "default": "" },
+          "enabled": { "type": ["boolean", "null"], "default": true },
+          "url": { "type": "string" },
+          "path": { "type": ["string", "null"], "default": "/openapi.json" },
+          "key": { "type": ["string", "null"], "default": "" },
+          "auth_type": { "type": ["string", "null"], "default": "bearer" },
+          "forward_cookies": { "type": "boolean", "default": false },
+          "config": { "type": ["object", "null"] },
+          "server_type": { "type": ["string", "null"] }
+        }
+      },
+      "MachinesConfigForm": {
+        "type": "object",
+        "description": "GET/POST /machines form. MACHINE_CONNECTIONS accepts legacy alias TERMINAL_SERVER_CONNECTIONS (AliasChoices, :433-435). Stored under config key `machines.connections`.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:431-435; :440",
+        "required": ["MACHINE_CONNECTIONS"],
+        "properties": {
+          "MACHINE_CONNECTIONS": { "type": "array", "items": { "$ref": "#/components/schemas/MachineConnection" } }
+        }
+      },
+      "RouterModelsConfigForm": {
+        "type": "object",
+        "description": "GET/POST /router_models form. Stored under config key `router.models`. Element schema (RouterModel: id/name/meta.routes/strategy/config.decisions, routers/configs.py:816-913) is documented by reference only until the router-models surface is implemented.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:904-913",
+        "required": ["ROUTER_MODELS"],
+        "properties": {
+          "ROUTER_MODELS": { "type": "array", "items": { "type": "object", "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:879-901" }, "x-needs-human": "RouterModel validation semantics (condition/pattern routes, decisions engine) need a dedicated contract pass when this route is implemented." }
+        }
+      },
+      "OAuthPublicConfig": {
+        "type": "object",
+        "description": "oauth block of GET /api/config: providers {name: display_name} is {} when oauth.enable is false; Dokk always emits {} (no OAuth providers).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:2504-2513",
+        "required": ["providers", "auto_redirect"],
+        "properties": {
+          "providers": { "type": "object", "additionalProperties": { "type": "string" } },
+          "auto_redirect": { "type": ["boolean", "null"], "description": "config oauth.auto_redirect." }
+        }
+      },
+      "FeaturesConfig": {
+        "type": "object",
+        "description": "features block of GET /api/config (vendor main.py:2514-2609). PUBLIC keys are always present; AUTHENTICATED keys are added only when the caller resolves to a user (any role); authenticated keys that depend on user vs anonymous are marked in their descriptions. x-dokk-projection: Dokk emits the 11 public keys + enable_api_keys, enable_password_change_form, enable_folders, folder_max_file_count, enable_subagents for verified users; every other key is absent (treated absent per rule 4). Dokk fixed values: slim=false, auth_sessions=true, browser_session_idle_timeout=-1, tether=false, auth=true, auth_trusted_header=false, enable_signup_password_confirmation=false, enable_websocket=true.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:2514-2609",
+        "x-dokk-note": "Dokk-owned server projects only 11 public flags (slim, auth_sessions, browser_session_idle_timeout, tether, auth, auth_trusted_header, enable_signup_password_confirmation, enable_ldap, enable_signup, enable_login_form, enable_websocket) plus 5 verified-user flags (enable_api_keys, enable_password_change_form, enable_folders, folder_max_file_count, enable_subagents); any other flag below is out of the Dokk projection — treated as absent, do not rely on it.",
+        "required": ["slim", "auth_sessions", "browser_session_idle_timeout", "tether", "auth", "auth_trusted_header", "enable_signup_password_confirmation", "enable_ldap", "enable_signup", "enable_login_form", "enable_websocket"],
+        "properties": {
+          "slim": { "type": "boolean", "description": "USE_SLIM (env default false)." },
+          "auth_sessions": { "type": "boolean", "description": "ENABLE_BEARER_SESSIONS (env default true)." },
+          "browser_session_idle_timeout": { "type": "integer", "description": "Seconds; -1 = disabled." },
+          "tether": { "type": "boolean", "description": "Anonymous: config tether.enable; Dokk constant false (no tether)." },
+          "auth": { "type": "boolean", "description": "WEBUI_AUTH (true)." },
+          "auth_trusted_header": { "type": "boolean", "description": "Trusted-header login configured." },
+          "enable_signup_password_confirmation": { "type": "boolean", "description": "ENABLE_SIGNUP_PASSWORD_CONFIRMATION (default false)." },
+          "enable_ldap": { "type": ["boolean", "null"], "description": "config ldap.enable." },
+          "enable_signup": { "type": "boolean", "description": "config ui.enable_signup (auths.py:130). Dokk: persisted config row first, else the process signup gate." },
+          "enable_login_form": { "type": ["boolean", "null"], "description": "config ui.enable_login_form." },
+          "enable_websocket": { "type": "boolean", "description": "ENABLE_WEBSOCKET_SUPPORT." },
+          "websocket_heartbeat_interval": { "type": "integer", "description": "Present only when env WEBSOCKET_HEARTBEAT_INTERVAL is set (:2529-2533)." },
+          "enable_api_keys": { "type": ["boolean", "null"], "description": "authenticated; config auth.enable_api_keys." },
+          "enable_password_change_form": { "type": ["boolean", "null"], "description": "authenticated; config ui.enable_password_change_form." },
+          "enable_version_update_check": { "type": "boolean", "description": "authenticated; env constant." },
+          "offline_mode": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_pyodide_file_persistence": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_public_active_users_count": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_easter_eggs": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_plugins": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_tools": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_functions": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_tool_servers": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_runtimes": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_machines": { "type": "boolean", "description": "authenticated; derived from machines.connections." },
+          "enable_folders": { "type": ["boolean", "null"], "description": "authenticated; config folders.enable." },
+          "folder_max_file_count": { "type": ["integer", "string", "null"], "description": "authenticated; config folders.max_file_count (vendor env default '')." },
+          "enable_channels": { "type": ["boolean", "null"], "description": "authenticated; config channels.enable." },
+          "enable_teams": { "type": ["boolean", "null"], "description": "authenticated; config teams.enable." },
+          "enable_tasks": { "type": ["boolean", "null"], "description": "authenticated; config tasks.enable." },
+          "enable_canvas": { "type": ["boolean", "null"], "description": "authenticated; config canvas.enable." },
+          "enable_artifacts": { "type": ["boolean", "null"], "description": "authenticated; config artifacts.enable." },
+          "enable_encrypted_channels": { "type": ["boolean", "null"], "description": "authenticated; config channels.encryption.enable." },
+          "enable_apps": { "type": ["boolean", "null"], "description": "authenticated; config apps.enable." },
+          "enable_calendar": { "type": ["boolean", "null"], "description": "authenticated; config calendar.enable." },
+          "enable_calendar_subscriptions": { "type": ["boolean", "null"], "description": "authenticated; config calendar.subscriptions.enable." },
+          "enable_calendar_publishing": { "type": ["boolean", "null"], "description": "authenticated; config calendar.publishing.enable." },
+          "enable_calendar_caldav": { "type": ["boolean", "null"], "description": "authenticated; config calendar.caldav.enable." },
+          "enable_automations": { "type": ["boolean", "null"], "description": "authenticated; config automations.enable." },
+          "enable_automation_webhooks": { "type": ["boolean", "null"], "description": "authenticated; config automations.webhooks.enable." },
+          "enable_notes": { "type": ["boolean", "null"], "description": "authenticated; config notes.enable." },
+          "enable_comments": { "type": ["boolean", "null"], "description": "authenticated; config comments.enable." },
+          "enable_notifications": { "type": ["boolean", "null"], "description": "authenticated; config notifications.enable." },
+          "enable_context_compaction": { "type": ["boolean", "null"], "description": "authenticated; config chat.context_compaction.enable." },
+          "enable_tool_permissions": { "type": ["boolean", "null"], "description": "authenticated; config chat.tool_permissions.enable." },
+          "enable_tool_permissions_auto": { "type": "boolean", "description": "authenticated; derived (:2571-2573)." },
+          "enable_web_search": { "type": ["boolean", "null"], "description": "authenticated; config web.search.enable." },
+          "enable_web_search_confirmation": { "type": ["boolean", "null"], "description": "authenticated; config web.search.confirmation.enable." },
+          "web_search_confirmation_content": { "type": ["string", "null"], "description": "authenticated; config web.search.confirmation.content." },
+          "enable_code_execution": { "type": ["boolean", "null"], "description": "authenticated; config code_execution.enable." },
+          "enable_code_interpreter": { "type": ["boolean", "null"], "description": "authenticated; config code_interpreter.enable." },
+          "enable_image_generation": { "type": ["boolean", "null"], "description": "authenticated; config image_generation.enable." },
+          "enable_video_generation": { "type": ["boolean", "null"], "description": "authenticated; config video_generation.enable." },
+          "enable_autocomplete_generation": { "type": ["boolean", "null"], "description": "authenticated; config system_model.autocomplete.enable." },
+          "enable_title_generation": { "type": ["boolean", "null"], "description": "authenticated; config system_model.title.enable." },
+          "enable_follow_up_generation": { "type": ["boolean", "null"], "description": "authenticated; config system_model.follow_up.enable." },
+          "enable_tags_generation": { "type": ["boolean", "null"], "description": "authenticated; config system_model.tags.enable." },
+          "enable_community_sharing": { "type": ["boolean", "null"], "description": "authenticated; config ui.enable_community_sharing." },
+          "enable_message_rating": { "type": ["boolean", "null"], "description": "authenticated; config ui.enable_message_rating." },
+          "enable_user_webhooks": { "type": ["boolean", "null"], "description": "authenticated; config ui.enable_user_webhooks." },
+          "enable_user_status": { "type": ["boolean", "null"], "description": "authenticated; config users.enable_status." },
+          "enable_admin_export": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_admin_chat_access": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_admin_analytics": { "type": "boolean", "description": "authenticated; env constant." },
+          "enable_google_drive_integration": { "type": ["boolean", "null"], "description": "authenticated; config google_drive.enable." },
+          "enable_onedrive_integration": { "type": ["boolean", "null"], "description": "authenticated; config onedrive.enable." },
+          "enable_memories": { "type": ["boolean", "null"], "description": "authenticated; config memories.enable." },
+          "enable_subagents": { "type": ["boolean", "null"], "description": "authenticated; config subagents.enable." },
+          "enable_skill_lazy_loading": { "type": ["boolean", "null"], "description": "authenticated; config skills.lazy_loading.enable." },
+          "enable_onedrive_personal": { "type": "boolean", "description": "authenticated; present only when onedrive.enable (:2597-2604)." },
+          "enable_onedrive_business": { "type": "boolean", "description": "authenticated; present only when onedrive.enable (:2597-2604)." }
+        }
+      },
+      "AppConfigResponse": {
+        "type": "object",
+        "description": "GET /api/config response (vendor main.py:2497-2703). Blocks: (1) always status/name/version/default_locale/i18n/oauth/features; (2) onboarding only for anonymous callers when no users exist; (3) verified block (default_models ... ui) only for role admin|user; (4) pending overlay ui only for role pending. Dokk projection subset is documented on FeaturesConfig and in the route description; unprojected vendor fields (audio, google_drive, onedrive, license_metadata, active_entries, metadata) are absent.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:2497-2703",
+        "x-dokk-note": "Dokk-owned server projection: base keys + optional onboarding + verified subset (default_models, fallback_default_models, default_pinned_models, default_prompt_suggestions, default_prompt_suggestions_i18n, user_count, code, file, permissions, ui) + pending ui overlay. audio, google_drive, onedrive, license_metadata, active_entries and metadata are out of the Dokk projection — absent, do not rely on them. Secret config keys (openai.api_configs, oauth.* secrets, tool_server.connections, machines.connections, webui.url) are NEVER projected.",
+        "required": ["status", "name", "version", "default_locale", "i18n", "oauth", "features"],
+        "properties": {
+          "onboarding": { "type": "boolean", "description": "true only when caller is anonymous and no users exist (:2410-2412, :2498); key OMITTED otherwise." },
+          "status": { "type": "boolean", "enum": [true] },
+          "name": { "type": "string", "description": "WEBUI_NAME; Dokk emits 'Dokk'." },
+          "version": { "type": "string", "description": "VERSION; Dokk emits CARGO_PKG_VERSION." },
+          "default_locale": { "type": "string", "description": "str(DEFAULT_LOCALE); Dokk emits config ui.default_locale or ''." },
+          "i18n": { "type": "object", "additionalProperties": true, "description": "config ui.i18n or {}." },
+          "oauth": { "$ref": "#/components/schemas/OAuthPublicConfig" },
+          "features": { "$ref": "#/components/schemas/FeaturesConfig" },
+          "default_models": { "type": ["string", "null"], "description": "verified only (:2613); Dokk emits config ui.default_models (no group defaults)." },
+          "fallback_default_models": { "type": ["string", "null"], "description": "verified only (:2614); config ui.default_models." },
+          "default_pinned_models": { "type": ["string", "null"], "description": "verified only (:2615)." },
+          "default_prompt_suggestions": { "type": ["array", "null"], "items": { "$ref": "#/components/schemas/PromptSuggestion" }, "description": "verified only (:2616)." },
+          "default_prompt_suggestions_i18n": { "type": ["object", "null"], "additionalProperties": true, "description": "verified only (:2617)." },
+          "user_count": { "type": "integer", "description": "verified only (:2618)." },
+          "code": { "type": "object", "description": "verified only (:2619-2622).", "required": ["engine", "interpreter_engine"], "properties": { "engine": { "type": ["string", "null"] }, "interpreter_engine": { "type": ["string", "null"] } } },
+          "audio": { "type": "object", "description": "verified only (:2623-2637); NOT projected by Dokk v1 (absent)." },
+          "file": {
+            "type": "object",
+            "description": "verified only (:2638-2650).",
+            "required": ["max_size", "max_count", "full_context", "full_text_threshold", "full_text_threshold_type", "image_compression"],
+            "properties": {
+              "max_size": { "type": ["integer", "null"], "description": "config rag.file.max_size." },
+              "max_count": { "type": ["integer", "null"], "description": "config rag.file.max_count." },
+              "full_context": { "type": "boolean", "description": "bool(config rag.full_context or rag.bypass_embedding_and_retrieval)." },
+              "full_text_threshold": { "type": ["integer", "null"], "description": "config rag.full_context_char_threshold." },
+              "full_text_threshold_type": { "type": ["string", "null"], "description": "config rag.full_text_threshold_type." },
+              "image_compression": { "type": "object", "required": ["width", "height"], "properties": { "width": { "type": ["integer", "null"] }, "height": { "type": ["integer", "null"] } } }
+            }
+          },
+          "permissions": { "type": "object", "additionalProperties": true, "description": "verified only (:2651); config user.permissions or {}." },
+          "google_drive": { "type": "object", "description": "verified only (:2652-2655); NOT projected by Dokk v1 (absent)." },
+          "onedrive": { "type": "object", "description": "verified only (:2656-2661); NOT projected by Dokk v1 (absent)." },
+          "ui": {
+            "type": "object",
+            "description": "verified (:2662-2669) or pending (:2683-2686) only.",
+            "required": ["pending_user_overlay_title", "pending_user_overlay_content"],
+            "properties": {
+              "default_interface_settings": { "type": ["object", "null"], "description": "verified only; config ui.default_interface_settings." },
+              "visibility": { "type": ["object", "null"], "description": "verified only; config ui.visibility." },
+              "pending_user_overlay_title": { "type": ["string", "null"], "description": "config ui.pending_user_overlay_title." },
+              "pending_user_overlay_content": { "type": ["string", "null"], "description": "config ui.pending_user_overlay_content." },
+              "response_watermark": { "type": ["string", "null"], "description": "verified only; config ui.watermark." },
+              "iframe_csp": { "type": "string", "description": "vendor env constant (:2668); NOT projected by Dokk v1 (absent)." }
+            }
+          },
+          "license_metadata": { "description": "verified only (:2670); NOT projected by Dokk v1 (absent; no license metadata)." },
+          "active_entries": { "type": "integer", "description": "verified admin only with license metadata (:2671-2677); NOT projected by Dokk v1." },
+          "metadata": { "type": "object", "description": "anonymous only with license metadata (:2691-2700); NOT projected by Dokk v1." }
+        }
+      }
+    }
+  }
+}
