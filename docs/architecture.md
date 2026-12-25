@@ -1,12 +1,19 @@
-# Dokk architecture — after Phase R
+# Dokk architecture
 
-Status: live reference, written at the Phase R close (2026-12-24).
-Phase R was **refactor-only**: monoliths split along existing seams, tests
-pulled out of production files, layer direction made checkable, SwiftUI
-made atomic. **No behavior changed** — `make check`, `swift test`, and the
-WASM check are green before and after. Binding plan:
-`docs/plans/phase-r-architecture.md`; analysis and findings A1–A12:
-`docs/plans/architecture-analysis-2026-12-23.md`.
+Status: live reference as of 2026-12-25. Phase R (2026-12-24) split
+monoliths along existing seams and made layer direction checkable.
+Binding history: `docs/plans/phase-r-architecture.md`. Current product:
+
+| Surface | State |
+|---|---|
+| `dokk-server` | axum + sqlx + pgvector. Auth, chats, completions, realtime, files, knowledge, prompts, tools, users. Email/password for the web SPA; PKCE remains the native-client session path. |
+| `web` | SvelteKit. Zinc is the default dark theme. Gallery is `/gallery`. Search is compact by default (`variant="plain"`); `variant="float"` floats the label. |
+| Apple | SwiftUI atoms + DEBUG gallery. Mac snapshots are a local gate. CI runs `macos-unit` and `ios-unit` (iPhone 17). `macos-snapshot` is not a CI job (TD-11). |
+| Design | `design/tokens.json` → `DokkTheme.swift` + `tokens.css`. Themes: graphite, zinc, slate, ember, tide. |
+
+Do not treat the Phase R non-goals below as the current product. Those lines
+record what that refactor refused to change. The owned server, migrations,
+and web app landed after it.
 
 The owned server (`dokk-server`, full-stack scope) imports `dokk-domain` for
 wire/DAG types — see [Owned server](#owned-server-dokk-server) below and the port
@@ -205,7 +212,7 @@ swallows errors; wiring failure is later).
 
 ## Deterministic gates (P7)
 
-`make check` runs 16 steps (what CI runs): fmt-check, lint, test,
+`make check` runs the local gate (what the workspace CI job runs): fmt-check, lint, test,
 tokens-check, contract-check, secret-check, citations-check,
 wire-coverage-check, comment-check, realtime-check, file-length-check,
 module-deps-check, ui-atomicity-check, scaffold-check, swift-lint,
