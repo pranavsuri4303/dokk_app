@@ -4,7 +4,7 @@
 CARGO ?= cargo
 PYTHON ?= python3
 
-.PHONY: help fmt fmt-check lint test tokens tokens-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint db-up db-down db-reset server server-smoke web-check
+.PHONY: help fmt fmt-check lint test test-db tokens tokens-check contract contract-check contract-aggregate-check secret-check check cli ffi release app ios-sim clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint db-up db-down db-reset server server-smoke web-check
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -26,6 +26,9 @@ test: ## Run all Rust tests (nextest when installed — compact output; doctests
 		$(CARGO) test --workspace; \
 	fi
 
+test-db: ## dokk-server suite against live Postgres (P0.3 — server lanes must run this; needs db-up)
+	DOKK_TEST_DATABASE_URL=postgres://dokk:dokk_dev_pw@localhost:5433/dokk $(CARGO) test -p dokk-server
+
 tokens: ## Regenerate design token outputs (DokkTheme.swift, tokens.css)
 	$(PYTHON) scripts/gen-tokens.py
 
@@ -46,6 +49,15 @@ secret-check: ## Fail if tracked files contain credential-shaped values (R9)
 
 citations-check: ## Validate contract x-source citations against vendor (skips without vendor)
 	$(PYTHON) scripts/check-citations.py
+
+schema-check: ## P2.2: fail if live schema drifts from crates/dokk-server/schema.sql (needs db-up)
+	$(PYTHON) scripts/check-schema-snapshot.py
+
+migration-safety-check: ## P2.4: report destructive ops in migrations (--strict hard-gates post-cutover)
+	$(PYTHON) scripts/check-migration-safety.py
+
+deny-check: ## P4.2: cargo-deny supply-chain gate (licenses, advisories, bans)
+	./scripts/deny-check.sh
 
 wire-coverage-check: ## R4: every implemented endpoint has a MockTransport wire test
 	$(PYTHON) scripts/check-wire-coverage.py
@@ -89,10 +101,10 @@ shell-check: ## shellcheck all shell scripts
 ci-lint: ## actionlint the CI workflow
 	actionlint .github/workflows/*.yml
 
-web-check: ## Web app gates (Node 22): build + svelte-check + token/a11y audits
-	cd web && npm ci && npx playwright install chromium --with-deps && npm run build && npm run check && npm run audit:computed-styles && npm run audit:axe
+web-check: ## Web app gates (Node 22): build + svelte-check + prettier + token/a11y audits
+	cd web && npm ci && npx playwright install chromium --with-deps && npm run build && npm run check && npm run lint && npm run audit:computed-styles && npm run audit:axe
 
-check: fmt-check lint test tokens-check contract-check secret-check citations-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check contrast-check ui-tokens-check swift-lint shell-check ## Full pre-commit gate (what CI runs)
+check: fmt-check lint test tokens-check contract-check secret-check citations-check migration-safety-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check contrast-check ui-tokens-check swift-lint shell-check ## Full pre-commit gate (what CI runs)
 
 cli: ## Run the Dokk CLI, e.g. make cli -- -- ARGS="models"
 	$(CARGO) run -p dokk-cli -- $(ARGS)
