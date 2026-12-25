@@ -102,7 +102,10 @@ parallel/swarm work is governed by it. Key points every agent must know:
 - **Process (deterministic-only swarm, operator directive 2026-12-24):** lanes branch
   `feat/<domain>-<layer>`, work in isolated worktrees, and pass the **deterministic merge
   bar** = `make check` + domain flow integration tests + HTTP smoke (`scripts/server-smoke.sh`
-  for server lanes). No mandatory per-lane LLM review. The integrator ff-merges lanes in
+  for server lanes) + `make test-db` (PG suite vs db-up) for any lane touching
+  `crates/dokk-server` (P0.3 — the local gate skips PG tests without
+  `DOKK_TEST_DATABASE_URL`; CI `server-db`/`migrations` jobs run them). No mandatory
+  per-lane LLM review. The integrator ff-merges lanes in
   dependency order via the merge train (plan §7); a **wave-level checkpoint** names all lane
   merges + push for the wave in one explicit operator approval. `gh` PR commands, when wanted,
   are printed for the user's TTY. Server port roadmap: `docs/plans/server-port.md`.
@@ -126,7 +129,8 @@ parallel/swarm work is governed by it. Key points every agent must know:
   Routines and workflows are updated based on findings, not just noted.
 - **Deterministic checks are the merge bar (P7, amended 2026-12-24).** Every check that
   can be a gate must be one (citation validation, secret greps, token drift, coverage,
-  wire-shape tests, **flow integration tests**, HTTP smoke). Convert what LLM review used
+  wire-shape tests, **flow integration tests**, HTTP smoke, PG store tests
+  (`make test-db`), migration safety + schema drift). Convert what LLM review used
   to catch into tests — e.g. the PKCE `code_hash`/`user_id` bug class is caught by an
   end-to-end exchange flow test, not a reviewer. **Per-lane LLM review is removed**; it runs
   only on explicit operator request. Keep machinery minimal — no speculative seams, no tech debt.

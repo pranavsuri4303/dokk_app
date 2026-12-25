@@ -116,7 +116,10 @@ text. Never modify `vendor/`.
   + `src/infra/<domain>_{pg,mocks}.rs` + `docs/api/domains/<domain>.json`. Every server
   lane ships **flow integration tests** (multi-step happy path + replay/expiry/ownership
   negatives) against mock stores via `tower::ServiceExt::oneshot`, plus PG-gated store
-  tests (`require_db!`). Frozen integrator-only: `app.rs`, `main.rs`, `config.rs`,
+  tests (`require_db!`). **Checkpoint gate: server lanes run `make test-db`** (PG suite
+  against db-up) — `make check` alone skips PG tests, so it cannot be the bar for
+  dokk-server changes (P0.3; CI `server-db`/`migrations` jobs are the remote enforcement).
+  Frozen integrator-only: `app.rs`, `main.rs`, `config.rs`,
   `lib.rs`, all `mod.rs`, `Cargo.toml`, Makefile, ci.yml, `scripts/**`. The Wave A
   foundation lane is an integrator-delegate exception (may wire frozen crate files).
 - `make contract-check` validates domain slices only; the aggregate is
