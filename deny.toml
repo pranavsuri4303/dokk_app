@@ -1,0 +1,36 @@
+# cargo-deny supply-chain policy (P4.2). Run via scripts/deny-check.sh.
+
+[advisories]
+yanked = "deny"
+ignore = [
+    # gix-date fix needs >=0.12.0, but gix 0.73 pins ^0.10; gix is used only for local git browsing — bump gix before expiry.
+    { id = "RUSTSEC-2025-0140", reason = "gix 0.73 pins gix-date ^0.10 (fix in >=0.12); local git browsing only", expiry = "2027-01-31" },
+    # chrono is unmaintained (all versions); pulled by sqlx/pgvector timestamptz mapping — migrate to jiff/time before expiry.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; sqlx/pgvector timestamptz mapping; migrating to jiff/time pending", expiry = "2027-06-30" },
+]
+
+# Allowlist; unlisted licenses (incl. copyleft) are denied. cargo-deny 0.22 removed `copyleft` (allowlist enforces it).
+# MPL-2.0: file-level copyleft, accepted for unmodified UniFFI (core FFI) + uluru (gix-pack).
+# Zlib (flate2/foldhash), Apache-2.0 WITH LLVM-exception (target-lexicon), CDLA-Permissive-2.0 (webpki roots): permissive transitive deps.
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "ISC",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Unicode-3.0",
+    "Zlib",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

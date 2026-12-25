@@ -310,6 +310,35 @@ jobs:
           DOKK_JWT_SECRET: ci-smoke-jwt-secret-material-at-least-256-bits!!
         run: ./scripts/server-smoke.sh
 
+  supply-chain:
+    name: Supply chain (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - name: Set up Rust toolchain
+        run: rustup show
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Cache cargo registry + advisory DB
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/advisory-dbs
+            target
+          key: ${{ runner.os }}-deny-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Run cargo-deny gates
+        run: ./scripts/deny-check.sh
+
   web-check:
     name: Web app (build + svelte-check + audits)
     runs-on: ubuntu-latest
