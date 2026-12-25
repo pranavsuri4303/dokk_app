@@ -21,6 +21,7 @@ mod channels;
 mod chats;
 mod comments;
 mod configs;
+mod connections;
 mod evaluations;
 mod files;
 mod folders;
@@ -67,6 +68,7 @@ pub use channels::ChannelsResource;
 pub use chats::{ChatListEntry, ChatsResource, CHATS_PATH};
 pub use comments::CommentsResource;
 pub use configs::ConfigsResource;
+pub use connections::ConnectionsResource;
 pub use evaluations::EvaluationsResource;
 pub use files::FilesResource;
 pub use folders::FoldersResource;
@@ -149,25 +151,20 @@ mod stub_tests {
 
     #[tokio::test]
     async fn every_stub_reports_not_implemented_with_owning_lane() {
-        assert_stub!(PromptsResource, "Wave 2a-1");
         assert_stub!(MemoriesResource, "Wave 2a-1");
         assert_stub!(NotesResource, "Wave 2a-1");
-        assert_stub!(FilesResource, "Wave 2a-1");
         assert_stub!(SearchResource, "Wave 2a-1");
         assert_stub!(TasksResource, "Wave 2a-2");
         assert_stub!(UtilsResource, "Wave 2a-2");
         assert_stub!(ChannelsResource, "Wave 2b-1");
         assert_stub!(CommentsResource, "Wave 2b-1");
         assert_stub!(NotificationsResource, "Wave 2b-1");
-        assert_stub!(UsersResource, "Wave 2b-1");
-        assert_stub!(GroupsResource, "Wave 2b-1");
         assert_stub!(TeamsResource, "Wave 2b-1");
         assert_stub!(ImagesResource, "Wave 2b-2");
         assert_stub!(AudioResource, "Wave 2b-2");
         assert_stub!(VideosResource, "Wave 2b-2");
         assert_stub!(ArtifactsResource, "Wave 2b-2");
         assert_stub!(CanvasesResource, "Wave 2b-2");
-        assert_stub!(ToolsResource, "Wave 2c-1");
         assert_stub!(McpResource, "Wave 2c-1");
         assert_stub!(SkillsResource, "Wave 2c-1");
         assert_stub!(FunctionsResource, "Wave 2c-1");
@@ -179,7 +176,6 @@ mod stub_tests {
         assert_stub!(SystemModelResource, "Wave 2c-2");
         assert_stub!(TemplatesResource, "Wave 2c-2");
         assert_stub!(SessionsResource, "Wave 2c-2");
-        assert_stub!(ConfigsResource, "Wave 2c-3");
         assert_stub!(ActivityResource, "Wave 2c-3");
         assert_stub!(MfaResource, "Wave 2c-3");
         assert_stub!(MachinesResource, "Wave 2c-3");

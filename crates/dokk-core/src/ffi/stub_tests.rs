@@ -25,10 +25,7 @@ macro_rules! assert_stub {
 #[test]
 fn every_stub_reports_unimplemented_with_owning_lane() {
     assert_stub!(login, "auths", "Lane 1.4");
-    assert_stub!(list_folders, "folders", "Lane 1.2");
-    assert_stub!(list_pins, "pins", "Lane 1.2");
     assert_stub!(realtime_connect, "realtime", "Lane 1.1", "Lane 1.4");
-    assert_stub!(list_knowledge, "knowledge", "Wave 2a-1");
     assert_stub!(list_prompts, "prompts", "Wave 2a-1");
     assert_stub!(list_memories, "memories", "Wave 2a-1");
     assert_stub!(list_notes, "notes", "Wave 2a-1");
@@ -60,6 +57,7 @@ fn every_stub_reports_unimplemented_with_owning_lane() {
     assert_stub!(list_templates, "templates", "Wave 2c-2");
     assert_stub!(list_sessions, "sessions", "Wave 2c-2");
     assert_stub!(list_configs, "configs", "Wave 2c-3");
+    assert_stub!(list_connections, "connections", "Wave F");
     assert_stub!(list_activity, "activity", "Wave 2c-3");
     assert_stub!(list_mfa, "mfa", "Wave 2c-3");
     assert_stub!(list_machines, "machines", "Wave 2c-3");

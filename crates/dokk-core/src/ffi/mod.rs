@@ -80,6 +80,7 @@ mod chats;
 mod comments;
 mod completions;
 mod configs;
+mod connections;
 mod controller;
 mod error;
 mod evaluations;

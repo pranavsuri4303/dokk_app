@@ -223,6 +223,12 @@ impl OwuiClient {
         resources::ConfigsResource::new(self.transport.clone(), self.auth.clone())
     }
 
+    /// `connections` domain accessor.
+    #[must_use]
+    pub fn connections(&self) -> resources::ConnectionsResource {
+        resources::ConnectionsResource::new(self.transport.clone(), self.auth.clone())
+    }
+
     /// `activity` domain accessor (R6 stub until Wave 2c-3).
     #[must_use]
     pub fn activity(&self) -> resources::ActivityResource {
