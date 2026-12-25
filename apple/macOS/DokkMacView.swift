@@ -20,6 +20,19 @@ public struct DokkRootView: View {
     }
 
     public var body: some View {
+        #if DEBUG
+            if GalleryView.isRequestedByLaunchArgument {
+                GalleryView()
+            } else {
+                signedInRoot
+            }
+        #else
+            signedInRoot
+        #endif
+    }
+
+    @ViewBuilder
+    private var signedInRoot: some View {
         switch model.authState {
         case .signedOut, .expired, .signingIn, .loginError:
             SignInView(model: model, serverUrl: $serverUrl)
