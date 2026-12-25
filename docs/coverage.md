@@ -1,90 +1,51 @@
-# Coverage matrix — Dokk full-client port of Open WebUI v0.14.3
+# Coverage matrix — current product
 
-Generated 2026-12-23 from the actual code (Phase 0.7 initialization; counts
-re-verified against `check-wire-coverage.py` in the 2026-12-23 determinism spike).
-Each domain is tracked across five layers: **contract** (docs/api/domains/<d>.json),
-**owui** (crates/dokk-owui/src/resources/<d>.rs or equivalent), **ffi**
-(crates/dokk-core/src/ffi/<d>.rs), **cli** (crates/dokk-cli/src/cmd/<d>.rs),
-**ui** (apple/Shared/Features/<D>/ or Shared/Views/).
+Status as of 2026-12-25. Layers: **contract** (`docs/api/domains/<d>.json`),
+**server** (`crates/dokk-server`), **owui** (`crates/dokk-owui`), **ffi**
+(`crates/dokk-core`), **cli** (`dokk`), **Apple UI**, **web**.
 
-Legend: **checked** = implemented (✅), **partial** = some contracted endpoints
-implemented (counts from `python3 scripts/check-wire-coverage.py`), **stub** =
-R6 placeholder returning NotImplemented/Unimplemented (stub), **not started** =
-no file exists or empty shell (--). "Pending" endpoints are contracted but not
-yet implemented — mining runs ahead of lanes (R3); the wire-coverage gate
-enforces implemented ⇒ tested, not contracted ⇒ implemented.
+Legend: ✅ implemented · partial = some contracted endpoints · stub = R6
+`NotImplemented`/`Unimplemented` · -- = no surface. Wire-coverage gate
+(`make wire-coverage-check`) enforces implemented ⇒ tested. The per-domain
+report from `check-wire-coverage.py` misattributes split child files
+(`docs/architecture.md` known checker approximations); trust this matrix and
+the source files, not the phantom `impl=0` rows.
 
-| Domain | Wave | Contract | OWUI Client | FFI | CLI | Native UI |
-|---|---|---|---|---|---|---|
-| auths | Spine | ✅ | ✅ (PKCE flow in auth.rs: SessionTokens, PkceFlow, ensure_fresh_session, exchange, refresh) | ✅ (auths.rs: login() → DokkLoginPrompt over PkceFlow + await_login + session_state; withSession constructor + DokkSessionStore Keychain seam) | ✅ (login.rs: PKCE + --api-key-stdin; status.rs: whoami probe) | ✅ (SignInView + ChatListModel auth state machine over bridge login()/loginPrompt()/loginState()/logout(); P4 signedOut/signingIn/expired/loginError states; 1.5c) |
-| chats | Spine | ✅ | ✅ (ChatsResource: list + page/limit pagination + get + POST /{id} merge update + DELETE→bool + /params /tags PATCH (top-level merge per vendor) + pinned list + children + folder move; DAG flatten_thread; 12 impl / 13 contracted, /list alias pending) | ✅ (chats.rs: list_chats + chat_messages with DAG flattening) | ✅ (chats.rs: list + show thread) | ✅ (ChatListView + ChatStreamView/ChatStreamModel over real DokkCoreBridge: AsyncStream streaming, native delta/reasoning/tool/citation/status/title rows, P4 states + ⌘↩/⌘. + a11y; model picker over fetchModels (1.5c); 24 swift tests) |
-| models | Spine | ✅ | partial (2/25 contracted: list + detail GET /api/v1/models/model; OwuiModel, OwuiModelDetail, OwuiAccessGrant, OwuiModelUser; 23 pending) | ✅ (models.rs: list_models) | ✅ (models.rs: list) | skeleton (generated bindings; detail UI later) |
-| completions | Spine | ✅ | ✅ (completions.rs: stream_sse, CompletionRequest agentic + agentic_new_chat (parent_id:null, chat_id omitted), ChatChunk; rule-3 quad + new-chat path) | ✅ (completions.rs: send_message threads live socket sid; send_new_message vendor-native path — parent_id:null, chat_id omitted, server-assigned id adopted) | ✅ (ask.rs + verify.rs live suite: session/models/chats PASS vs rocket-server; TD-4 REST 0-chunks confirmed, socket events live) | ✅ (ChatStreamView: send via real bridge, new-chat id adoption from stream, cancel; model picker ✅ 1.5c) |
-| realtime | Spine | ✅ | ✅ (SocketIoRealtime over socketio-next =0.2.1 behind native-only `realtime` feature: CONNECT auth, user-join rotation, events:chat join/rejoin, per-emitter envelope variants, sequence gap→Resync; env-gated python-socketio fixture test) | ✅ (realtime.rs: subscribe(chat_id, listener) → DokkSubscription, flat DokkStreamEvent preserving vendor sequences, Resync on gap/overflow; real SocketIoRealtime in XCFramework via realtime feature) | -- | -- |
-| folders | Spine | ✅ | ✅ (FoldersResource per vendor routers/folders.py; wire tests) | stub | -- | -- |
-| pins | Spine | ✅ | ✅ (PinsResource per vendor routers/pins.py; wire tests) | stub | -- | -- |
-| knowledge | 2a-1 | ✅ | partial (1/39 contracted: list; KnowledgeEntry; 38 pending lane 2a-1) | stub | -- | -- |
-| prompts | 2a-1 | -- | stub | stub | -- | -- |
-| memories | 2a-1 | -- | stub | stub | -- | -- |
-| notes | 2a-1 | -- | stub | stub | -- | -- |
-| files | 2a-1 | -- | stub | stub | -- | -- |
-| search | 2a-1 | -- | stub | stub | -- | -- |
-| tasks | 2a-2 | -- | stub | stub | -- | -- |
-| utils | 2a-2 | -- | stub | stub | -- | -- |
-| channels | 2b-1 | -- | stub | stub | -- | -- |
-| comments | 2b-1 | -- | stub | stub | -- | -- |
-| notifications | 2b-1 | -- | stub | stub | -- | -- |
-| users | 2b-1 | -- | stub | stub | -- | -- |
-| groups | 2b-1 | -- | stub | stub | -- | -- |
-| teams | 2b-1 | -- | stub | stub | -- | -- |
-| images | 2b-2 | -- | stub | stub | -- | -- |
-| audio | 2b-2 | -- | stub | stub | -- | -- |
-| videos | 2b-2 | -- | stub | stub | -- | -- |
-| artifacts | 2b-2 | -- | stub | stub | -- | -- |
-| canvases | 2b-2 | -- | stub | stub | -- | -- |
-| tools | 2c-1 | -- | stub | stub | -- | -- |
-| mcp | 2c-1 | -- | stub | stub | -- | -- |
-| skills | 2c-1 | -- | stub | stub | -- | -- |
-| functions | 2c-1 | -- | stub | stub | -- | -- |
-| evaluations | 2c-1 | -- | stub | stub | -- | -- |
-| apps | 2c-1 | -- | stub | stub | -- | -- |
-| automations | 2c-2 | -- | stub | stub | -- | -- |
-| calendars | 2c-2 | -- | stub | stub | -- | -- |
-| pipelines | 2c-2 | -- | stub | stub | -- | -- |
-| system_model | 2c-2 | -- | stub | stub | -- | -- |
-| templates | 2c-2 | -- | stub | stub | -- | -- |
-| sessions | 2c-2 | -- | stub | stub | -- | -- |
-| configs | 2c-3 | -- | stub | stub | -- | -- |
-| activity | 2c-3 | -- | stub | stub | -- | -- |
-| mfa | 2c-3 | -- | stub | stub | -- | -- |
-| machines | 2c-3 | -- | stub | stub | -- | -- |
-| runtimes | 2c-3 | -- | stub | stub | -- | -- |
-| tether | 2c-3 | -- | stub | stub | -- | -- |
-| health | 2c-3 | ✅ | stub (HealthResource R6 stub; unauthenticated /health probe lives directly on OwuiClient::health) | stub | ✅ (status.rs uses OwuiClient::health + whoami) | -- |
-| analytics | 2c-3 | -- | stub | stub | -- | -- |
-| scim | 2c-3 | -- | stub | stub | -- | -- |
-| saml | 2c-3 | -- | stub | stub | -- | -- |
+## Landed surfaces
+
+| Domain | Contract | Server | OWUI client | FFI | CLI | Apple UI | Web |
+|---|---|---|---|---|---|---|---|
+| auths | ✅ | ✅ signup/signin/PKCE/keys/sessions | ✅ PKCE in `auth.rs` | ✅ login/session/logout | ✅ `login` / `status` | ✅ SignInView + session | ✅ email/password |
+| chats | ✅ | ✅ CRUD + DAG | ✅ 12/13 (`/list` alias pending) | ✅ list + flattened messages | ✅ list/show | ✅ list + stream | ✅ list + stream |
+| models | ✅ | ✅ | partial 2/25 (list + detail) | ✅ `list_models` | ✅ list | ✅ picker | ✅ picker |
+| completions | ✅ | ✅ agentic loop server-side | ✅ SSE + rule-3 quad | ✅ send / new-chat | ✅ `ask` (TD-6: REST-only) | ✅ stream | ✅ stream |
+| realtime | ✅ | ✅ socketioxide | ✅ Socket.IO | ✅ subscribe | -- | ✅ via bridge | ✅ `/ws/socket.io` |
+| folders | ✅ | ✅ | ✅ | stub | -- | -- | -- |
+| pins | ✅ | ✅ | ✅ | stub | -- | -- | -- |
+| knowledge | ✅ | ✅ + pgvector retrieval | partial 1/39 (list) | stub | -- | -- | -- |
+| files | ✅ | ✅ | stub | stub | -- | -- | -- |
+| prompts | ✅ | ✅ | stub | stub | -- | -- | -- |
+| tools | ✅ | ✅ | stub | stub | -- | -- | -- |
+| connections | ✅ | ✅ | stub | stub | -- | -- | -- |
+| configs | ✅ | ✅ | stub | stub | -- | -- | -- |
+| groups | ✅ | ✅ | stub | stub | -- | -- | -- |
+| users | ✅ | ✅ admin | stub | stub | -- | -- | -- |
+| health | ✅ | ✅ | `/health` on `OwuiClient`; resource stub | stub | ✅ `status` | -- | -- |
+
+## Still stub on the client
+
+OWUI/FFI stubs remain for memories, notes, search, tasks, utils, channels,
+comments, notifications, teams, images, audio, videos, artifacts, canvases,
+mcp, skills, functions, evaluations, apps, automations, calendars, pipelines,
+system_model, templates, sessions, activity, mfa, machines, runtimes, tether,
+analytics, scim, saml. Those domains are also outside the v1 server backlog
+in `docs/plans/server-port.md` unless a later wave names them.
 
 ## Notes
 
-- **auths** PKCE primitives live in `crates/dokk-owui/src/auth.rs` (not
-  `resources/`), with wire-shape tests in `crates/dokk-owui/src/lib.rs` tests.
-  The FFI `auths.rs` is an R6 stub because `DokkController::login()` /
-  `SessionStore` seam land in Lane 1.4.
-- **health** `/health` probe is a direct `OwuiClient::health()` method (anonymous
-  auth); the `HealthResource` in resources is an R6 stub for the rest of the domain.
-- **completions** FFI has two methods: `send_message` (public, nil session_id) and
-  `send_message_with_socket_sid` (Rust-side seam for callers with a socket.io
-  connection). The latter is not UniFFI-exported.
-- **CLI** `repo_context.rs` is a Phase 3 / M4 stub returning `anyhow::bail!("...")`.
-- **CLI** `ask.rs` requires a PKCE session (rule 2 gate before transport call).
-- **UI** Lane 1.5a landed generated UniFFI bindings + launchable apps
-  (`make app` / `make ios-sim`); `MockDokkBridge` remains behind the chat list
-  until Lane 1.5b lands the streaming chat UI over `DokkCoreBridge`.
-- **dokk-local** (Phase 3) has no coverage rows here — it is a Mac-native tools
-  crate (git browser, PTY, Ollama fallback), not an OWUI domain. Its modules
-  (`git.rs`, `pty.rs`, `ollama.rs`) are implemented with tests; FFI wiring is
-  Phase 3.
-- Contract files in `docs/api/domains/` are source-of-truth for lanes J1 → J2;
-  the aggregate `docs/api/openapi-subset.json` is generated by `make contract`
-  and is not hand-edited (rule 4 / R3).
+- Chat history is a DAG; flatten in `dokk-owui` before UniFFI or web render.
+- Web talks REST + socket.io to `dokk-server`. Apple talks UniFFI → `dokk-owui`.
+- CLI `ask` needs a PKCE session. New-chat text is socket-only (TD-6).
+- Apple apps use `DokkCoreBridge`. `MockDokkBridge` is test/gallery only.
+- Design-system galleries: web `/gallery`, Apple DEBUG `--gallery`.
+- Aggregate contract `docs/api/openapi-subset.json` is generated (`make contract`).

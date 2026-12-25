@@ -1,9 +1,14 @@
 # Stability machinery — CI/CD, versioned migrations, never-breaking changes
 
-Status: **PROPOSED — awaiting operator approval.** Date 2026-12-25.
+Status: **in execution.** Date 2026-12-25. Progress log at the bottom is
+authoritative where it disagrees with the morning "Current state" tables.
 Owner: operator (approval + D1–D6), integrator (execution).
-Binding on approval: `CLAUDE.md` merge bar, P7 minimal machinery (ratchets/scripts,
+Binding: `CLAUDE.md` merge bar, P7 minimal machinery (ratchets/scripts,
 no new speculative seams), wave-level checkpoints.
+
+GitHub Actions on 2026-12-25 evening cannot start jobs: account payments
+failed or the spending limit needs an increase. Local gates are the merge
+bar until billing is restored.
 
 Goals:
 1. **Never ship a breaking change by accident** — additive-only wire/DB evolution,
@@ -13,7 +18,7 @@ Goals:
 3. **CI/CD complete** — merge protection, supply chain, coverage ratchet, apple test
    surface (TD-11/12/13), ops runbook.
 
-## Current state (observed 2026-12-25)
+## Current state (morning snapshot 2026-12-25 — superseded by the progress log)
 
 ### Gates in `make check` (18 targets, all local ≡ CI)
 
@@ -25,7 +30,7 @@ Goals:
 | tokens-check | design-token output drift | ✅ |
 | contract-check / contract-aggregate-check | slice validity / aggregate freshness (main-only) | ✅ / ✅ |
 | secret-check | credential-shaped strings (R9) | ✅ |
-| citations-check | x-source vs vendor | ⚠️ **no-op in CI** (vendor submodule absent, `submodules: false`) |
+| citations-check | x-source vs vendor | ✅ dedicated `citations` job (vendor depth-1) |
 | wire-coverage-check | every implemented endpoint has a wire test (R4) | ✅ |
 | comment-check | comment-density ratchet | ✅ |
 | realtime-check | rules 2/3 greps | ✅ |
@@ -35,7 +40,7 @@ Goals:
 | scaffold-check | domain scaffolder self-test | ✅ |
 | contrast-check / ui-tokens-check | WCAG pairs / no hardcoded styling | ✅ / ✅ |
 | swift-lint / shell-check | swift-format / shellcheck | ✅ / ✅ |
-| ci-lint | actionlint | ❌ **local-only** |
+| ci-lint | actionlint | ✅ |
 | web-check | web build + svelte-check + axe + style audit | ✅ (own job) |
 
 ### CI jobs (`.github/workflows/ci.yml`)
@@ -46,7 +51,7 @@ Goals:
 | workspace | macos | `make check` | ✅ |
 | wasm | ubuntu | `dokk-owui` compiles on wasm32 | ✅ |
 | swift | macos | XCFramework + swift build/test/lint + ui-tokens | ✅ |
-| server-db | ubuntu + pgvector | `cargo test -p dokk-server` (PG-gated stores) | ❌ **RED** — `folders_pg`/`pins_pg` tests panic in CI |
+| server-db | ubuntu + pgvector | `cargo test -p dokk-server` (PG-gated stores) | ✅ after P0.1 |
 | server-smoke | ubuntu + pgvector | boots binary: signup/signin/PKCE/replay/keys | ✅ |
 | web-check | ubuntu | web gates | ✅ |
 
@@ -126,7 +131,7 @@ Goals:
 | P4.2 | `cargo-deny` CI job: MIT-compatible licenses only, advisories, bans (open-source hygiene) | ci |
 | P4.3 | Coverage ratchet: `llvm-cov` on dokk-owui + dokk-server; baseline file + `make coverage-check` (same pattern as comment-density) | script + gate |
 | P4.4 | Swift test plans + named CI jobs (TD-11): `macos-unit` / `macos-snapshot` / `ios-unit` via `.xctestplan`; snapshots committed → visual-regression gate | ci + tests |
-| P4.5 | Gallery snapshot gate (TD-13): Swift GalleryView + web `/_gallery` captured per platform | tests |
+| P4.5 | Gallery snapshot gate (TD-13): Swift GalleryView + web `/gallery` captured per platform | tests |
 | P4.6 | XcodeGen projects (TD-12): IDE surface; SwiftPM stays CI core | tooling |
 | P4.7 | Optional later: merge queue, release-on-tag workflow, artifact attestation | backlog |
 
@@ -195,7 +200,9 @@ bypass actor — enforcement for everyone else, self-enforced bar for the train:
 | P1.2 CODEOWNERS / P1.3 pre-commit hook / P1.4 actionlint job / P1.5 PR template / P1.6 prettier gate | ✅ |
 | P2.2 schema snapshot + P2.4 migration safety lint (+ CI `migrations` job) | ✅ |
 | P4.1 dependabot / P4.2 cargo-deny (+ `publish=false` root fix) | ✅ |
-| P2.3 upgrade-path / P2.5 restore drill / P3.x / P4.3+ coverage / TD-11..13 | deferred (release tag / Wave E / next waves) |
+| TD-11 unit jobs + test plans; TD-12 XcodeGen; TD-13 galleries | ✅ landed; snapshot CI still deferred (TD-11) |
+| P2.3 upgrade-path / P2.5 restore drill / P3.x / P4.3+ coverage | deferred (release tag / Wave E / next waves) |
+| GitHub Actions billing | ❌ jobs do not start until the operator fixes Billing & plans |
 
 ## Rollout order
 

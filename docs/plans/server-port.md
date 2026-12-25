@@ -27,7 +27,9 @@ routes to stay under the 400-line cap (chats 13 ops, knowledge 39 ops).
 | **B** chat loop | `chats` (CRUD+DAG), `models`, `folders`, `pins`, `tags` → then `providers`+`completions` (serial tail) | A | **working conversation** (`dokk --server … ask`) |
 | **C** realtime+resources | `realtime` (socketioxide), `files`, `prompts`, `tools`/mcp, `connections`, `configs`, `groups`, `users`/admin | A; realtime after completions | streaming + resource parity |
 | **D** knowledge | `knowledge`+`retrieval` (pgvector 384-dim) | files (C) | RAG/KB |
-| **E** ops+web | staging/cutover (systemd, env 0600, operator OK); web app (Svelte5+Vite+tokens.css) | D; TD-9/D3 | self-host cutover; web |
+| **E** ops+cutover | staging/cutover (systemd, env 0600, operator OK); backup/restore drill | D | self-host cutover |
+
+Web (SvelteKit + tokens) and the owned server are landed. Wave E remaining work is ops and cutover.
 
 Critical path: **A → chats → completions**. Coupling seams: completions takes
 `Arc<dyn ChatStore>` (persist) + `Arc<dyn RealtimeHandle>` (broadcast trait owned by the
@@ -70,10 +72,10 @@ the end-to-end exchange flow test, deterministically.
 5. Embeddings (Wave D): 384-dim pgvector column declared; local `fastembed`/ONNX
    (one-command setup) vs Ollama pull — decide at knowledge kickoff, leaning fastembed.
 
-## Known limitations (Wave A — fix in later waves)
+## Known limitations
 
-- Signup-disabled flag is process-local (`AtomicBool`), not persisted; a restart
-  re-enables signup (first-admin won't re-trigger). Persist via `ConfigStore` in Wave C.
+- Signup-disabled persists in `ConfigStore` (`get_signup_enabled` on boot).
+  The in-process `AtomicBool` is the live flag after that load.
 - First-admin bootstrap is insert-then-count==1 (vendor parity); concurrent first
   signups could both miss admin. Acceptable for single-operator setup; harden later.
 
