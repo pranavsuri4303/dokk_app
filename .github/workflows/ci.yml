@@ -68,6 +68,43 @@ jobs:
         if: github.ref == 'refs/heads/main'
         run: make contract-aggregate-check
 
+  citations:
+    name: Contract citations (vendor-pinned)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      # vendor/ is SHA-pinned dev-only reference; citation gate validates
+      # x-source claims against it (P0.2). Depth 1 keeps the checkout cheap.
+      - name: Init vendor submodule (depth 1)
+        run: git submodule update --init --depth 1 vendor
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: make citations-check
+        run: make citations-check
+
+  ci-lint:
+    name: CI workflow lint (actionlint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - name: Install actionlint
+        uses: taiki-e/install-action@v2
+        with:
+          tool: actionlint
+
+      - name: make ci-lint
+        run: make ci-lint
+
   wasm:
     name: WASM readiness (dokk-owui)
     runs-on: ubuntu-latest
@@ -174,6 +211,61 @@ jobs:
         env:
           DOKK_TEST_DATABASE_URL: postgres://dokk_test:dokk_test_pw@localhost:5432/dokk_test
         run: cargo test -p dokk-server
+
+  migrations:
+    name: Migrations (fresh apply + schema drift + safety)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: dokk_mig
+          POSTGRES_PASSWORD: dokk_mig_pw
+          POSTGRES_DB: dokk_mig
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - name: Set up Rust toolchain
+        run: rustup show
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-migrations-${{ hashFiles('**/Cargo.lock') }}
+
+      # pg_dump for the schema snapshot (P2.2); script falls back to docker
+      # exec locally, but CI has no docker-in-docker.
+      - name: Install postgresql-client (pg_dump)
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      # Fresh DB: applies all migrations, then runs store tests against them.
+      - name: Migrate + store tests
+        env:
+          DOKK_TEST_DATABASE_URL: postgres://dokk_mig:dokk_mig_pw@localhost:5432/dokk_mig
+        run: cargo test -p dokk-server
+
+      - name: Schema snapshot drift (P2.2)
+        env:
+          DOKK_TEST_DATABASE_URL: postgres://dokk_mig:dokk_mig_pw@localhost:5432/dokk_mig
+        run: make schema-check
+
+      # Lenient pre-cutover; --strict hard-gates expand/contract at first
+      # deployment (Wave E, plan P2.4).
+      - name: Migration safety lint (P2.4)
+        run: make migration-safety-check
 
   server-smoke:
     name: Server HTTP smoke (boots the binary)
