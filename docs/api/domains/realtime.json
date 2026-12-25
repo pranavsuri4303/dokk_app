@@ -203,6 +203,41 @@
       }
     }
   },
+  "x-dokk-server-realtime": {
+    "description": "Owned-server implementation notes (Wave C realtime lane) for crates/dokk-server/src/realtime. The wire behavior above is binding; this block pins the server-side mechanics, each cited to vendor source.",
+    "connect_requires_session_jwt": {
+      "note": "CONNECT without a valid PKCE session JWT is rejected (connect_error); sk-... API keys are rejected outright (rule 2, x-dokk-transport.auth_split_rule).",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:742-754 (connect handler auth dict token extraction; failure path)"
+    },
+    "rooms": {
+      "note": "user:{user_id} is joined on CONNECT and refreshed by user-join; chat:{chat_id} is joined by events:chat join after the read-access check and left by events:chat leave.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:793 (enter_room user:{user.id}), :1110 (join_room chat:{chat_id}), :1104 (untrack_room chat:{chat_id})"
+    },
+    "rotation_other_user_disconnects": {
+      "note": "user-join presenting a valid token for a different user disconnects the socket without an ack.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:767-769"
+    },
+    "events_chat_join_leave": {
+      "note": "join checks chat read access and acks false when denied; a non-saved chat id acks false; leave acks false when the socket was not in the room; join/leave broadcast chat:presence to the chat room.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1099-1113 (join/leave branch; :1108 access check; :1112 presence broadcast)"
+    },
+    "presence_payload": {
+      "note": "chat:presence data.users is de-duplicated per user id and sorted by id; each entry is {id, name}.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:287 (people[session['id']] = {id, name}), :297 (sorted by person['id'])"
+    },
+    "shared_copy_skip_sid": {
+      "note": "shared chat-room copies skip the requesting socket (its socket.io sid).",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1957 (skip_sid=request_info.get('session_id'))"
+    },
+    "direct_copy_excludes_chat_messages": {
+      "note": "chat:messages events are never emitted to the direct user room; they only take the shared chat-room copy.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:1902 (if event_data.get('type') != 'chat:messages')"
+    },
+    "server_sequence_attachment": {
+      "note": "response:completion deltas, chat:completion snapshots and response.output_item.done events carry a per-(chat_id, message_id) sequence starting at 1; done:true carries no sequence and clears the baseline.",
+      "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:5175 (stream_sequence = 0), :5192 (snapshot pre-increment), :5390-5391 (delta flush sequence), :5454-5458 (non-delta sequence), :6421-6427 (output_item.done sequence)"
+    }
+  },
   "paths": {
     "/ws/socket.io": {
       "x-dokk-note": "Socket.IO endpoint, NOT a REST path. Documented here for contract completeness.",
