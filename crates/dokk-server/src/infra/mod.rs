@@ -48,6 +48,18 @@ pub fn database_url_for_tests() -> Option<String> {
     std::env::var("DOKK_TEST_DATABASE_URL").ok()
 }
 
+/// Store rows carry real FKs to users — PG tests insert a user row first.
+#[cfg(test)]
+pub(crate) async fn insert_test_user(pool: &sqlx::PgPool, id: uuid::Uuid) {
+    sqlx::query("INSERT INTO users (id, email, name) VALUES ($1, $2, $3)")
+        .bind(id)
+        .bind(format!("{id}@test.local"))
+        .bind("PG Test User")
+        .execute(pool)
+        .await
+        .expect("insert test user");
+}
+
 /// Skip DB integration tests when no database is configured.
 #[macro_export]
 macro_rules! require_db {

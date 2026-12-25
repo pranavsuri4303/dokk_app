@@ -125,12 +125,7 @@ mod tests {
 
     async fn setup() -> PgPool {
         let url = database_url_for_tests().expect("DOKK_TEST_DATABASE_URL not set");
-        let pool = PgPool::connect(&url).await.unwrap();
-        sqlx::query("DELETE FROM resource_pins")
-            .execute(&pool)
-            .await
-            .unwrap();
-        pool
+        PgPool::connect(&url).await.unwrap()
     }
 
     #[tokio::test]
@@ -140,9 +135,10 @@ mod tests {
             return;
         }
         let pool = setup().await;
-        let store = PgPinStore::new(pool);
         let uid = Uuid::now_v7();
         let rid = Uuid::now_v7();
+        crate::infra::insert_test_user(&pool, uid).await;
+        let store = PgPinStore::new(pool);
 
         let created = store.create_pin(uid, "folder", rid).await.unwrap();
         assert_eq!(created.resource_type, "folder");
@@ -165,10 +161,12 @@ mod tests {
             return;
         }
         let pool = setup().await;
-        let store = PgPinStore::new(pool);
         let u1 = Uuid::now_v7();
         let u2 = Uuid::now_v7();
         let rid = Uuid::now_v7();
+        crate::infra::insert_test_user(&pool, u1).await;
+        crate::infra::insert_test_user(&pool, u2).await;
+        let store = PgPinStore::new(pool);
 
         store.create_pin(u1, "folder", rid).await.unwrap();
         assert_eq!(store.list_pins(u2, None).await.unwrap().as_slice(), []);
@@ -182,8 +180,9 @@ mod tests {
             return;
         }
         let pool = setup().await;
-        let store = PgPinStore::new(pool);
         let uid = Uuid::now_v7();
+        crate::infra::insert_test_user(&pool, uid).await;
+        let store = PgPinStore::new(pool);
         let created = store
             .create_pin(uid, "folder", Uuid::now_v7())
             .await
@@ -200,8 +199,9 @@ mod tests {
             return;
         }
         let pool = setup().await;
-        let store = PgPinStore::new(pool);
         let uid = Uuid::now_v7();
+        crate::infra::insert_test_user(&pool, uid).await;
+        let store = PgPinStore::new(pool);
 
         store
             .create_pin(uid, "folder", Uuid::now_v7())
@@ -221,9 +221,10 @@ mod tests {
             return;
         }
         let pool = setup().await;
-        let store = PgPinStore::new(pool);
         let uid = Uuid::now_v7();
         let rid = Uuid::now_v7();
+        crate::infra::insert_test_user(&pool, uid).await;
+        let store = PgPinStore::new(pool);
 
         let first = store.create_pin(uid, "folder", rid).await.unwrap();
         let second = store.create_pin(uid, "folder", rid).await.unwrap();

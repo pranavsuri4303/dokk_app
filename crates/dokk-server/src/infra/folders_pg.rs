@@ -198,16 +198,7 @@ mod tests {
 
     async fn setup() -> PgPool {
         let url = database_url_for_tests().expect("DOKK_TEST_DATABASE_URL not set");
-        let pool = PgPool::connect(&url).await.unwrap();
-        sqlx::query("DELETE FROM resource_pins")
-            .execute(&pool)
-            .await
-            .unwrap();
-        sqlx::query("DELETE FROM folders")
-            .execute(&pool)
-            .await
-            .unwrap();
-        pool
+        PgPool::connect(&url).await.unwrap()
     }
 
     #[tokio::test]
@@ -217,9 +208,10 @@ mod tests {
             return;
         }
         let pool = setup().await;
-        let store = PgFolderStore::new(pool);
         let uid = Uuid::now_v7();
         let fid = Uuid::now_v7();
+        crate::infra::insert_test_user(&pool, uid).await;
+        let store = PgFolderStore::new(pool);
         let created = store
             .create_folder(FolderRecord {
                 id: fid,
@@ -245,10 +237,11 @@ mod tests {
             return;
         }
         let pool = setup().await;
-        let store = PgFolderStore::new(pool);
         let uid = Uuid::now_v7();
         let f1 = Uuid::now_v7();
         let f2 = Uuid::now_v7();
+        crate::infra::insert_test_user(&pool, uid).await;
+        let store = PgFolderStore::new(pool);
         store
             .create_folder(FolderRecord {
                 id: f1,
@@ -288,10 +281,12 @@ mod tests {
             return;
         }
         let pool = setup().await;
-        let store = PgFolderStore::new(pool);
         let u1 = Uuid::now_v7();
         let u2 = Uuid::now_v7();
         let fid = Uuid::now_v7();
+        crate::infra::insert_test_user(&pool, u1).await;
+        crate::infra::insert_test_user(&pool, u2).await;
+        let store = PgFolderStore::new(pool);
         store
             .create_folder(FolderRecord {
                 id: fid,
@@ -316,8 +311,9 @@ mod tests {
             return;
         }
         let pool = setup().await;
-        let store = PgFolderStore::new(pool);
         let uid = Uuid::now_v7();
+        crate::infra::insert_test_user(&pool, uid).await;
+        let store = PgFolderStore::new(pool);
         store
             .create_folder(FolderRecord {
                 id: Uuid::now_v7(),
