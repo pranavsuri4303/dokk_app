@@ -168,6 +168,9 @@ jobs:
       - name: UI token-usage ratchet (no hardcoded styling outside Theme/)
         run: make ui-tokens-check
 
+  # Snapshot CI is deferred (TD-11): SwiftUI offscreen references are
+  # environment-specific and diverge on macos-latest runners; snapshots run
+  # as a local-only gate via `swift test` until references are CI-generated.
   macos-unit:
     name: macOS unit tests
     needs: workspace
