@@ -15,7 +15,8 @@ use crate::app::{build_router, AppState, StoreSet};
 use crate::auth::tokens;
 use crate::infra::{
     MockApiKeyStore, MockChatStore, MockCredentialStore, MockFolderStore, MockMessageStore,
-    MockModelStore, MockPinStore, MockSessionStore, MockUserStore,
+    MockModelStore, MockPinStore, MockPromptStore, MockSessionStore, MockToolServerStore,
+    MockUserStore,
 };
 
 pub(crate) const TEST_SECRET: &str = "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!";
@@ -44,6 +45,8 @@ pub(crate) fn harness() -> Harness {
     let messages = Arc::new(MockMessageStore::default());
     let models = Arc::new(MockModelStore::default());
     let pins = Arc::new(MockPinStore::default());
+    let prompts = Arc::new(MockPromptStore::default());
+    let tools = Arc::new(MockToolServerStore::default());
     let signup_enabled = Arc::new(AtomicBool::new(true));
     let state = AppState {
         stores: Arc::new(StoreSet {
@@ -56,6 +59,8 @@ pub(crate) fn harness() -> Harness {
             messages,
             models,
             pins,
+            prompts,
+            tools,
         }),
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),

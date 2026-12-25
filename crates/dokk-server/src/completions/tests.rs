@@ -22,7 +22,8 @@ use crate::completions::providers::{
 };
 use crate::infra::{
     MockApiKeyStore, MockChatStore, MockCredentialStore, MockFolderStore, MockMessageStore,
-    MockModelStore, MockPinStore, MockSessionStore, MockUserStore,
+    MockModelStore, MockPinStore, MockPromptStore, MockSessionStore, MockToolServerStore,
+    MockUserStore,
 };
 use crate::store::ModelRecord;
 
@@ -78,6 +79,8 @@ fn test_app_with_provider(deltas: Vec<Delta>) -> TestApp {
             messages,
             models: models.clone(),
             pins: Arc::new(MockPinStore::default()),
+            prompts: Arc::new(MockPromptStore::default()),
+            tools: Arc::new(MockToolServerStore::default()),
         }),
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),
@@ -367,6 +370,8 @@ async fn provider_error_maps_to_downstream() {
             messages: Arc::new(MockMessageStore::default()),
             models: models.clone(),
             pins: Arc::new(MockPinStore::default()),
+            prompts: Arc::new(MockPromptStore::default()),
+            tools: Arc::new(MockToolServerStore::default()),
         }),
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),

@@ -713,6 +713,37 @@
         "x-dokk-note": "undocumented — do not rely: multimodal content parts, tool_calls arrays, name field, and the frontend's extended message objects (id/timestamp/sources/model — Chat.svelte:5769-5776 / :4334-4341). Dokk sends role/content only; the DAG lives server-side, not in these request messages.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:1315-1321 (server reads role/content from messages for chat_context; content is a plain string on this path)"
       },
+      "CreateToolServerRequest": {
+        "description": "Dokk-normalized single-connection body (replaces vendor ToolServerConnection inside ToolServersConfigForm.TOOL_SERVER_CONNECTIONS, routers/configs.py:339-340).",
+        "properties": {
+          "config": {
+            "description": "Optional connection options blob (ToolServerConnection.config, routers/configs.py:333). Stored verbatim; null/omitted → SQL NULL.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-dokk-note": "undocumented — do not rely: inner config keys; vendor ToolServerConnection keys (type, path, auth_type, forward_cookies, headers, key, info, config) are expected here by convention only (routers/configs.py:327-334).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:333"
+          },
+          "name": {
+            "description": "Display name (vendor info.name, routers/tools.py:231). Empty/whitespace-only → 400.",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231"
+          },
+          "url": {
+            "description": "MCP endpoint URL (ToolServerConnection.url, routers/configs.py:326). Empty/whitespace-only → 400.",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:326"
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ],
+        "type": "object",
+        "x-dokk-note": "Dokk flattens vendor ToolServerConnection into top-level name + url + config blob; vendor fields path/type/auth_type/forward_cookies/headers/key/info (routers/configs.py:327-334) are not top-level Dokk fields in v1.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336"
+      },
       "ExternalConnectionListResponse": {
         "properties": {
           "items": {
@@ -2087,6 +2118,455 @@
         "x-needs-human": "Which rows carry the chat title in Dokk's unified pinned view, and are they synthesized client-side? (Proposed answer from this mining: YES — Dokk synthesizes the chat pin row itself from GET /api/v1/chats/pinned (routers/chats.py:1150-1155, ChatTitleIdResponse rows with title/updated_at seconds) and joins it client-side, sorted against /api/v1/pins/ rows by normalizing nanoseconds→seconds. Confirm before implementing the sidebar merge.)",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/pins.py:10; backend/open_webui/routers/pins.py:39; router docstring :37"
       },
+      "PromptAccessGrantsForm": {
+        "description": "Body of /access/update (deferred in Dokk).",
+        "properties": {
+          "access_grants": {
+            "description": "Grant rows; element keys owned by the access-control domain.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:442"
+          }
+        },
+        "required": [
+          "access_grants"
+        ],
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:441-442"
+      },
+      "PromptAccessListResponse": {
+        "description": "Paginated workspace list envelope (GET /list).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PromptAccessResponse"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Count BEFORE pagination (models/prompts.py:405-406).",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:95-97"
+      },
+      "PromptAccessResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PromptUserResponse"
+          },
+          {
+            "properties": {
+              "write_access": {
+                "description": "True for admin-with-bypass, the owner, or a write grant (routers/prompts.py:243-253).",
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:243-253"
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "description": "PromptUserResponse + write_access flag (response_model of GET /id/{prompt_id} and element type of /list items).",
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:86-88; backend/open_webui/routers/prompts.py:223,241-254"
+      },
+      "PromptDiffResponse": {
+        "description": "Not a pydantic model — the dict literal returned by compute_diff (deferred in Dokk).",
+        "properties": {
+          "content_diff": {
+            "description": "difflib.unified_diff lines, lineterm='', files '--- v{from_id[:8]}' / '+++ v{to_id[:8]}' (models/prompt_history.py:175; utils/misc.py:1517-1522).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "from_id": {
+            "type": "string"
+          },
+          "from_snapshot": {
+            "description": "Snapshot map of from_id.",
+            "type": "object"
+          },
+          "line_endings_only": {
+            "description": "content_diff empty but content differs (models/prompt_history.py:183).",
+            "type": "boolean"
+          },
+          "name_changed": {
+            "description": "snapshot name differs (models/prompt_history.py:184).",
+            "type": "boolean"
+          },
+          "to_id": {
+            "type": "string"
+          },
+          "to_snapshot": {
+            "description": "Snapshot map of to_id.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "from_id",
+          "to_id",
+          "from_snapshot",
+          "to_snapshot",
+          "content_diff",
+          "line_endings_only",
+          "name_changed"
+        ],
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompt_history.py:177-185"
+      },
+      "PromptForm": {
+        "description": "Create/update body (models/prompts.py:100-110). Fields absent from the Dokk schema: tags (DDL pending), access_grants (deferred), version_id (unused by vendor handlers too).",
+        "properties": {
+          "access_grants": {
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-dokk-note": "Dokk deferred: accepted and ignored (access_grants store not wired).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:107"
+          },
+          "command": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:101"
+          },
+          "commit_message": {
+            "description": "History commit message; create defaults it to 'Initial version' (models/prompts.py:180).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:109,180"
+          },
+          "content": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:103"
+          },
+          "data": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:104"
+          },
+          "is_production": {
+            "description": "Whether the update writes production fields and advances version_id (default true).",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "x-dokk-note": "Vendor treats null as falsy (Python `if form_data.is_production:` at :525); Dokk normalizes null/omitted to true.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:110"
+          },
+          "meta": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:105"
+          },
+          "name": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:102"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-dokk-note": "Dokk: non-empty tags → 400 until prompts.tags DDL lands; [] / null accepted.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:106"
+          },
+          "version_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-dokk-note": "Dead in vendor: neither insert_new_prompt nor update_prompt_by_id reads it. Dokk ignores it.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:108"
+          }
+        },
+        "required": [
+          "command",
+          "name",
+          "content"
+        ],
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:100-110"
+      },
+      "PromptHistoryModel": {
+        "description": "One version snapshot row (models/prompt_history.py:29-38).",
+        "properties": {
+          "commit_message": {
+            "description": "Commit message; initial entry defaults to 'Initial version' (models/prompts.py:180).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompt_history.py:35"
+          },
+          "created_at": {
+            "description": "Unix SECONDS (int(time.time()) — prompt_history.py:66).",
+            "type": "integer",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompt_history.py:36,66"
+          },
+          "id": {
+            "description": "History entry id (uuid).",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompt_history.py:30"
+          },
+          "parent_id": {
+            "description": "Parent commit id; null for the initial version.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompt_history.py:32"
+          },
+          "prompt_id": {
+            "description": "Owning prompt id.",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompt_history.py:31"
+          },
+          "snapshot": {
+            "description": "Snapshot map: keys name, content, command, data, meta, tags, access_grants (models/prompts.py:165-173,469-476,540-548).",
+            "type": "object",
+            "x-dokk-note": "Dokk write set: name, content, command, data, meta, tags, access_grants (access_grants always [], tags always [] until DDL).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:165-173,540-548"
+          },
+          "user_id": {
+            "description": "Author of the commit.",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompt_history.py:34"
+          }
+        },
+        "required": [
+          "id",
+          "prompt_id",
+          "snapshot",
+          "user_id",
+          "created_at"
+        ],
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompt_history.py:29-38"
+      },
+      "PromptHistoryResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PromptHistoryModel"
+          },
+          {
+            "properties": {
+              "user": {
+                "description": "Author UserResponse; Dokk returns null in this lane.",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompt_history.py:44,98"
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "description": "PromptHistoryModel + enriched user (UserResponse | null) — element type of GET /history.",
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompt_history.py:41-44,95-99"
+      },
+      "PromptMetadataForm": {
+        "description": "Metadata-only update body (no history entry).",
+        "properties": {
+          "command": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:38"
+          },
+          "name": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:37"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-dokk-note": "Dokk: non-empty tags → 400 until prompts.tags DDL lands.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:39"
+          }
+        },
+        "required": [
+          "name",
+          "command"
+        ],
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:36-39"
+      },
+      "PromptModel": {
+        "description": "Vendor PromptModel (models/prompts.py:60-75). All timestamps Unix SECONDS (created_at/updated_at written by int(time.time()), :132,147-148,464,534,590,628,650).",
+        "properties": {
+          "access_grants": {
+            "description": "AccessGrantModel dumps (default []); element keys are owned by the access-control domain.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array",
+            "x-dokk-note": "Dokk deferred: access_grants store not wired in this lane — always [].",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:73"
+          },
+          "command": {
+            "description": "Slash-command invocation name. Vendor: globally unique column (:47); Dokk: unique per (user_id, command).",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:62"
+          },
+          "content": {
+            "description": "The prompt template body.",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:65"
+          },
+          "created_at": {
+            "description": "Unix SECONDS.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:71,132"
+          },
+          "data": {
+            "description": "Structured prompt parameters (create default {} — :143).",
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:66,143"
+          },
+          "id": {
+            "description": "Prompt id (Dokk: uuid string).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:61"
+          },
+          "is_active": {
+            "description": "Active flag (default true); inactive prompts are hidden from GET /prompts/.",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:69,146"
+          },
+          "meta": {
+            "description": "Freeform metadata (create default {} — :144).",
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:67,144"
+          },
+          "name": {
+            "description": "Display name.",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:64"
+          },
+          "tags": {
+            "description": "Tag strings (create default [] — :145).",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-dokk-note": "Dokk 0001 schema has NO prompts.tags column yet (DDL pending: ALTER TABLE prompts ADD COLUMN tags jsonb NOT NULL DEFAULT '[]'::jsonb). Until then Dokk always returns [] and rejects non-empty tags on create/update/meta with 400.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:68,145"
+          },
+          "updated_at": {
+            "description": "Unix SECONDS.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:72,148"
+          },
+          "user_id": {
+            "description": "Owner user id.",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:63"
+          },
+          "version_id": {
+            "description": "History entry id of the active production version.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:70,185-187"
+          }
+        },
+        "required": [
+          "command",
+          "user_id",
+          "name",
+          "content"
+        ],
+        "type": "object",
+        "x-dokk-note": "Dokk divergence (P6): command is unique per user (migration 0001 UNIQUE(user_id, command)) instead of globally unique; duplicate create/update returns 409 Conflict (vendor 400 COMMAND_TAKEN). Response is validated against this field set (no extra keys).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:60-75"
+      },
+      "PromptUserResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PromptModel"
+          },
+          {
+            "properties": {
+              "user": {
+                "description": "Owner UserResponse; Dokk returns null in this lane.",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "description": "PromptModel + user (UserResponse | null). Returned by the model layer for lists; only surfaces directly inside PromptAccessResponse. UserResponse shape is owned by the users domain.",
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:82-83"
+      },
+      "PromptVersionUpdateForm": {
+        "description": "Body of /update/version.",
+        "properties": {
+          "version_id": {
+            "description": "History entry id that must belong to the prompt.",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:33"
+          }
+        },
+        "required": [
+          "version_id"
+        ],
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:32-33"
+      },
       "SessionCredentials": {
         "description": "Vendor credentials() payload returned by /sessions/exchange and /sessions/refresh. EXPIRY-UNIT GROUND TRUTH: every expiry field is an ABSOLUTE Unix timestamp in SECONDS — there is NO expires_in / relative-duration field anywhere in this payload (the OAuth convention does not apply here). Chain of proof: credentials uses now=int(time.time()) (utils/sessions.py:55) and access_expiry=min(now + ACCESS_TOKEN_MAX_AGE_SECONDS, session_deadline(row)) (:56); refresh_expires_at=row.expires_at (:84), which was written by session_expiry() = int(time.time()) + max_age (:47-51) into an int(BigInteger) column (models/auth_sessions.py:20, :56). Dokk must store the unit explicitly per A4 and convert once — never heuristically guess s vs ms.",
         "properties": {
@@ -2138,6 +2618,182 @@
         "type": "object",
         "x-dokk-note": "Never log any field (A9/A11 token redaction). Store in Keychain (macOS) / secure storage; window config files for the CLI are 0600 (A9).",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/sessions.py:54-85"
+      },
+      "ToolServerListRow": {
+        "description": "Vendor GET /api/v1/tools/ MCP tool-server row (synthetic id `server:mcp:{info.id}`). Reference only — owned server does not implement this route yet.",
+        "properties": {
+          "auth_type": {
+            "description": "Present ONLY when auth_type is system_oauth and the SSO OAuth session is gone: {'authenticated': False, 'auth_type': 'system_oauth'} (routers/tools.py:157-160).",
+            "enum": [
+              "system_oauth"
+            ],
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:157-160"
+          },
+          "authenticated": {
+            "description": "Present ONLY for oauth_2.1 / oauth_2.1_static / oauth_2.1_cimd auth types: whether an OAuth token exists for this user (routers/tools.py:239-244).",
+            "type": "boolean",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:239-244"
+          },
+          "created_at": {
+            "description": "Unix SECONDS — synthesized at read time (routers/tools.py:237).",
+            "type": "integer",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:237"
+          },
+          "id": {
+            "description": "Synthetic `server:mcp:{info.id}` (routers/tools.py:223).",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223"
+          },
+          "meta": {
+            "description": "description from info.description (default '') plus profile_image_url only when info carries one.",
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "profile_image_url": {
+                "type": "string"
+              }
+            },
+            "type": "object",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:232-235"
+          },
+          "name": {
+            "description": "info.name or the literal 'MCP Tool Server' (routers/tools.py:231).",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231"
+          },
+          "updated_at": {
+            "description": "Unix SECONDS — synthesized int(time.time()) at read time (routers/tools.py:236).",
+            "type": "integer",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:236"
+          },
+          "user_id": {
+            "description": "Set to the same synthetic id in the vendor row (routers/tools.py:230).",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:230"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "name",
+          "meta",
+          "updated_at",
+          "created_at"
+        ],
+        "type": "object",
+        "x-dokk-note": "undocumented — do not rely: pydantic defaults from ToolUserResponse also serialize on these rows: version_id null, is_active true, access_grants [], user null (models/tools.py:91-106).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223-248; vendor/open-webui@dd63cdd5 backend/open_webui/models/tools.py:91-106"
+      },
+      "ToolServerResponse": {
+        "description": "Dokk tool_servers row (migration 0001). Timestamps are RFC3339 timestamptz strings (Dokk normalization; the vendor synthesizes epoch-second list timestamps at read time, routers/tools.py:236-237).",
+        "properties": {
+          "config": {
+            "description": "Free-form connection options stored verbatim (jsonb) — ToolServerConnection.config (routers/configs.py:333). The vendor connection keys type/path/auth_type/forward_cookies/headers/key/info/config (routers/configs.py:327-334) belong inside this blob.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-dokk-note": "undocumented — do not rely: inner config keys; ToolServerConnection allows extra keys (routers/configs.py:336) and Dokk stores the jsonb blob verbatim.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:333"
+          },
+          "created_at": {
+            "description": "RFC3339 timestamptz (Dokk). Vendor synthesizes int(time.time()) Unix SECONDS per list row (routers/tools.py:237) — never persisted.",
+            "format": "date-time",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:237"
+          },
+          "id": {
+            "description": "Server-assigned row id (uuid v7). Vendor's MCP server identity is the string info.id embedded in `server:mcp:{info.id}` (routers/tools.py:223); Dokk owns the row id and keeps any vendor id inside config.",
+            "format": "uuid",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223"
+          },
+          "name": {
+            "description": "Display name — vendor info.name (routers/tools.py:231).",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231"
+          },
+          "updated_at": {
+            "description": "RFC3339 timestamptz (Dokk). Vendor synthesizes int(time.time()) Unix SECONDS per list row (routers/tools.py:236).",
+            "format": "date-time",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:236"
+          },
+          "url": {
+            "description": "MCP endpoint URL — ToolServerConnection.url (routers/configs.py:326).",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:326"
+          },
+          "user_id": {
+            "description": "Owner (AuthUser). Vendor sets the row user_id to the synthetic tool id (routers/tools.py:230); Dokk normalizes this to the owning user id.",
+            "format": "uuid",
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:230"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "name",
+          "url",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object",
+        "x-dokk-note": "Dokk normalization: vendor keeps tool servers in one global Config array (`tool_server.connections`, routers/configs.py:347) as admin-only state; Dokk promotes each MCP server to a per-user row with uuid id, owner user_id, and persisted timestamptz stamps (table tool_servers, migration 0001).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336; vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223-237"
+      },
+      "ToolSpec": {
+        "description": "One discovered MCP tool spec from GET /api/v1/tools/id/{id}/specs.",
+        "properties": {
+          "description": {
+            "description": "Defaults to '' when the MCP spec omits description (:308).",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:308"
+      },
+      "UpdateToolServerRequest": {
+        "description": "Partial update body. Every field optional; only fields PRESENT are applied (omitted = unchanged). Sending config: null is treated as absent (config is not cleared; send {} to reset it).",
+        "properties": {
+          "config": {
+            "description": "Replacement connection options blob (stored verbatim).",
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:333"
+          },
+          "name": {
+            "description": "New display name; empty/whitespace-only → 400.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231"
+          },
+          "url": {
+            "description": "New MCP endpoint URL; empty/whitespace-only → 400.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:326"
+          }
+        },
+        "type": "object",
+        "x-dokk-note": "Dokk patch semantics replace the vendor whole-connection replace at routers/configs.py:373.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336"
       },
       "User": {
         "properties": {
@@ -2214,14 +2870,14 @@
     "securitySchemes": {
       "bearerAuth": {
         "bearerFormat": "JWT",
-        "description": "Not used by socket.io — the WebSocket CONNECT carries the access JWT in the auth dict, not an HTTP header. Recorded only so `make contract` aggregation can merge the shared scheme.",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token.",
         "scheme": "bearer",
         "type": "http"
       }
     }
   },
   "info": {
-    "description": "GENERATED by scripts/gen-contract.py from per-domain slices at docs/api/domains/*.json — DO NOT EDIT BY HAND. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3). Source slices: 9 domain files.",
+    "description": "GENERATED by scripts/gen-contract.py from per-domain slices at docs/api/domains/*.json — DO NOT EDIT BY HAND. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3). Source slices: 11 domain files.",
     "title": "Dokk — Open WebUI v0.14.3 API contract (generated)",
     "version": "0.14.3-subset.2",
     "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
@@ -8379,6 +9035,1071 @@
         ],
         "summary": "Unpin a resource — always allowed, even without access to the target",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/pins.py:88-99 (response_model=bool :88; 'No access check, so a pin can always be removed' comment :96; delete_pin models/pins.py:68-77)"
+      }
+    },
+    "/api/v1/prompts/": {
+      "get": {
+        "description": "No query parameters. Returns ONLY rows with is_active = true, ordered by updated_at DESC (models/prompts.py:220-225,264). Admins with BYPASS_ADMIN_ACCESS_CONTROL see every active prompt (:54-55); everyone else sees prompts they own or have a read grant on (:57; models/prompts.py:265-272). Response is typed list[PromptModel]: the model layer returns PromptUserResponse rows (with user) but FastAPI filters them to PromptModel fields (:52). DOKK: ownership-only list (grants/admin bypass deferred).",
+        "operationId": "listPrompts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PromptModel"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Array of active prompt rows; timestamps Unix SECONDS."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Active prompts visible to the caller, most recently updated first",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:52-59 (response_model=list[PromptModel] :52; admin bypass :54-55; per-user path :57); models/prompts.py:217-255 (get_prompts: is_active filter + updated_at desc :220-225); models/prompts.py:257-304 (get_prompts_by_user_id: is_active + updated_at desc :264-268; access-grant filter :265-272)"
+      }
+    },
+    "/api/v1/prompts/create": {
+      "post": {
+        "description": "Body is PromptForm (command, name, content required). Non-admins need workspace.prompts or workspace.prompts_import permission (:170-187, 401 otherwise). Command must not exist yet (:197-198): vendor uniqueness is GLOBAL (models/prompts.py:47) and a taken command returns 400 COMMAND_TAKEN (:214-217). On success the vendor inserts the prompt, writes the initial prompt_history snapshot {name, content, command, data, meta, tags, access_grants} (models/prompts.py:165-173) with commit_message = form.commit_message or 'Initial version' (:180), and pins version_id to that history entry (:185-187). Returns the created PromptModel. DOKK: uniqueness is per (user_id, command) and a taken command returns 409 Conflict; the permission gate is deferred (all verified users own-create); access_grants are not stored (always []); non-empty tags are rejected until prompts.tags DDL lands; commit_message defaults to 'Initial version'.",
+        "operationId": "createPrompt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptModel"
+                }
+              }
+            },
+            "description": "The created PromptModel (initial version_id set)."
+          },
+          "400": {
+            "description": "Insert failed (:210-213) or command taken (:214-217 in vendor)."
+          },
+          "401": {
+            "description": "Non-admin lacking workspace.prompts / workspace.prompts_import (:170-187). Dokk: deferred gate."
+          },
+          "409": {
+            "description": "Dokk normalization: command already taken by this user."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a slash-command prompt and its initial version snapshot",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:163-217 (PromptForm body :166; permission gate :170-187; command taken check :197-198; insert :199; 400 on failure :210-213; command taken :214-217); models/prompts.py:129-192 (insert_new_prompt: now seconds :132; defaults data/meta {} tags [] :143-145; initial snapshot :165-173; initial history entry commit_message default 'Initial version' :175-182; version_id pinned :185-187); models/prompts.py:100-110 (PromptForm)"
+      }
+    },
+    "/api/v1/prompts/id/{prompt_id}": {
+      "get": {
+        "description": "PromptAccessResponse = PromptModel fields + user (UserResponse | null) + write_access bool. Readable by admin, owner, or a read grant (:230-240); otherwise 404 (:256-259). write_access is true for admin-with-bypass, the owner, or a write grant (:243-253). DOKK: ownership-only — non-owner → 404; user is null; write_access is true for the owner.",
+        "operationId": "getPrompt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prompt_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptAccessResponse"
+                }
+              }
+            },
+            "description": "PromptAccessResponse; timestamps Unix SECONDS."
+          },
+          "404": {
+            "description": "Unknown prompt or no read access (:256-259)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One prompt with caller write_access flag",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:223-259 (response_model=PromptAccessResponse :223; read gate admin/owner/grant :230-240; write_access :241-254; 404 :256-259); models/prompts.py:82-88 (PromptUserResponse/PromptAccessResponse)"
+      }
+    },
+    "/api/v1/prompts/id/{prompt_id}/access/update": {
+      "post": {
+        "description": "Body PromptAccessGrantsForm {access_grants: list[dict]}. Validates grant rows against config permissions and replaces the prompt's grants (:476-484), returning the refreshed PromptModel. DOKK: deferred — the access_grants store/groups lanes are not in this lane; stub until then.",
+        "operationId": "updatePromptAccess",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptAccessGrantsForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptModel"
+                }
+              }
+            },
+            "description": "The refreshed PromptModel."
+          },
+          "401": {
+            "description": "Caller lacks write access (:460-474)."
+          },
+          "404": {
+            "description": "Unknown prompt (:454-458)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace a prompt's access_grants",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:441-494 (PromptAccessGrantsForm {access_grants: list[dict]} :441-442; write gate :460-474; validate + set grants :476-484; return refreshed prompt :486-494)"
+      }
+    },
+    "/api/v1/prompts/id/{prompt_id}/delete": {
+      "delete": {
+        "description": "Hard delete. Deletes every prompt_history row for the prompt then the prompt itself (models/prompts.py:683-689) and revokes access grants (:684). Returns bare true. DOKK: prompt_history rows are removed by the schema's ON DELETE CASCADE FK; non-owner/unknown → 404.",
+        "operationId": "deletePrompt",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Bare JSON true."
+          },
+          "401": {
+            "description": "Caller lacks write access (:566-580). Dokk: normalized to 404."
+          },
+          "404": {
+            "description": "Unknown prompt (:560-564)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Permanently delete a prompt and its history",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:551-591 (response_model=bool :551; 404 :560-564; write gate :566-580; delete :582; return result :591); models/prompts.py:676-694 (delete_prompt_by_id: delete all history first :683; revoke grants :684; delete row :688)"
+      }
+    },
+    "/api/v1/prompts/id/{prompt_id}/history": {
+      "get": {
+        "description": "Query param page (0-based, default 0); fixed page size 20; offset = page * 20 (:600,605,632). Rows are ordered created_at DESC with id DESC tiebreak (models/prompt_history.py:84). Each row is PromptHistoryResponse = PromptHistoryModel + user (UserResponse | null; :41-44,95-99). Requires read access; otherwise 404 (Dokk owner-only; vendor 401 at :627-630).",
+        "operationId": "listPromptHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prompt_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PromptHistoryResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Array of history rows with snapshots; created_at Unix SECONDS."
+          },
+          "401": {
+            "description": "Caller lacks read access (:627-630). Dokk: normalized to 404."
+          },
+          "404": {
+            "description": "Unknown prompt (:609-613)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Version history for a prompt, newest first, 20 per page",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:597-633 (response_model=list[PromptHistoryResponse] :597; page default 0 :600; PAGE_SIZE 20 :605; read gate :616-630; offset = page * PAGE_SIZE :632); models/prompt_history.py:72-101 (get_history_by_prompt_id: order created_at desc, id desc :84; offset/limit :85-86; user enrichment :90-99); models/prompt_history.py:41-44 (PromptHistoryResponse adds user)"
+      }
+    },
+    "/api/v1/prompts/id/{prompt_id}/history/diff": {
+      "get": {
+        "description": "Both history ids must belong to prompt_id (:155-163) else 404 (:671-675). Returns {from_id, to_id, from_snapshot, to_snapshot, content_diff (difflib.unified_diff lines, lineterm='', files '--- v{from_id[:8]}' / '+++ v{to_id[:8]}'), line_endings_only, name_changed} (models/prompt_history.py:175-185). More than 5000 lines in either version → 413 (utils/misc.py:1520-1521). DOKK: deferred — faithful Python-difflib unified-diff hunk parity is not implemented in this lane; stub until then.",
+        "operationId": "diffPromptHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prompt_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptDiffResponse"
+                }
+              }
+            },
+            "description": "Diff object (see PromptDiffResponse)."
+          },
+          "401": {
+            "description": "Caller lacks read access (:654-668). Dokk: normalized to 404."
+          },
+          "404": {
+            "description": "Unknown prompt, or either history id missing/foreign (:647-651,671-675)."
+          },
+          "413": {
+            "description": "A version exceeds MAX_DIFF_LINES (5000) lines (utils/misc.py:1520-1521)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Unified content diff between two history snapshots of one prompt",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:636-677 (from_id/to_id query params :639-640; read gate :654-668; 404 when either entry missing or foreign :671-675); models/prompt_history.py:146-185 (compute_diff: both entries bound to prompt_id :155-163; missing → None :165-166; content from snapshot :172-173; unified_text_diff labels v{id[:8]} :175; response keys :177-185); utils/misc.py:1517-1522 (unified_text_diff over splitlines; >MAX_DIFF_LINES → 413); utils/misc.py:30 (MAX_DIFF_LINES = 5000)"
+      }
+    },
+    "/api/v1/prompts/id/{prompt_id}/history/{history_id}": {
+      "delete": {
+        "description": "Refuses to delete the active production version (history_id == prompt.version_id) with 400 'Cannot delete the active production version' (:756-761). Deletes only an entry bound to (history_id, prompt_id) (:207) and reparents its children to the deleted entry's parent (:213-218). Missing/foreign entry → 404 (:764-768). Returns bare true. DOKK: non-owner → 404.",
+        "operationId": "deletePromptHistoryEntry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prompt_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "history_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Bare JSON true."
+          },
+          "400": {
+            "description": "Attempt to delete the active production version (:756-761)."
+          },
+          "401": {
+            "description": "Caller lacks write access (:739-754). Dokk: normalized to 404."
+          },
+          "404": {
+            "description": "Unknown prompt or history entry (:733-737,764-768)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a non-active history entry; children are reparented to its parent",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:723-770 (write gate :739-754; active production version → 400 :756-761; delete :763; not found → 404 :764-768; returns bare true :770); models/prompt_history.py:198-222 (delete_history_entry: bound to id+prompt_id :207; children reparented to grandparent :213-218; row deleted :220)"
+      },
+      "get": {
+        "description": "Returns PromptHistoryModel (NO user field — unlike the list response). The entry's prompt_id must equal the path prompt_id (:713-718): an entry from another prompt is 404 (the cross-prompt read guard). DOKK: non-owner → 404.",
+        "operationId": "getPromptHistoryEntry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prompt_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "history_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptHistoryModel"
+                }
+              }
+            },
+            "description": "PromptHistoryModel; created_at Unix SECONDS."
+          },
+          "401": {
+            "description": "Caller lacks read access (:708-711). Dokk: normalized to 404."
+          },
+          "404": {
+            "description": "Unknown prompt, unknown history id, or history from another prompt (:690-694,713-718)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One history entry (snapshot) of a prompt",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:680-720 (response_model=PromptHistoryModel :680; read gate :696-711; entry must belong to prompt else 404 :713-718); models/prompt_history.py:29-38 (PromptHistoryModel fields); models/prompt_history.py:103-114 (get_history_entry_by_id)"
+      }
+    },
+    "/api/v1/prompts/id/{prompt_id}/toggle": {
+      "post": {
+        "description": "No body. Flips is_active and refreshes updated_at (models/prompts.py:649-651); returns the updated PromptModel. Inactive prompts are hidden from GET / (models/prompts.py:220-225). DOKK: non-owner → 404; unknown → 404.",
+        "operationId": "togglePrompt",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptModel"
+                }
+              }
+            },
+            "description": "The PromptModel with flipped is_active."
+          },
+          "401": {
+            "description": "Caller lacks write access (:515-529). Dokk: normalized to 404."
+          },
+          "404": {
+            "description": "Unknown prompt (:509-513)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Flip a prompt's is_active flag",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:500-545 (404 :509-513; write gate :515-529; toggle :531; 400 :542-545); models/prompts.py:636-655 (toggle_prompt_active: is_active = not is_active, updated_at :649-651)"
+      }
+    },
+    "/api/v1/prompts/id/{prompt_id}/update": {
+      "post": {
+        "description": "Body is PromptForm. Requires write access (:283-297). A changed command that collides with another prompt → 400 COMMAND_TAKEN (:299-306). content_changed = name, command, content, or (when tags supplied) tags differ (models/prompts.py:515-520). When is_production is true (form default) name/content/data/meta/tags are written; command and updated_at are always written (:523-534). If content_changed a new prompt_history entry is inserted with snapshot {name, content, command, data, meta, tags, access_grants}, parent_id = most recent history entry (:510-512,539-548), and version_id advances to it when is_production (:560-562). QUIRKS (x-dokk-note): vendor uses Python truthiness — `form.data or prompt.data` keeps the old object when the body sends {} or null (:528-529); is_production null is falsy (:525). DOKK normalizes: omitted/null data/meta keeps the existing object, an explicit object replaces it; is_production null/omitted defaults to true; non-empty tags rejected until DDL; per-user command uniqueness → 409; non-owner → 404.",
+        "operationId": "updatePrompt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptModel"
+                }
+              }
+            },
+            "description": "The updated PromptModel."
+          },
+          "400": {
+            "description": "Command taken (:299-306) or update failure (:319-323)."
+          },
+          "401": {
+            "description": "Caller lacks write access (:283-297). Dokk: normalized to 404."
+          },
+          "404": {
+            "description": "Unknown prompt (:274-280)."
+          },
+          "409": {
+            "description": "Dokk normalization: command already taken by this user."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update prompt content; writes a new history entry when content/name/command changed",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:265-323 (404 :274-280; write gate :283-297; command collision :299-306; update :309; return :318; 400 :319-323); models/prompts.py:496-566 (update_prompt_by_id: latest history = parent :510-512; content_changed name|command|content|tags :515-520; command always written :523; production-only fields + `or` fallbacks :525-532; snapshot :539-548; version_id when is_production :560-562)"
+      }
+    },
+    "/api/v1/prompts/id/{prompt_id}/update/meta": {
+      "post": {
+        "description": "Body is PromptMetadataForm {name, command, tags?}. Writes name and command (tags when supplied) and updated_at; creates NO history entry (routers/prompts.py:337; models/prompts.py:584-590). Command collision → 400 COMMAND_TAKEN (:362-369). DOKK: non-empty tags rejected (DDL pending); per-user uniqueness → 409; non-owner → 404.",
+        "operationId": "updatePromptMeta",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptMetadataForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptModel"
+                }
+              }
+            },
+            "description": "The updated PromptModel."
+          },
+          "400": {
+            "description": "Command taken (:362-369) or update failure (:383-387)."
+          },
+          "401": {
+            "description": "Caller lacks write access (:346-360). Dokk: normalized to 404."
+          },
+          "404": {
+            "description": "Unknown prompt (:340-344)."
+          },
+          "409": {
+            "description": "Dokk normalization: command already taken by this user."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update prompt name/command/tags only — no history entry",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:329-387 (PromptMetadataForm body :333; docstring no history :337; write gate :346-360; command collision :362-369; update_prompt_metadata :371-373); models/prompts.py:568-595 (name/command written, tags when not None, updated_at :584-590); routers/prompts.py:36-39 (PromptMetadataForm: name, command, tags optional)"
+      }
+    },
+    "/api/v1/prompts/id/{prompt_id}/update/version": {
+      "post": {
+        "description": "Body {version_id}. Requires write access (:405-419). The history entry MUST belong to this prompt — a foreign prompt's version is rejected (models/prompts.py:613-615). Restores name/content/data/meta/tags from the snapshot; command and access_grants are NOT restored (:619-625). Sets version_id, updates updated_at (:627-628), creates NO new history entry. Unknown/foreign version → 400 (route maps the model's None at :431-435). DOKK: non-owner → 404; unknown/foreign/invalid version_id → 400.",
+        "operationId": "setPromptVersion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptVersionUpdateForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptModel"
+                }
+              }
+            },
+            "description": "The restored PromptModel (version_id = requested entry)."
+          },
+          "400": {
+            "description": "Unknown version, foreign-prompt version, or restore failure (:431-435)."
+          },
+          "401": {
+            "description": "Caller lacks write access (:405-419). Dokk: normalized to 404."
+          },
+          "404": {
+            "description": "Unknown prompt (:398-403)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Point version_id at a history entry and restore its snapshot content",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:390-435 (PromptVersionUpdateForm body :394; 404 :398-403; write gate :405-419; failure → 400 :431-435); models/prompts.py:597-634 (update_prompt_version: version must belong to this prompt :611-615; restore name/content/data/meta/tags from snapshot, NOT command/access_grants :619-625; version_id + updated_at :627-628); routers/prompts.py:32-33 (PromptVersionUpdateForm {version_id})"
+      }
+    },
+    "/api/v1/prompts/list": {
+      "get": {
+        "description": "Query params: query, view_option (created|shared), tag (repeatable), owner_ids (repeatable), permission (write|read_only), order_by (name|created_at|updated_at), direction (asc|desc), page (1-based; default 1). Page size is fixed at 30 (:44,100). More than 50 tag or owner_ids values → 422 (:97-98). Each item is a PromptAccessResponse (PromptModel + user + write_access). DOKK: deferred — needs search + access-grant batch; stub until then.",
+        "operationId": "listPromptsPaged",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view_option",
+            "required": false,
+            "schema": {
+              "enum": [
+                "created",
+                "shared"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner_ids",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "permission",
+            "required": false,
+            "schema": {
+              "enum": [
+                "write",
+                "read_only"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order_by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "name",
+                "created_at",
+                "updated_at"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptAccessListResponse"
+                }
+              }
+            },
+            "description": "PromptAccessListResponse: {items, total}; total counts before pagination."
+          },
+          "422": {
+            "description": "More than 50 tag or owner_ids values (:97-98)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Paginated, searchable prompt workspace list with per-item write_access",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:84-157 (query/view_option/tag/owner_ids/permission/order_by/direction/page :86-93; >50 filters → 422 :97-98; limit=PAGE_ITEM_COUNT 30 :44,100; page clamp :102-103; permission filter :114-115; visibility :125-129; write_access batch :135-155); models/prompts.py:331-434 (search_prompts: query over name/command/content/user :344-354; view_option created/shared :356-360; owner_ids :362-363; tags clause :375-377; order_by name|created_at|updated_at + direction :379-400; total before pagination :405-411)"
+      }
+    },
+    "/api/v1/prompts/owners": {
+      "get": {
+        "description": "Returns [{'id', 'name'}] rows for owners of readable prompts; the caller's own row is sorted first (routers/prompts.py:81). Non-admin callers are scoped to their groups + own user id (:73-78). DOKK: deferred — needs the users join + groups/access-grant filter; stub until then.",
+        "operationId": "listPromptOwners",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object",
+                    "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/prompts.py:748-753"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Array of {id, name} owner rows."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Owners of prompts the workspace list shows, caller first (owner filter)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:69-81 (caller-first sort :81); models/prompts.py:737-753 (get_owners: read-grant scoped User.id + User.name rows :740-753)"
+      }
+    },
+    "/api/v1/prompts/tags": {
+      "get": {
+        "description": "Returns a flat sorted array of distinct non-empty tag strings from active prompts (models/prompts.py:699-706). Admin bypass returns workspace-wide tags (:64-65); others get tags of prompts they can read (:66; models/prompts.py:717-724). DOKK: deferred — prompts.tags column pending DDL + access filtering; stub until then.",
+        "operationId": "listPromptTags",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Sorted array of tag strings."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Distinct tags across the active prompts visible to the caller, sorted ascending",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/prompts.py:62-66; models/prompts.py:696-708 (get_tags: is_active only, dedupe + sorted :699-706); models/prompts.py:710-735 (get_tags_by_user_id: access-grant filtered, sorted :728-733)"
+      }
+    },
+    "/api/v1/tools/": {
+      "get": {
+        "description": "VENDOR REFERENCE ONLY (mined for R3 completeness; not implemented on the owned server in this lane). Vendor merges local Python tools (skipped when ENABLE_TOOLS is off, :121) with OpenAPI (:162-205) and MCP (:208-248) tool-server rows synthesized from the global tool_server.connections config; non-admins only see rows they can access (:250-260). Each MCP row id is `server:mcp:{info.id}` (:223); name is info.name or 'MCP Tool Server' (:231); meta carries description (:233) and optional profile_image_url (:234); timestamps are synthesized int(time.time()) seconds (:236-237); `authenticated` appears only for oauth_2.1* auth types (:239-244) and auth_type='system_oauth' only when the SSO session expired (:157-160). Owned-server implementation belongs to the agentic-loop lane (rule 3: server-side MCP); until then Dokk talks to the vendor route on rocket-server.",
+        "operationId": "listTools",
+        "parameters": [
+          {
+            "description": "Case-insensitive substring match on name (:287-289).",
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ToolServerListRow"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Array of ToolUserResponse rows (heterogeneous; the MCP subset is ToolServerListRow)."
+          },
+          "401": {
+            "description": "get_verified_user rejects the credential (routers/tools.py:109)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Vendor mixed tool list (Python tools + OpenAPI/MCP tool-server rows) — owned-server equivalent NOT YET IMPLEMENTED",
+        "x-dokk-note": "NOT YET IMPLEMENTED on the owned server — deferred to the server-side MCP agentic-loop lane (CLAUDE.md rule 3). Vendor Python-tool rows (routers/tools.py:121-143) are never ported (recorded divergence); OpenAPI tool-server rows (:162-205) are superseded by the MCP-native tool_servers table.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:105-111 (get_tools); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:208-248 (MCP tool server rows); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:250-260 (connection access filter); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:287-289 (query filter)"
+      }
+    },
+    "/api/v1/tools/id/{id}/specs": {
+      "get": {
+        "description": "VENDOR REFERENCE ONLY (mined for R3 completeness; not implemented on the owned server in this lane). Vendor connects to the MCP server identified by `server:mcp:{server_id}` (id.removeprefix, :303) with a 15-second asyncio timeout (:302), then returns {specs: [{name, description}]} (:308). 404 when the id prefix is wrong (:297-298) or the connection is not resolvable (:304-305); 504 on timeout (:313-314); 502 on any other discovery failure (:315-317). Server-side MCP discovery belongs to the agentic-loop lane (rule 3).",
+        "operationId": "getToolSpecs",
+        "parameters": [
+          {
+            "description": "Synthetic tool id; must start with `server:mcp:` or 404 (:297-298).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "specs": {
+                      "items": {
+                        "$ref": "#/components/schemas/ToolSpec"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "specs"
+                  ],
+                  "type": "object",
+                  "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:308"
+                }
+              }
+            },
+            "description": "{specs: [{name, description}]}."
+          },
+          "404": {
+            "description": "Id does not start with `server:mcp:` or the MCP connection is unavailable."
+          },
+          "502": {
+            "description": "Tool discovery failed ('Unable to load tools')."
+          },
+          "504": {
+            "description": "Tool discovery timed out (15s)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Vendor MCP tool-spec discovery for a `server:mcp:{id}` tool id — owned-server equivalent NOT YET IMPLEMENTED",
+        "x-dokk-note": "NOT YET IMPLEMENTED on the owned server — deferred to the server-side MCP agentic-loop lane (CLAUDE.md rule 3).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:294-317 (get_tool_specs)"
+      }
+    },
+    "/api/v1/tools/servers": {
+      "get": {
+        "description": "Owned-server endpoint (AuthUser). Returns ONLY the caller's rows from the `tool_servers` table, ordered by created_at ascending (id tiebreak). Vendor enumerates every admin-configured connection from the single global Config array `tool_server.connections` (routers/tools.py:208) and access-filters it (:250-260); Dokk normalizes to per-user ownership via the user_id column — no sharing in v1. No query parameters (vendor's `query` filter at :287-289 applies to its mixed tool list and is deferred with the agentic-loop lane).",
+        "operationId": "listToolServers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ToolServerResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Array of the caller's tool server rows."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the caller's MCP tool servers (oldest first)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:105-106 (get_tools); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:208-248 (MCP tool server rows); vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection)"
+      },
+      "post": {
+        "description": "Owned-server endpoint (AuthUser). Dokk-native per-row create replacing the vendor whole-list config upsert (routers/configs.py:373-374): the body is one ToolServerConnection normalized to {name, url, config}. `name` is flattened from vendor info.name (routers/tools.py:231 — the vendor read-side fallback 'MCP Tool Server' is NOT applied here); `url` is ToolServerConnection.url (routers/configs.py:326); `config` carries the remaining mcpo-compatible connection keys (type, path, auth_type, forward_cookies, headers, key, info, config — routers/configs.py:327-334) verbatim as jsonb. Empty/whitespace-only name or url → 400. Response is the stored row: server-assigned uuid id, owner user_id, RFC3339 timestamps.",
+        "operationId": "createToolServer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateToolServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolServerResponse"
+                }
+              }
+            },
+            "description": "Created tool server row."
+          },
+          "400": {
+            "description": "Empty or whitespace-only name or url."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "422": {
+            "description": "Malformed JSON body, missing required field (name/url), or wrong value type (axum Json rejection)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Register an MCP tool server for the caller",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection); vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:350-374 (set_tool_servers_config); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223 (MCP server identity); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231 (server name)"
+      }
+    },
+    "/api/v1/tools/servers/{id}": {
+      "delete": {
+        "description": "Owned-server endpoint (AuthUser). Dokk-native per-row delete replacing the vendor whole-list config replace (routers/configs.py:373). Owner-scoped: unknown or non-owned id → 404. Success is a bare JSON true (mirrors the vendor bool response model, routers/tools.py:873).",
+        "operationId": "deleteToolServer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Bare JSON true."
+          },
+          "400": {
+            "description": "Path id is not a valid UUID."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "404": {
+            "description": "Unknown id, or the row belongs to another user."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete one of the caller's MCP tool servers",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:373 (connection removal = replacing the whole list); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:873-917 (delete_tools_by_id response_model=bool :873, returns result)"
+      },
+      "get": {
+        "description": "Owned-server endpoint (AuthUser). Owner-scoped fetch: a row owned by another user is indistinguishable from a missing one → 404 (no existence oracle).",
+        "operationId": "getToolServer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolServerResponse"
+                }
+              }
+            },
+            "description": "Tool server row."
+          },
+          "400": {
+            "description": "Path id is not a valid UUID."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "404": {
+            "description": "Unknown id, or the row belongs to another user."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One of the caller's MCP tool servers",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223 (server:mcp:{info.id} identity); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231 (name); vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:326 (ToolServerConnection.url)"
+      }
+    },
+    "/api/v1/tools/servers/{id}/update": {
+      "post": {
+        "description": "Owned-server endpoint (AuthUser). Partial update: only fields PRESENT in the body are applied (name, url, config); omitted fields keep their stored value. A sent name or url that is empty/whitespace-only → 400. Unknown or non-owned id → 404. updated_at bumps on every successful update. Vendor replaces the entire connection dict inside the config array (routers/configs.py:373) — Dokk normalizes to a per-field patch on the row.",
+        "operationId": "updateToolServer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateToolServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolServerResponse"
+                }
+              }
+            },
+            "description": "Updated tool server row."
+          },
+          "400": {
+            "description": "Path id is not a valid UUID, or a sent name/url is empty/whitespace-only."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "404": {
+            "description": "Unknown id, or the row belongs to another user."
+          },
+          "422": {
+            "description": "Malformed JSON body or wrong value type (axum Json rejection)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update name/url/config of one of the caller's MCP tool servers (partial)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection field set); vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:373 (whole-connection replace); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231 (name)"
       }
     },
     "/auth/sessions/{session_id}": {

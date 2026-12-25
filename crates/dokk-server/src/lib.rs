@@ -5,6 +5,7 @@
 #![warn(missing_docs)]
 
 pub mod app;
+mod app_routes;
 /// Auth application layer: passwords, JWT, PKCE sessions, API keys.
 pub mod auth;
 #[allow(missing_docs)]
@@ -18,4 +19,6 @@ pub mod infra;
 #[allow(missing_docs)]
 pub mod models;
 pub mod pins;
+pub mod prompts;
 pub mod store;
+pub mod tools;

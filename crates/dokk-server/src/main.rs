@@ -12,7 +12,7 @@ use dokk_server::completions::providers::{OllamaProvider, OpenAiProvider, Provid
 use dokk_server::config;
 use dokk_server::infra::{
     PgApiKeyStore, PgChatStore, PgCredentialStore, PgFolderStore, PgMessageStore, PgModelStore,
-    PgPinStore, PgSessionStore, PgUserStore,
+    PgPinStore, PgPromptStore, PgSessionStore, PgToolServerStore, PgUserStore,
 };
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
@@ -66,6 +66,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             messages: Arc::new(PgMessageStore::new(pool.clone())),
             models: Arc::new(PgModelStore::new(pool.clone())),
             pins: Arc::new(PgPinStore::new(pool.clone())),
+            prompts: Arc::new(PgPromptStore::new(pool.clone())),
+            tools: Arc::new(PgToolServerStore::new(pool.clone())),
         }),
         jwt_secret: cfg.jwt_secret.clone(),
         default_user_role: cfg.default_user_role.clone(),
