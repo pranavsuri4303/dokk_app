@@ -145,6 +145,7 @@ CREATE TABLE public.files (
     meta jsonb,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    blob bytea,
     CONSTRAINT files_content_status_check CHECK ((content_status = ANY (ARRAY['pending'::text, 'processing'::text, 'ready'::text, 'error'::text])))
 );
 
