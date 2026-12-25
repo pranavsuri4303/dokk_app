@@ -1,0 +1,2996 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: users",
+    "version": "0.14.3-slice.users.1",
+    "description": "HAND-CURATED domain slice mined from the SHA-pinned vendor source (v0.14.3, dd63cdd5). Structure mirrors docs/api/openapi-subset.json. SCOPE: routers/users.py (mounted /api/v1/users, backend/open_webui/main.py:816) plus the admin-config endpoints GET/POST /api/v1/auths/admin/config (routers/auths.py:1297-1468, mounted /api/v1/auths at main.py:814). TIMESTAMPS: every user timestamp (archived_at, last_active_at, updated_at, created_at, status_expires_at, usage period bounds) is Unix SECONDS (BigInteger epoch columns, models/users.py:185-188; int(time.time()) at :429-431). AUTH: every users endpoint requires a bearer session/API key; admin routes use vendor get_admin_user (utils/auth.py:678-684, raises 401 for non-admins — Dokk normalizes to 403 for authenticated non-admins); verified-user routes use get_verified_user (utils/auth.py:620-626, role in user|admin and not archived). PAGINATION: GET /api/v1/users/ and /search use PAGE_ITEM_COUNT = 30 (routers/users.py:88). DOKK OWNED SERVER (Wave C users/admin lane): implements GET /, GET /{user_id}, POST /{user_id}/update, DELETE /{user_id}, POST /{user_id}/archive, POST /{user_id}/restore, and GET/POST /api/v1/auths/admin/config; every other users-router path is an R6 501 stub. Implemented responses use the DokkUser subset (DokkUser / UserListEntry shape) — see x-dokk-note on each operation. Unknown user id is normalized to 404 (vendor returns 400 USER_NOT_FOUND, e.g. routers/users.py:915-918).",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet. Users router mounted at prefix /api/v1/users (backend/open_webui/main.py:816); admin config lives on routers/auths.py at /api/v1/auths (main.py:814)."
+    }
+  ],
+  "paths": {
+    "/api/v1/users/": {
+      "get": {
+        "operationId": "getUsers",
+        "summary": "Admin: paginated, filterable user list (30 per page)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:91-148; backend/open_webui/routers/users.py:88; backend/open_webui/models/users.py:575-718",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Admin only (get_admin_user, :100). PAGE_ITEM_COUNT = 30 (:88). page = max(1, page) (:105); skip = (page-1)*30; total = count before pagination (models/users.py:703-705). query = case-insensitive substring on name OR email (models/users.py:595-600); role → roles=[role] (:111-112); group_id → includes inherited sub-group members (:114-115); archived true/false filters active vs archived (:116-118). order_by supports name | email | created_at | last_active_at | updated_at | role (direction 'asc' else desc; models/users.py:642-700); unfiltered default is created_at DESC then id ASC (:698-701, :642).",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "'asc' or anything else = desc."
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": 1
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UserGroupIdsListResponse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserGroupIdsListResponse"
+                }
+              }
+            },
+            "x-dokk-note": "Owned-server implementation (crates/dokk-server/src/users, Wave C) returns DokkUser rows plus empty group_ids/team_ids (groups domain pending) — DokkUser omits vendor fields without a Dokk column; group_id is accepted and ignored; order_by supports name|email|role (other keys fall back to id order); unfiltered default is id DESC (uuid v7 time-ordered ids stand in for created_at). Non-admin authenticated caller → 403 (vendor get_admin_user raises 401, utils/auth.py:678-684)."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Authenticated but not admin (Dokk-normalized status)."
+          }
+        }
+      }
+    },
+    "/api/v1/users/all": {
+      "get": {
+        "operationId": "getAllUsers",
+        "summary": "Admin: every user with group refs (unpaginated)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:151-174; backend/open_webui/models/users.py:328-339; backend/open_webui/models/users.py:354-356",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Admin only (:153). No query parameters. Users.get_users(db=db) with no filter/sort/limit (:156); groups attached per user as [{id, name}] (:160-171). Dokk owned server: not implemented in Wave C (501 stub).",
+        "responses": {
+          "200": {
+            "description": "UserInfoListResponse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfoListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin."
+          }
+        }
+      }
+    },
+    "/api/v1/users/search": {
+      "get": {
+        "operationId": "searchUsers",
+        "summary": "Verified user: search active (non-archived) users, 30 per page",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:177-201",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Requires a verified user (admin or user role, not archived; :183). filter {'archived': False} plus optional query substring (:191-193); same pagination/sort contract as GET / (:186-199). Returns UserListResponse-shaped dict of UserModel rows (no group enrichment).",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UserModel rows + total.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential or unverified user."
+          },
+          "403": {
+            "description": "Not admin."
+          }
+        }
+      }
+    },
+    "/api/v1/users/groups": {
+      "get": {
+        "operationId": "getUserGroups",
+        "summary": "Caller's own groups",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:207-211; backend/open_webui/routers/users.py:1461-1467",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user (:209). include_inherited=true adds membership_type ('direct' | 'inherited') per group (:1461-1467).",
+        "parameters": [
+          {
+            "name": "include_inherited",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of group objects (shape owned by the groups domain).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/permissions": {
+      "get": {
+        "operationId": "getUserPermissions",
+        "summary": "Caller's effective user permissions",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:217-225",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user (:220). Merges Config 'user.permissions' with per-user access grants via get_permissions (:223).",
+        "responses": {
+          "200": {
+            "description": "Permissions object.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPermissions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/default/permissions": {
+      "get": {
+        "operationId": "getDefaultUserPermissions",
+        "summary": "Admin: default user permissions (config + defaults filled)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:465-477; backend/open_webui/routers/users.py:329-335",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Admin only (:466). Reads Config 'user.permissions' and fills missing keys from DEFAULT_USER_PERMISSIONS (:467-469).",
+        "responses": {
+          "200": {
+            "description": "UserPermissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPermissions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin."
+          }
+        }
+      },
+      "post": {
+        "operationId": "updateDefaultUserPermissions",
+        "summary": "Admin: replace default user permissions",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:480-497; backend/open_webui/routers/users.py:329-335",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Admin only (:481). Body = full UserPermissions (:481-482); upserts Config 'user.permissions' (:483), emits 'access:updated' on socket.io (:486-489) and publishes USER_PERMISSIONS_UPDATED (:490-496). Returns the saved permissions (:497).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserPermissions"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved UserPermissions (model_dump by_alias, so 'import' is the alias for import_).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPermissions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin."
+          },
+          "422": {
+            "description": "Body failed validation."
+          }
+        }
+      }
+    },
+    "/api/v1/users/default/permissions/defaults": {
+      "get": {
+        "operationId": "getDefaultUserPermissionsDefaults",
+        "summary": "Admin: built-in default user permissions (env DEFAULT_USER_PERMISSIONS)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:500-511",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Admin only (:501). Returns DEFAULT_USER_PERMISSIONS from open_webui.config (:502-511), independent of stored config.",
+        "responses": {
+          "200": {
+            "description": "UserPermissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPermissions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin."
+          }
+        }
+      }
+    },
+    "/api/v1/users/user/settings": {
+      "get": {
+        "operationId": "getUserSettingsBySessionUser",
+        "summary": "Caller's settings (optionally merged with admin default interface settings)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:517-534; backend/open_webui/models/users.py:144-147",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. raw=true returns user.settings verbatim (:523-524); otherwise Config 'ui.default_interface_settings' is merged into settings.ui (omitting nulls, :526-534).",
+        "parameters": [
+          {
+            "name": "raw",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UserSettings or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/UserSettings"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/user/settings/update": {
+      "post": {
+        "operationId": "updateUserSettingsBySessionUser",
+        "summary": "Caller: patch own settings (field-level ui patch; permission-gated keys dropped)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:540-598; backend/open_webui/models/users.py:869-891",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. Body UserSettings; exclude_unset (:547). Non-admins without settings.interface lose Interface settings keys (:551-557); without chat.controls/system_prompt lose ui.system (:558-566); without features.webhooks lose notifications/webhook_url (:568-583). UI updates are field-level: omitted keeps, null resets (models/users.py:880-888). 400 USER_NOT_FOUND if the row vanished (:595-598).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated UserSettings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "User not found."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/user/status": {
+      "get": {
+        "operationId": "getUserStatusBySessionUser",
+        "summary": "Caller's presence status (403 unless users.enable_status)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:604-615",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. 403 ACTION_PROHIBITED when Config 'users.enable_status' is falsy (:609-613); returns the whole user row (:615).",
+        "responses": {
+          "200": {
+            "description": "User row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserModel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "User status feature disabled."
+          }
+        }
+      }
+    },
+    "/api/v1/users/user/status/update": {
+      "post": {
+        "operationId": "updateUserStatusBySessionUser",
+        "summary": "Caller: set presence status fields",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:621-646; backend/open_webui/models/users.py:322-325; backend/open_webui/models/users.py:780-790",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. Body UserStatus (:624). 403 when users.enable_status is falsy (:628-632); updates only non-null fields (models/users.py:787-789). 400 USER_NOT_FOUND on miss (:643-646).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserStatus"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "User not found."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "User status feature disabled."
+          }
+        }
+      }
+    },
+    "/api/v1/users/user/profile/banner": {
+      "post": {
+        "operationId": "updateUserProfileBannerBySessionUser",
+        "summary": "Caller: upload profile banner image (multipart)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:684-711; backend/open_webui/routers/users.py:656-681; backend/open_webui/routers/users.py:652-653",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. multipart/form-data field `file` (:687); image bytes validated (BACKGROUND_IMAGE_MAX_BYTES, :693-697); stored through upload_file_handler and bound as /api/v1/files/{id}/content via set_profile_banner (:699-711, :656-681). 400 on invalid image (:696-697).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "UserProfileBannerResponse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileBannerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid image."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteUserProfileBannerBySessionUser",
+        "summary": "Caller: remove profile banner (and delete previous file)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:714-720; backend/open_webui/routers/users.py:656-681",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. Clears profile_banner_image_url (:720); the previous banner file is deleted best-effort (:668-672).",
+        "responses": {
+          "200": {
+            "description": "UserProfileBannerResponse with null URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileBannerResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/user/info": {
+      "get": {
+        "operationId": "getUserInfoBySessionUser",
+        "summary": "Caller's free-form info dict",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:726-729",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. Returns user.info (:729).",
+        "responses": {
+          "200": {
+            "description": "info dict or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/user/variables": {
+      "get": {
+        "operationId": "getUserVariablesBySessionUser",
+        "summary": "Caller's chat variables (normalized to str→str)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:743-745; backend/open_webui/routers/users.py:736-737",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. normalize_user_variables(user.variables) (:745).",
+        "responses": {
+          "200": {
+            "description": "UserVariablesResponse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserVariablesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/user/variables/update": {
+      "post": {
+        "operationId": "updateUserVariablesBySessionUser",
+        "summary": "Caller: replace chat variables",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:751-771; backend/open_webui/routers/users.py:732-737",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. Body UserVariablesForm (:752); validated by validate_user_variables → 400 on ChatVariablesError (:758-763); 400 USER_NOT_FOUND on update miss (:766-770).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserVariablesForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "UserVariablesResponse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserVariablesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid variables or user not found."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/user/info/update": {
+      "post": {
+        "operationId": "updateUserInfoBySessionUser",
+        "summary": "Caller: PATCH-style merge into info dict",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:777-796",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. Merges body keys over the auth-time snapshot of user.info (:789) and stores the result (:790). Last-write-wins on concurrent same-user writes (:785-787). 400 USER_NOT_FOUND on miss (:791-795).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Merged info dict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "User not found."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/usage": {
+      "get": {
+        "operationId": "getUserUsageBySessionUser",
+        "summary": "Caller: usage analytics (totals, heatmaps, streaks, insights)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:802-876; backend/open_webui/routers/users.py:390-399",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. days in [7, 732] (default 730) or explicit start_date/end_date Unix SECONDS (:804-816); 400 when start_date > end_date (:818-822). period_days = (end-start)/86400 + 1 (:824). Heatmap entries are per-day {date YYYY-MM-DD, messages, chats, tokens, models}; streaks computed at :444-462.",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 7,
+              "maximum": 732
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Unix SECONDS."
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Unix SECONDS."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UserUsageResponse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserUsageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "start_date after end_date."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "422": {
+            "description": "days outside 7..732."
+          }
+        }
+      }
+    },
+    "/api/v1/users/usage/daily": {
+      "get": {
+        "operationId": "getUserDailyUsageBySessionUser",
+        "summary": "Caller: last-year daily heatmap + current streak",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:879-886",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Verified user. Heatmap for now-365d..now (Unix SECONDS) and current_streak (:885-886).",
+        "responses": {
+          "200": {
+            "description": "heatmap + current_streak.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "heatmap",
+                    "current_streak"
+                  ],
+                  "properties": {
+                    "heatmap": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UserUsageHeatmapEntry"
+                      }
+                    },
+                    "current_streak": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}": {
+      "get": {
+        "operationId": "getUserById",
+        "summary": "Admin: one user with groups and is_active",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:901-918; backend/open_webui/routers/users.py:892-898; backend/open_webui/models/users.py:1011-1020",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Admin only (:902). Unknown user → 400 USER_NOT_FOUND (:915-918). groups = [{id, name}] (:906, :910); is_active = not archived and last_active_at within 180 s (:911; models/users.py:1011-1020).",
+        "responses": {
+          "200": {
+            "description": "UserActiveResponse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserActiveResponse"
+                }
+              }
+            },
+            "x-dokk-note": "Owned-server implementation returns DokkUser (subset); groups and is_active are omitted (groups domain pending; no last_active_at column/tracking). Unknown user id → 404 (vendor 400, routers/users.py:915-918). Non-admin → 403."
+          },
+          "400": {
+            "description": "USER_NOT_FOUND (vendor)."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteUserById",
+        "summary": "Admin: delete a user (never the primary admin or self)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1277-1324; backend/open_webui/models/users.py:915-952",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Admin only (:1279). Primary admin (get_first_user) and self are protected → 403 ACTION_PROHIBITED (:1281-1296, :1320-1324). Otherwise deletes chats, stops running item runs, deletes auth row (:1298-1313) → bare true; 500 DELETE_USER_ERROR on failure (:1315-1318).",
+        "responses": {
+          "200": {
+            "description": "true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "x-dokk-note": "Owned-server implementation deletes the users row; every child table cascades (ON DELETE CASCADE: credentials, sessions, api_keys, chats, folders, models, pins, …; migrations/0001_initial.sql). Unknown id → 404 (vendor 500). Returns JSON true."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin, primary admin, or self."
+          },
+          "500": {
+            "description": "DELETE_USER_ERROR (vendor)."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/info": {
+      "get": {
+        "operationId": "getUserInfoById",
+        "summary": "Verified user: another user's public info view",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:921-939; backend/open_webui/models/users.py:328-339",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Verified user (:923). Unknown user → 400 USER_NOT_FOUND (:936-939). groups refs (:927, :931) + is_active (:932).",
+        "responses": {
+          "200": {
+            "description": "UserInfoResponse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "USER_NOT_FOUND."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/oauth/sessions": {
+      "get": {
+        "operationId": "getUserOauthSessionsById",
+        "summary": "Admin: a user's OAuth sessions",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:942-953",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Admin only (:944). Returns the sessions list; empty/absent → 400 USER_NOT_FOUND (:947-953).",
+        "responses": {
+          "200": {
+            "description": "Array of OAuthSession rows (shape owned by the oauth domain).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No sessions / unknown user."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/profile/image": {
+      "get": {
+        "operationId": "getUserProfileImageById",
+        "summary": "Verified user: user avatar bytes (or default image)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:959-1007",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Verified user (:960). http(s) URL → 302 redirect only when ENABLE_PROFILE_IMAGE_URL_FORWARDING (:963-972); data:image → decoded bytes with ETag/Cache-Control private, no-cache and 304 on If-None-Match (:973-999); anything else → static default user.png (:1002). Unknown user → 400 USER_NOT_FOUND (:1004-1007).",
+        "responses": {
+          "200": {
+            "description": "Image bytes (or default file).",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "302": {
+            "description": "External profile image redirect (optional)."
+          },
+          "304": {
+            "description": "ETag match."
+          },
+          "400": {
+            "description": "USER_NOT_FOUND."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/profile/banner": {
+      "get": {
+        "operationId": "getUserProfileBannerById",
+        "summary": "Verified user: user banner image (owner-scoped file lookup)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1013-1043",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Verified user. Looks up the file behind profile_banner_image_url and requires file.user_id == user_id with an allowed MIME type else 404 (:1020-1025). ETag = file.id, Cache-Control private, no-cache, 304 on If-None-Match (:1027-1033).",
+        "responses": {
+          "200": {
+            "description": "Image bytes.",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "304": {
+            "description": "ETag match."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "404": {
+            "description": "No banner / not the owner / bad MIME."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/active": {
+      "get": {
+        "operationId": "getUserActiveStatusById",
+        "summary": "Verified user: {active} within 180 s",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1049-1055; backend/open_webui/models/users.py:1011-1020",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Verified user (:1051). {active: is_user_active(user_id)} (:1053-1055).",
+        "responses": {
+          "200": {
+            "description": "{active: bool}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "active"
+                  ],
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/sessions/revoke": {
+      "post": {
+        "operationId": "revokeUserSessions",
+        "summary": "Admin: revoke all sessions of a user",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1061-1073",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Admin only (:1062). 404 if target missing (:1064-1065); 403 when target is the primary admin and caller is not that user (:1066-1068); revokes tokens (:1069) and publishes AUTH_SESSIONS_REVOKED (:1070-1072) → true.",
+        "responses": {
+          "200": {
+            "description": "true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin or primary-admin guard."
+          },
+          "404": {
+            "description": "User not found."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/api_key/rotate": {
+      "post": {
+        "operationId": "rotateUserApiKeyById",
+        "summary": "Admin: replace a user's API key (returns the new sk- key once)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1076-1113; backend/open_webui/models/users.py:267-277",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Admin only (:1081). 404 unknown (:1084-1086); 403 archived target (:1088-1089); 403 primary admin unless caller is that user (:1091-1093); 403 when auth.enable_api_keys is off or a non-admin lacks features.api_keys (:1095-1099); require_recent_auth (:1101); returns {'api_key': <raw>} with Cache-Control no-store (:1102-1113).",
+        "responses": {
+          "200": {
+            "description": "{api_key} with raw sk- value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "api_key"
+                  ],
+                  "properties": {
+                    "api_key": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "x-dokk-note": "Response is the dict {api_key}; the route declares response_model=ApiKey but returns the dict (:1113)."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin / archived / primary admin / API keys disabled / stale auth."
+          },
+          "404": {
+            "description": "User not found."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/api_key": {
+      "delete": {
+        "operationId": "deleteUserApiKeyById",
+        "summary": "Admin: delete a user's API key",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1116-1141",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Admin only (:1120). 404 unknown (:1123-1125); 403 primary admin unless caller is that user (:1127-1129); always allowed even with API keys disabled (:1131); → true (:1141).",
+        "responses": {
+          "200": {
+            "description": "true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin or primary-admin guard."
+          },
+          "404": {
+            "description": "User not found."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/update": {
+      "post": {
+        "operationId": "updateUserById",
+        "summary": "Admin: update user role/name/email/profile_image_url/password",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1144-1271; backend/open_webui/models/users.py:384-401; backend/open_webui/models/users.py:854-866",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Admin only (:1149). Primary admin cannot be modified by another admin (:1153-1162) and cannot demote itself (:1164-1169) → 403. Email is stripped + lowercased; invalid format → 400 INVALID_EMAIL_FORMAT (:1183-1188); taken → 400 EMAIL_TAKEN (:1190-1195). Password goes through validate_password + hash and disconnects sessions (:1197-1207). Only provided fields update (:1209-1228). Emits USER_UPDATED / USER_ROLE_UPDATED / AUTH_PASSWORD_CHANGED (:1230-1260). Returns the updated UserModel (:1261); unknown user → 400 USER_NOT_FOUND (:1268-1271).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdateForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/UserModel"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-dokk-note": "Owned-server implementation (crate::users::routes::update_user) applies role/name/email/profile_image_url/password and returns DokkUser. Role is validated against admin|user|pending → 400 (Dokk DB CHECK; vendor accepts any string). Email 400 on invalid format or duplicate. Password min 8 chars; upsert bumps credential.version → existing sessions become 401. Unknown user → 404 (vendor 400)."
+          },
+          "400": {
+            "description": "Invalid email / email taken / invalid password / USER_NOT_FOUND (vendor)."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin or primary-admin guard."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/archive": {
+      "post": {
+        "operationId": "archiveUserById",
+        "summary": "Admin: archive a user (revokes sessions; primary admin/self protected)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1330-1355; backend/open_webui/models/users.py:893-913",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Admin only. 403 when target is the caller or the primary admin (:1333-1334); 404 unknown (:1336-1338); already in the requested state → returns the row unchanged (:1339-1340). set_archived stamps archived_at (Unix SECONDS) and archived_by, revokes sessions and deletes OAuth sessions on archive (models/users.py:893-913); restore clears both (:909-911).",
+        "responses": {
+          "200": {
+            "description": "Updated UserModel with archived_at set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserModel"
+                }
+              }
+            },
+            "x-dokk-note": "Owned-server implementation stamps users.archived_at (wire: Unix seconds), bumps credential.version to revoke the target's sessions (vendor revokes via Auths.revoke_sessions_by_user_id, models/users.py:906), and returns DokkUser. The archived_by column is not yet in the Dokk schema (DDL deferred). Unknown user → 404; archived-user sign-in refusal is pending the auth lane (vendor utils/auth.py:434, :567 check archived_at)."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin, self, or primary admin."
+          },
+          "404": {
+            "description": "User not found."
+          },
+          "409": {
+            "description": "Conflicting archive state (models/users.py ValueError)."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/restore": {
+      "post": {
+        "operationId": "restoreUserById",
+        "summary": "Admin: restore an archived user",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1365-1369; backend/open_webui/routers/users.py:1330-1355; backend/open_webui/models/users.py:893-913",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Admin only. 403 when target is the caller or the primary admin (:1333-1334); 404 unknown (:1336-1338); already in the requested state → returns the row unchanged (:1339-1340). set_archived stamps archived_at (Unix SECONDS) and archived_by, revokes sessions and deletes OAuth sessions on archive (models/users.py:893-913); restore clears both (:909-911). Restore passes archived_by=None (:1369) — archived_at and archived_by become null; the credential-version bump keeps old sessions dead.",
+        "responses": {
+          "200": {
+            "description": "Updated UserModel with archived_at null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserModel"
+                }
+              }
+            },
+            "x-dokk-note": "Owned-server implementation stamps users.archived_at (wire: Unix seconds), bumps credential.version to revoke the target's sessions (vendor revokes via Auths.revoke_sessions_by_user_id, models/users.py:906), and returns DokkUser. The archived_by column is not yet in the Dokk schema (DDL deferred). Unknown user → 404; archived-user sign-in refusal is pending the auth lane (vendor utils/auth.py:434, :567 check archived_at)."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin, self, or primary admin."
+          },
+          "404": {
+            "description": "User not found."
+          },
+          "409": {
+            "description": "Conflicting archive state (models/users.py ValueError)."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/groups": {
+      "get": {
+        "operationId": "getUserGroupsById",
+        "summary": "Admin: a user's groups",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1375-1382; backend/open_webui/routers/users.py:1461-1467",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_inherited",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "description": "Admin only (:1379). Direct groups by default; include_inherited adds membership_type (:1461-1467).",
+        "responses": {
+          "200": {
+            "description": "Array of group objects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/preview": {
+      "get": {
+        "operationId": "getUserPreview",
+        "summary": "Admin: what a user can access (groups, models, knowledge, tools)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:1388-1458",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Admin only (:1391); 404 unknown (:1397-1400). Aggregates owned + access-granted models/knowledge/tools across the user's inherited groups (:1403-1457); each section reports accessible items + total.",
+        "responses": {
+          "200": {
+            "description": "Preview object {user, groups, models, knowledge, tools}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "models": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "knowledge": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "tools": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin."
+          },
+          "404": {
+            "description": "User not found."
+          }
+        }
+      }
+    },
+    "/api/v1/auths/admin/config": {
+      "get": {
+        "operationId": "getAdminConfig",
+        "summary": "Admin: auth/feature config flags (Dokk subset of vendor ADMIN_CONFIG_KEYS)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1297-1299; backend/open_webui/routers/auths.py:124-181; backend/open_webui/routers/auths.py:1302-1358; backend/open_webui/routers/configs.py:96-99",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Admin only (:1298). Vendor returns get_config_values(ADMIN_CONFIG_KEYS) — every mapped key present in the config table or defaults (:1299; configs.py:96-99). OWNED-SERVER ENDPOINT (Dokk Wave C users/admin lane): returns the Dokk subset of AdminConfig — SHOW_ADMIN_DETAILS, ADMIN_EMAIL, WEBUI_URL, ENABLE_LOGIN_FORM, ENABLE_SIGNUP, DEFAULT_USER_ROLE, ENABLE_FOLDERS — reading the Dokk `config` table and falling back to vendor defaults (ENABLE_SIGNUP / DEFAULT_USER_ROLE follow the running server config when unset). Vendor keys outside the subset (MFA, channels, automations, calendar, …) are pending their feature domains.",
+        "responses": {
+          "200": {
+            "description": "Dokk AdminConfig subset (no sessions_revoked on GET).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConfig"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin (vendor get_admin_user raises 401, utils/auth.py:678-684)."
+          }
+        }
+      },
+      "post": {
+        "operationId": "updateAdminConfig",
+        "summary": "Admin: update auth/feature config flags (partial body)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1401-1468; backend/open_webui/routers/auths.py:124-181",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Admin only (:1402). Vendor body is the full AdminConfig (:1402; validation of BROWSER_SESSION_MAX_AGE :1403, DEFAULT_USER_ROLE silently dropped unless pending|user|admin :1461-1462, MFA policy gates :1405-1420) and returns {**get_config_values(ADMIN_CONFIG_KEYS), 'sessions_revoked': changed} (:1467-1468). OWNED-SERVER ENDPOINT (Dokk Wave C): accepts any SUBSET of the Dokk AdminConfig keys, validates types (bool keys, DEFAULT_USER_ROLE enum → 400, ADMIN_EMAIL null|string, WEBUI_URL string), upserts them into the `config` table, applies ENABLE_SIGNUP to the live signup gate, and returns the full Dokk AdminConfig object plus 'sessions_revoked': false (no MFA). Unknown keys are ignored.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Full Dokk AdminConfig + sessions_revoked: false.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid value for a known key (Dokk-normalized; vendor silently drops some)."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "403": {
+            "description": "Not admin."
+          },
+          "422": {
+            "description": "Body is not valid JSON per key type."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Session access JWT (typ session) or sk- API key. API keys are REST-only (rule 2)."
+      }
+    },
+    "schemas": {
+      "UserSettings": {
+        "type": "object",
+        "description": "Vendor UserSettings: free-form dict with an optional `ui` object; extra keys allowed.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:144-147",
+        "properties": {
+          "ui": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "default": {}
+          }
+        },
+        "additionalProperties": true
+      },
+      "UserModel": {
+        "type": "object",
+        "description": "Vendor UserModel (one user row). TIMESTAMPS are epoch SECONDS (BigInteger columns, models/users.py:185-188; int(time.time()) at :429-431). `variables` is excluded from serialization (exclude=True, :217). `profile_image_url` is defaulted to '/api/v1/users/{user_id}/profile/image' by the model validator (:191, :236-240).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:194-228; backend/open_webui/models/users.py:185-188",
+        "required": [
+          "id",
+          "email",
+          "name",
+          "role",
+          "last_active_at",
+          "updated_at",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "default": "pending",
+            "description": "admin | user | pending (free string in vendor; user DB table CHECK in Dokk)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile_image_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profile_banner_image_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gender": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date_of_birth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "presence_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_emoji": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "info": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "settings": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "oauth": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "scim": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "archived_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Unix SECONDS; null = active (models/users.py:182, :908-909)."
+          },
+          "archived_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Acting admin id; null when restored (models/users.py:910)."
+          },
+          "last_active_at": {
+            "type": "integer",
+            "description": "Unix SECONDS."
+          },
+          "updated_at": {
+            "type": "integer",
+            "description": "Unix SECONDS."
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "Unix SECONDS."
+          }
+        }
+      },
+      "UserStatus": {
+        "type": "object",
+        "description": "Vendor UserStatus mixin (presence fields).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:322-325",
+        "properties": {
+          "status_emoji": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "UserGroupIdsModel": {
+        "type": "object",
+        "description": "GET /api/v1/users/ row: UserModel + group_ids + team_ids (single-query group/team enrichment, routers/users.py:131-134).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:303-305; backend/open_webui/routers/users.py:131-146",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UserModel"
+          },
+          {
+            "type": "object",
+            "required": [
+              "group_ids",
+              "team_ids"
+            ],
+            "properties": {
+              "group_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "team_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "UserGroupIdsListResponse": {
+        "type": "object",
+        "description": "GET /api/v1/users/ response.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:317-319",
+        "required": [
+          "users",
+          "total"
+        ],
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserGroupIdsModel"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "Count before pagination (models/users.py:703-705)."
+          }
+        }
+      },
+      "UserModelResponse": {
+        "type": "object",
+        "description": "UserModel with extra='allow' (raw ORM rows from search).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:308-309",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UserModel"
+          }
+        ]
+      },
+      "UserListResponse": {
+        "type": "object",
+        "description": "get_users() raw return shape (used by /search without re-wrapping).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:312-314; backend/open_webui/models/users.py:715-718",
+        "required": [
+          "users",
+          "total"
+        ],
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserModelResponse"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "UserInfoResponse": {
+        "type": "object",
+        "description": "Reduced public user view (groups list + is_active computed at routers/users.py:926-934, :905-913).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:328-339",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UserStatus"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "email",
+              "role",
+              "groups",
+              "is_active"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "profile_banner_image_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bio": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_active_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Unix SECONDS."
+              },
+              "timezone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                },
+                "description": "Group refs [{id, name}] (routers/users.py:910, :931)."
+              },
+              "is_active": {
+                "type": "boolean",
+                "description": "last_active_at within 180 s AND not archived (models/users.py:1011-1020)."
+              },
+              "archived_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Unix SECONDS."
+              }
+            }
+          }
+        ]
+      },
+      "UserInfoListResponse": {
+        "type": "object",
+        "description": "GET /all and /search response.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:354-356",
+        "required": [
+          "users",
+          "total"
+        ],
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserInfoResponse"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "UserActiveResponse": {
+        "type": "object",
+        "description": "GET /{user_id} response. extra='allow' + **user.model_dump() means EVERY UserModel field is present.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:892-898; backend/open_webui/routers/users.py:905-913",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UserStatus"
+          },
+          {
+            "type": "object",
+            "required": [
+              "name",
+              "groups",
+              "is_active"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "profile_image_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                },
+                "description": "[{id, name}] from Groups.get_groups_by_member_id."
+              },
+              "is_active": {
+                "type": "boolean",
+                "description": "models/users.py:1011-1020 (180 s window)."
+              }
+            }
+          },
+          {
+            "$ref": "#/components/schemas/UserModel"
+          }
+        ]
+      },
+      "UserUpdateForm": {
+        "type": "object",
+        "description": "POST /{user_id}/update body. All fields optional; email is stripped + lowercased by the handler (routers/users.py:1183-1217); profile_image_url runs validate_image_url (models/users.py:396-401).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:384-401; backend/open_webui/routers/users.py:1144-1151",
+        "properties": {
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profile_image_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional password reset; validated (routers/users.py:1197-1207)."
+          }
+        }
+      },
+      "UserRoleUpdateForm": {
+        "type": "object",
+        "description": "Legacy role-update form defined in models/users.py and imported by routers/users.py:36; no live route consumes it (POST /{user_id}/update carries role in UserUpdateForm).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:379-381; backend/open_webui/routers/users.py:36",
+        "required": [
+          "id",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspacePermissions": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:229-243",
+        "properties": {
+          "models": {
+            "type": "boolean",
+            "default": false
+          },
+          "knowledge": {
+            "type": "boolean",
+            "default": false
+          },
+          "prompts": {
+            "type": "boolean",
+            "default": false
+          },
+          "tools": {
+            "type": "boolean",
+            "default": false
+          },
+          "skills": {
+            "type": "boolean",
+            "default": false
+          },
+          "models_import": {
+            "type": "boolean",
+            "default": false
+          },
+          "models_export": {
+            "type": "boolean",
+            "default": false
+          },
+          "models_hidden": {
+            "type": "boolean",
+            "default": false
+          },
+          "prompts_import": {
+            "type": "boolean",
+            "default": false
+          },
+          "prompts_export": {
+            "type": "boolean",
+            "default": false
+          },
+          "tools_import": {
+            "type": "boolean",
+            "default": false
+          },
+          "tools_export": {
+            "type": "boolean",
+            "default": false
+          },
+          "skills_import": {
+            "type": "boolean",
+            "default": false
+          },
+          "skills_export": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "SharingPermissions": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:246-267",
+        "properties": {
+          "models": {
+            "type": "boolean",
+            "default": false
+          },
+          "public_models": {
+            "type": "boolean",
+            "default": false
+          },
+          "knowledge": {
+            "type": "boolean",
+            "default": false
+          },
+          "public_knowledge": {
+            "type": "boolean",
+            "default": false
+          },
+          "prompts": {
+            "type": "boolean",
+            "default": false
+          },
+          "public_prompts": {
+            "type": "boolean",
+            "default": false
+          },
+          "tools": {
+            "type": "boolean",
+            "default": false
+          },
+          "public_tools": {
+            "type": "boolean",
+            "default": false
+          },
+          "skills": {
+            "type": "boolean",
+            "default": false
+          },
+          "public_skills": {
+            "type": "boolean",
+            "default": false
+          },
+          "notes": {
+            "type": "boolean",
+            "default": false
+          },
+          "public_notes": {
+            "type": "boolean",
+            "default": false
+          },
+          "canvas": {
+            "type": "boolean",
+            "default": false
+          },
+          "public_canvas": {
+            "type": "boolean",
+            "default": false
+          },
+          "artifacts": {
+            "type": "boolean",
+            "default": false
+          },
+          "public_artifacts": {
+            "type": "boolean",
+            "default": false
+          },
+          "folders": {
+            "type": "boolean",
+            "default": false
+          },
+          "automations": {
+            "type": "boolean",
+            "default": false
+          },
+          "public_chats": {
+            "type": "boolean",
+            "default": false
+          },
+          "open_chats": {
+            "type": "boolean",
+            "default": false
+          },
+          "public_calendars": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "AccessGrantsPermissions": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:270-273",
+        "properties": {
+          "allow_users": {
+            "type": "boolean",
+            "default": true
+          },
+          "allow_groups": {
+            "type": "boolean",
+            "default": true
+          },
+          "allow_teams": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "ChatPermissions": {
+        "type": "object",
+        "description": "`import_` serializes/accepts as `import` (Field alias='import', routers/users.py:293).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:276-300",
+        "properties": {
+          "controls": {
+            "type": "boolean",
+            "default": true
+          },
+          "valves": {
+            "type": "boolean",
+            "default": true
+          },
+          "system_prompt": {
+            "type": "boolean",
+            "default": true
+          },
+          "params": {
+            "type": "boolean",
+            "default": true
+          },
+          "file_upload": {
+            "type": "boolean",
+            "default": true
+          },
+          "web_upload": {
+            "type": "boolean",
+            "default": true
+          },
+          "delete": {
+            "type": "boolean",
+            "default": true
+          },
+          "delete_message": {
+            "type": "boolean",
+            "default": true
+          },
+          "continue_response": {
+            "type": "boolean",
+            "default": true
+          },
+          "regenerate_response": {
+            "type": "boolean",
+            "default": true
+          },
+          "rate_response": {
+            "type": "boolean",
+            "default": true
+          },
+          "edit": {
+            "type": "boolean",
+            "default": true
+          },
+          "share": {
+            "type": "boolean",
+            "default": true
+          },
+          "export": {
+            "type": "boolean",
+            "default": true
+          },
+          "import": {
+            "type": "boolean",
+            "default": true
+          },
+          "stt": {
+            "type": "boolean",
+            "default": true
+          },
+          "tts": {
+            "type": "boolean",
+            "default": true
+          },
+          "call": {
+            "type": "boolean",
+            "default": true
+          },
+          "multiple_models": {
+            "type": "boolean",
+            "default": true
+          },
+          "temporary": {
+            "type": "boolean",
+            "default": true
+          },
+          "side_chat": {
+            "type": "boolean",
+            "default": false
+          },
+          "temporary_enforced": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "FeaturesPermissions": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:303-322",
+        "properties": {
+          "api_keys": {
+            "type": "boolean",
+            "default": false
+          },
+          "notes": {
+            "type": "boolean",
+            "default": true
+          },
+          "canvas": {
+            "type": "boolean",
+            "default": true
+          },
+          "artifacts": {
+            "type": "boolean",
+            "default": true
+          },
+          "channels": {
+            "type": "boolean",
+            "default": true
+          },
+          "encrypted_channels": {
+            "type": "boolean",
+            "default": false
+          },
+          "teams": {
+            "type": "boolean",
+            "default": false
+          },
+          "folders": {
+            "type": "boolean",
+            "default": true
+          },
+          "web_search": {
+            "type": "boolean",
+            "default": true
+          },
+          "image_generation": {
+            "type": "boolean",
+            "default": true
+          },
+          "video_generation": {
+            "type": "boolean",
+            "default": false
+          },
+          "code_interpreter": {
+            "type": "boolean",
+            "default": true
+          },
+          "memories": {
+            "type": "boolean",
+            "default": true
+          },
+          "subagents": {
+            "type": "boolean",
+            "default": true
+          },
+          "automations": {
+            "type": "boolean",
+            "default": false
+          },
+          "calendar": {
+            "type": "boolean",
+            "default": true
+          },
+          "webhooks": {
+            "type": "boolean",
+            "default": false
+          },
+          "tether": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "SettingsPermissions": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:325-326",
+        "properties": {
+          "interface": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "UserPermissions": {
+        "type": "object",
+        "description": "User permission envelope returned by GET/POST /default/permissions and /default/permissions/defaults.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:329-335",
+        "required": [
+          "workspace",
+          "sharing",
+          "access_grants",
+          "chat",
+          "features",
+          "settings"
+        ],
+        "properties": {
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspacePermissions"
+          },
+          "sharing": {
+            "$ref": "#/components/schemas/SharingPermissions"
+          },
+          "access_grants": {
+            "$ref": "#/components/schemas/AccessGrantsPermissions"
+          },
+          "chat": {
+            "$ref": "#/components/schemas/ChatPermissions"
+          },
+          "features": {
+            "$ref": "#/components/schemas/FeaturesPermissions"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SettingsPermissions"
+          }
+        }
+      },
+      "UserProfileBannerResponse": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:652-653",
+        "properties": {
+          "profile_banner_image_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UserVariablesForm": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:732-733",
+        "properties": {
+          "variables": {
+            "type": "object"
+          }
+        }
+      },
+      "UserVariablesResponse": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:736-737",
+        "required": [
+          "variables"
+        ],
+        "properties": {
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "UserUsageTotals": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:338-352",
+        "properties": {
+          "lifetime_tokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "input_tokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "output_tokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "peak_daily_tokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "longest_chat_seconds": {
+            "type": "integer",
+            "default": 0
+          },
+          "current_streak": {
+            "type": "integer",
+            "default": 0
+          },
+          "longest_streak": {
+            "type": "integer",
+            "default": 0
+          },
+          "total_chats": {
+            "type": "integer",
+            "default": 0
+          },
+          "period_chats": {
+            "type": "integer",
+            "default": 0
+          },
+          "active_days": {
+            "type": "integer",
+            "default": 0
+          },
+          "models_used": {
+            "type": "integer",
+            "default": 0
+          },
+          "messages": {
+            "type": "integer",
+            "default": 0
+          },
+          "user_messages": {
+            "type": "integer",
+            "default": 0
+          },
+          "assistant_messages": {
+            "type": "integer",
+            "default": 0
+          }
+        }
+      },
+      "UserUsageHeatmapEntry": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:355-360",
+        "required": [
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "YYYY-MM-DD."
+          },
+          "messages": {
+            "type": "integer",
+            "default": 0
+          },
+          "chats": {
+            "type": "integer",
+            "default": 0
+          },
+          "tokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "models": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "UserUsageModelEntry": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:363-368",
+        "required": [
+          "model_id"
+        ],
+        "properties": {
+          "model_id": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "integer",
+            "default": 0
+          },
+          "input_tokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "output_tokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "total_tokens": {
+            "type": "integer",
+            "default": 0
+          }
+        }
+      },
+      "UserUsageToolEntry": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:371-373",
+        "required": [
+          "name",
+          "count"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "UserUsageInsights": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:376-381",
+        "properties": {
+          "most_used_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "average_tokens_per_chat": {
+            "type": "number",
+            "default": 0
+          },
+          "average_messages_per_active_day": {
+            "type": "number",
+            "default": 0
+          },
+          "user_message_share": {
+            "type": "number",
+            "default": 0
+          },
+          "assistant_message_share": {
+            "type": "number",
+            "default": 0
+          }
+        }
+      },
+      "UserUsagePeriod": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:384-387",
+        "required": [
+          "start_date",
+          "end_date",
+          "days"
+        ],
+        "properties": {
+          "start_date": {
+            "type": "integer",
+            "description": "Unix SECONDS."
+          },
+          "end_date": {
+            "type": "integer",
+            "description": "Unix SECONDS."
+          },
+          "days": {
+            "type": "integer"
+          }
+        }
+      },
+      "UserUsageResponse": {
+        "type": "object",
+        "description": "GET /usage response; every period/heatmap timestamp is Unix SECONDS (now=int(time.time()), routers/users.py:810).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/users.py:390-399; backend/open_webui/routers/users.py:843-876",
+        "required": [
+          "totals",
+          "heatmap",
+          "weekly_heatmap",
+          "cumulative_heatmap",
+          "insights",
+          "top_models",
+          "top_tools",
+          "period"
+        ],
+        "properties": {
+          "totals": {
+            "$ref": "#/components/schemas/UserUsageTotals"
+          },
+          "heatmap": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserUsageHeatmapEntry"
+            }
+          },
+          "weekly_heatmap": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserUsageHeatmapEntry"
+            }
+          },
+          "cumulative_heatmap": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserUsageHeatmapEntry"
+            }
+          },
+          "insights": {
+            "$ref": "#/components/schemas/UserUsageInsights"
+          },
+          "top_models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserUsageModelEntry"
+            }
+          },
+          "top_tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserUsageToolEntry"
+            }
+          },
+          "period": {
+            "$ref": "#/components/schemas/UserUsagePeriod"
+          },
+          "first_message_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Unix SECONDS."
+          }
+        }
+      },
+      "AdminConfig": {
+        "type": "object",
+        "description": "Dokk owned-server subset of the vendor AdminConfig object (vendor AdminConfig declares ~50 fields, routers/auths.py:1302-1358; ADMIN_CONFIG_KEYS maps each wire field to a config-table key, :124-181). Dokk exposes only the keys its owned server owns; values are read from the Dokk `config` table (key/value jsonb) and fall back to vendor defaults (config.py). Defaults shown are vendor defaults except ENABLE_SIGNUP/DEFAULT_USER_ROLE, which follow the running server config (DOKK_ENABLE_SIGNUP / DOKK_DEFAULT_USER_ROLE).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:124-181; backend/open_webui/routers/auths.py:1302-1358",
+        "properties": {
+          "SHOW_ADMIN_DETAILS": {
+            "type": "boolean",
+            "default": true,
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:126; backend/open_webui/config.py:2348"
+          },
+          "ADMIN_EMAIL": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null,
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:127; backend/open_webui/config.py:2350"
+          },
+          "WEBUI_URL": {
+            "type": "string",
+            "default": "",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:128; backend/open_webui/config.py:1722"
+          },
+          "ENABLE_LOGIN_FORM": {
+            "type": "boolean",
+            "default": true,
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:129; backend/open_webui/config.py:1727"
+          },
+          "ENABLE_SIGNUP": {
+            "type": "boolean",
+            "default": true,
+            "description": "Live in Dokk: also flips the process signup gate (AppState.signup_enabled).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:130; backend/open_webui/config.py:1725"
+          },
+          "DEFAULT_USER_ROLE": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "user",
+              "pending"
+            ],
+            "default": "pending",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:134; backend/open_webui/config.py:1787"
+          },
+          "ENABLE_FOLDERS": {
+            "type": "boolean",
+            "default": true,
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:143; backend/open_webui/config.py:2147"
+          },
+          "sessions_revoked": {
+            "type": "boolean",
+            "description": "POST response only; vendor appends it to every admin-config update (routers/auths.py:1468). Dokk has no MFA, so always false."
+          }
+        },
+        "x-dokk-note": "Vendor POST body is the full AdminConfig (required fields → 422 when absent, routers/auths.py:1302-1358); Dokk accepts any SUBSET of the listed keys (partial update; unknown keys ignored like pydantic's default extra behavior). DEFAULT_USER_ROLE is validated against admin|user|pending (400 otherwise); vendor silently drops invalid values (routers/auths.py:1461-1462)."
+      },
+      "DokkUser": {
+        "type": "object",
+        "description": "Owned-server user row: Dokk subset of vendor UserModel (models/users.py:194-228) matching the Dokk users table columns. Omitted vendor fields without a Dokk column: username, profile_banner_image_url, bio, gender, date_of_birth, timezone, presence_state, status_emoji, status_message, status_expires_at, info, settings, oauth, scim, archived_by, last_active_at, updated_at, created_at.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:194-228",
+        "required": [
+          "id",
+          "email",
+          "name",
+          "role",
+          "profile_image_url",
+          "archived_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:195"
+          },
+          "email": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:197"
+          },
+          "name": {
+            "type": "string",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:201"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "user",
+              "pending"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:199"
+          },
+          "profile_image_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:203"
+          },
+          "archived_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Unix SECONDS (users.archived_at timestamptz); null = active.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:223"
+          }
+        }
+      }
+    }
+  }
+}
