@@ -20,7 +20,7 @@ pub struct ServerConfig {
     pub default_user_role: String,
     /// Whether signup is enabled at startup (first user always allowed).
     pub enable_signup: bool,
-    /// Path to the .env file for secret-material checks (informational).
+    /// Path to the .env file; when set, its permissions are enforced (0600).
     pub env_file_path: Option<String>,
     /// OpenAI-compatible base URL.
     pub openai_base_url: Option<String>,
@@ -66,7 +66,10 @@ pub fn from_env() -> Result<ServerConfig, String> {
     let enable_signup = env::var("DOKK_ENABLE_SIGNUP")
         .map_or(true, |v| !matches!(v.as_str(), "false" | "0" | "no"));
 
-    let env_file_path = env::var("DOKK_ENV_FILE").ok();
+    let env_file_path = env::var("DOKK_ENV_FILE").ok().filter(|p| !p.is_empty());
+    if let Some(path) = env_file_path.as_deref() {
+        enforce_env_file_permissions(path)?;
+    }
 
     let openai_base_url = env::var("DOKK_OPENAI_BASE_URL").ok();
     let openai_api_key = env::var("DOKK_OPENAI_API_KEY").ok();
@@ -84,6 +87,29 @@ pub fn from_env() -> Result<ServerConfig, String> {
         openai_api_key,
         ollama_base_url,
     })
+}
+
+/// Refuse to start when a configured env file is group/world-readable (0600).
+#[cfg(unix)]
+fn enforce_env_file_permissions(path: &str) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let meta = std::fs::metadata(path)
+        .map_err(|e| format!("DOKK_ENV_FILE '{path}' is not accessible: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("DOKK_ENV_FILE '{path}' is not a regular file"));
+    }
+    let mode = meta.permissions().mode() & 0o777;
+    if mode & 0o077 != 0 {
+        return Err(format!(
+            "DOKK_ENV_FILE '{path}' has mode {mode:04o}; secrets require 0600 (chmod 600 {path})"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn enforce_env_file_permissions(_path: &str) -> Result<(), String> {
+    Ok(())
 }
 
 /// Initialise the `tracing-subscriber` with the `RUST_LOG` env-var filter.
@@ -115,6 +141,7 @@ mod tests {
             "DOKK_JWT_SECRET",
             "DOKK_DEFAULT_USER_ROLE",
             "DOKK_ENABLE_SIGNUP",
+            "DOKK_ENV_FILE",
         ];
         let saved: Vec<_> = keys.iter().map(|k| (*k, env::var(k).ok())).collect();
         for k in &keys {
@@ -225,5 +252,46 @@ mod tests {
     fn tracing_init_is_idempotent() {
         init_tracing();
         init_tracing();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn env_file_world_readable_is_rejected() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("dokk-env-0644-{}", std::process::id()));
+        std::fs::write(&path, "DOKK_JWT_SECRET=x").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        with_env(
+            &[
+                ("DOKK_DATABASE_URL", Some("postgres://localhost/dokk")),
+                ("DOKK_JWT_SECRET", Some(SECRET)),
+                ("DOKK_ENV_FILE", Some(path.to_str().unwrap())),
+            ],
+            || {
+                let err = from_env().unwrap_err();
+                assert!(err.contains("0600"), "{err}");
+            },
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn env_file_0600_is_accepted() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("dokk-env-0600-{}", std::process::id()));
+        std::fs::write(&path, "DOKK_JWT_SECRET=x").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        with_env(
+            &[
+                ("DOKK_DATABASE_URL", Some("postgres://localhost/dokk")),
+                ("DOKK_JWT_SECRET", Some(SECRET)),
+                ("DOKK_ENV_FILE", Some(path.to_str().unwrap())),
+            ],
+            || {
+                from_env().expect("0600 env file accepted");
+            },
+        );
+        let _ = std::fs::remove_file(&path);
     }
 }
