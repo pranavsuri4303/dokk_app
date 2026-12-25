@@ -2,6 +2,7 @@
   import Button from '../atoms/Button.svelte';
   import Icon from '../atoms/Icon.svelte';
   import Divider from '../atoms/Divider.svelte';
+  import Spinner from '../atoms/Spinner.svelte';
   import SidebarItem from '../molecules/SidebarItem.svelte';
   import SearchField from '../molecules/SearchField.svelte';
   import { sidebar } from '$stores/sidebar.svelte';
@@ -17,19 +18,30 @@
     activeChatId = '',
     onnewchat,
     onselectchat,
-    onsearch
+    onsearch,
+    chatsLoading = false,
+    chatsError = null,
+    onretrychats,
+    userName = '',
+    onsignout
   }: {
     chats?: ChatItem[];
     activeChatId?: string;
     onnewchat?: () => void;
     onselectchat?: (id: string) => void;
     onsearch?: (query: string) => void;
+    chatsLoading?: boolean;
+    chatsError?: string | null;
+    onretrychats?: () => void;
+    userName?: string;
+    onsignout?: () => void;
   } = $props();
 
   let searchValue = $state('');
 
-  function handleSearchInput() {
-    onsearch?.(searchValue);
+  function handleSearchInput(event: Event) {
+    const target = event.currentTarget as HTMLInputElement | null;
+    onsearch?.(target?.value ?? searchValue);
   }
 </script>
 
@@ -58,7 +70,11 @@
         </div>
 
         <div class="dokk-sidebar__search">
-          <SearchField bind:value={searchValue} oninput={handleSearchInput} />
+          <SearchField
+            bind:value={searchValue}
+            ariaLabel="Search chats"
+            oninput={handleSearchInput}
+          />
         </div>
       {/if}
     </section>
@@ -66,7 +82,19 @@
     <Divider />
 
     <section class="dokk-sidebar__chats" aria-label="Chats">
-      {#if chats.length === 0 && sidebar.expanded}
+      {#if chatsLoading && chats.length === 0}
+        <div class="dokk-sidebar__empty" role="status">
+          <Spinner size="sm" />
+          <span class="dokk-sidebar__empty-text">Loading chats…</span>
+        </div>
+      {:else if chatsError && chats.length === 0}
+        <div class="dokk-sidebar__empty dokk-sidebar__empty--error" role="alert">
+          <span class="dokk-sidebar__empty-text">Couldn’t load chats</span>
+          {#if onretrychats}
+            <Button variant="ghost" size="sm" onclick={onretrychats}>Retry</Button>
+          {/if}
+        </div>
+      {:else if chats.length === 0 && sidebar.expanded}
         <div class="dokk-sidebar__empty">
           <span class="dokk-sidebar__empty-text">No chats yet</span>
         </div>
@@ -89,7 +117,19 @@
 
     <section class="dokk-sidebar__footer">
       <SidebarItem label="Settings" icon="⚙" muted={!sidebar.expanded} />
-      <SidebarItem label="User" icon="👤" muted={!sidebar.expanded} />
+      <SidebarItem
+        label={userName || 'User'}
+        icon="👤"
+        muted={!sidebar.expanded}
+      />
+      {#if onsignout}
+        <SidebarItem
+          label="Sign out"
+          icon="⏻"
+          muted={!sidebar.expanded}
+          onclick={() => onsignout?.()}
+        />
+      {/if}
     </section>
   </nav>
 </aside>
@@ -182,9 +222,15 @@
 
   .dokk-sidebar__empty {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: var(--dokk-spacing-sm);
     padding: var(--dokk-spacing-xl);
+  }
+
+  .dokk-sidebar__empty--error .dokk-sidebar__empty-text {
+    color: var(--dokk-semantic-onSurface);
   }
 
   .dokk-sidebar__empty-text {

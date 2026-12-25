@@ -7,6 +7,7 @@
     invalid = false,
     id = '',
     name = '',
+    ariaLabel = '',
     oninput,
     onchange
   }: {
@@ -17,6 +18,7 @@
     invalid?: boolean;
     id?: string;
     name?: string;
+    ariaLabel?: string;
     oninput?: (e: Event) => void;
     onchange?: (e: Event) => void;
   } = $props();
@@ -31,6 +33,7 @@
     bind:value
     {placeholder}
     {disabled}
+    aria-label={ariaLabel || undefined}
     aria-invalid={invalid}
     oninput={oninput}
     onchange={onchange}

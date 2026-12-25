@@ -14,6 +14,11 @@
     onnewchat,
     onselectchat,
     onsearch,
+    chatsLoading = false,
+    chatsError = null,
+    onretrychats,
+    userName = '',
+    onsignout,
     children
   }: {
     chats?: ChatItem[];
@@ -21,6 +26,11 @@
     onnewchat?: () => void;
     onselectchat?: (id: string) => void;
     onsearch?: (query: string) => void;
+    chatsLoading?: boolean;
+    chatsError?: string | null;
+    onretrychats?: () => void;
+    userName?: string;
+    onsignout?: () => void;
     children?: import('svelte').Snippet;
   } = $props();
 </script>
@@ -32,6 +42,11 @@
     {onnewchat}
     {onselectchat}
     {onsearch}
+    {chatsLoading}
+    {chatsError}
+    {onretrychats}
+    {userName}
+    {onsignout}
   />
 
   <main class="dokk-shell__main">

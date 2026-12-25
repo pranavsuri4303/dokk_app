@@ -19,7 +19,15 @@
 </script>
 
 {#if href}
-  <a class="dokk-sidebar-item" data-active={active} data-muted={muted} {href} {onclick} title={label}>
+  <a
+    class="dokk-sidebar-item"
+    data-active={active}
+    data-muted={muted}
+    {href}
+    {onclick}
+    title={label}
+    aria-current={active ? 'page' : undefined}
+  >
     {#if icon}
       <span class="dokk-sidebar-item__icon" aria-hidden="true">{icon}</span>
     {/if}
@@ -29,7 +37,15 @@
     {/if}
   </a>
 {:else}
-  <button class="dokk-sidebar-item" data-active={active} data-muted={muted} {onclick} title={label}>
+  <button
+    type="button"
+    class="dokk-sidebar-item"
+    data-active={active}
+    data-muted={muted}
+    aria-pressed={active}
+    {onclick}
+    title={label}
+  >
     {#if icon}
       <span class="dokk-sidebar-item__icon" aria-hidden="true">{icon}</span>
     {/if}

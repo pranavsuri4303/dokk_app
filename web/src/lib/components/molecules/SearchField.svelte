@@ -5,17 +5,19 @@
   let {
     value = $bindable(''),
     placeholder = 'Search',
+    ariaLabel = 'Search',
     oninput
   }: {
     value?: string;
     placeholder?: string;
+    ariaLabel?: string;
     oninput?: (e: Event) => void;
   } = $props();
 </script>
 
 <div class="dokk-search">
   <Icon name="search" size="sm" />
-  <Input type="search" bind:value {placeholder} {oninput} />
+  <Input type="search" bind:value {placeholder} {ariaLabel} {oninput} />
 </div>
 
 <style>
