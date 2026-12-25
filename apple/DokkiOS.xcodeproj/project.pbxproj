@@ -1,0 +1,794 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0011D535F34CBCBF591787A3 /* DokkiOSUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E24E6CE32F594A743FE7DBD /* DokkiOSUITests.swift */; };
+		1378D5507ED6D43A7E892BEF /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = A3BEBD850AB5C5BC77BE9FF8 /* SnapshotTesting */; };
+		2791CCD7CB9BEC22B21A543E /* ChatListModelSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84A8B3DF8E1D1F51B4B4A65 /* ChatListModelSessionTests.swift */; };
+		3485598F8122F1C87E817E3F /* ChatStreamModelStreamingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6990B77D1270A18EFD0021FC /* ChatStreamModelStreamingTests.swift */; };
+		4196E4E883716D6FFF5AF622 /* ChatStreamModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D25A2829B2A7DAE7262E437 /* ChatStreamModelTests.swift */; };
+		57E885FAE18308FAD52E3306 /* DokkShared in Frameworks */ = {isa = PBXBuildFile; productRef = E6F4C91ED37103206FD31C93 /* DokkShared */; };
+		5EEB0ED36466A1F193260AC9 /* ChatListModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A4EDA8C078D05C2EDF0A6A /* ChatListModelTests.swift */; };
+		6C32617513A64AC4DBB668E6 /* DokkiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30D770D0A19E2B2D52EC3F2F /* DokkiOSApp.swift */; };
+		704ABE56CDE50293F7C35AC4 /* DokkShared in Frameworks */ = {isa = PBXBuildFile; productRef = BD795C0F93AD4A5FCFEE092C /* DokkShared */; };
+		8DB3A85C0EAB3E1BBA288EE9 /* StreamTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F789C9B037140543E5BEC0E /* StreamTestSupport.swift */; };
+		95298DF8282DDA8056576870 /* DokkiOSView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FC7ED8AFCD8856988BFE48B /* DokkiOSView.swift */; };
+		A61F7965FFAF0D79DAAD66B0 /* DokkShared in Frameworks */ = {isa = PBXBuildFile; productRef = DF23966F912F32D35755A145 /* DokkShared */; };
+		AB6DE9F652993B14414550A8 /* TestTags.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34559642641F4015C30E660D /* TestTags.swift */; };
+		B20360DB492A881ADC557603 /* DokkTestDoubles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95F71EB767D82035D74BE9C6 /* DokkTestDoubles.swift */; };
+		B432DB1AC6D5E58C32DB0AE0 /* DokkCore in Frameworks */ = {isa = PBXBuildFile; productRef = D493099AF2E836392A3F2BEE /* DokkCore */; };
+		C7FE8CE2C1200F6A42E212FF /* SnapshotSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADF0D6F550149798C711B7B9 /* SnapshotSupport.swift */; };
+		D2A04927CF447E0290094182 /* IOSGallerySnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AE3DBBC1CD94531ECF1F406 /* IOSGallerySnapshotTests.swift */; };
+		D40B56D628CACCE12F26665A /* gallery_allComponents.all.png in Resources */ = {isa = PBXBuildFile; fileRef = 6749B50BC03F4406AD4AE2AD /* gallery_allComponents.all.png */; };
+		E18D58A48DCA6A1532B3A483 /* TestTags.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34559642641F4015C30E660D /* TestTags.swift */; };
+		F6B7B06DCCA77D9FA11A4B19 /* DokkBridge in Frameworks */ = {isa = PBXBuildFile; productRef = 49952055154D132680A6898E /* DokkBridge */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		2C1C91C714C320CB541AC061 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 795E5185FAF82F1BBCDD830D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 611BB63633F1198C518345D7;
+			remoteInfo = DokkiOS;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0B0822D2B3A85CD4AEC362B4 /* DokkiOSSnapshotTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DokkiOSSnapshotTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		30D770D0A19E2B2D52EC3F2F /* DokkiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DokkiOSApp.swift; sourceTree = "<group>"; };
+		34559642641F4015C30E660D /* TestTags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestTags.swift; sourceTree = "<group>"; };
+		3AE3DBBC1CD94531ECF1F406 /* IOSGallerySnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSGallerySnapshotTests.swift; sourceTree = "<group>"; };
+		3FC7ED8AFCD8856988BFE48B /* DokkiOSView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DokkiOSView.swift; sourceTree = "<group>"; };
+		51836902F0A36A91C62C8DAC /* DokkiOSUnitTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DokkiOSUnitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5D25A2829B2A7DAE7262E437 /* ChatStreamModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStreamModelTests.swift; sourceTree = "<group>"; };
+		6749B50BC03F4406AD4AE2AD /* gallery_allComponents.all.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = gallery_allComponents.all.png; sourceTree = "<group>"; };
+		6990B77D1270A18EFD0021FC /* ChatStreamModelStreamingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStreamModelStreamingTests.swift; sourceTree = "<group>"; };
+		6E24E6CE32F594A743FE7DBD /* DokkiOSUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DokkiOSUITests.swift; sourceTree = "<group>"; };
+		843CAB114EE2D1F60999ADDC /* DokkiOSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DokkiOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8F789C9B037140543E5BEC0E /* StreamTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamTestSupport.swift; sourceTree = "<group>"; };
+		95F71EB767D82035D74BE9C6 /* DokkTestDoubles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DokkTestDoubles.swift; sourceTree = "<group>"; };
+		ADF0D6F550149798C711B7B9 /* SnapshotSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotSupport.swift; sourceTree = "<group>"; };
+		CA3046CEBD906681DA2BF400 /* DokkiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = DokkiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E3A4EDA8C078D05C2EDF0A6A /* ChatListModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatListModelTests.swift; sourceTree = "<group>"; };
+		E644B34E90F7C6358C2B4E2E /* apple */ = {isa = PBXFileReference; lastKnownFileType = folder; name = apple; path = .; sourceTree = SOURCE_ROOT; };
+		E84A8B3DF8E1D1F51B4B4A65 /* ChatListModelSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatListModelSessionTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		069955E4D10841437FA34BFF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A61F7965FFAF0D79DAAD66B0 /* DokkShared in Frameworks */,
+				1378D5507ED6D43A7E892BEF /* SnapshotTesting in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		06D74E1390D925EE7CDEF2EF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				704ABE56CDE50293F7C35AC4 /* DokkShared in Frameworks */,
+				F6B7B06DCCA77D9FA11A4B19 /* DokkBridge in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2FAE579723E4E064A7D1CA71 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				57E885FAE18308FAD52E3306 /* DokkShared in Frameworks */,
+				B432DB1AC6D5E58C32DB0AE0 /* DokkCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		085935AB29E81EAFFD6A73E9 /* IOSGallerySnapshotTests */ = {
+			isa = PBXGroup;
+			children = (
+				6749B50BC03F4406AD4AE2AD /* gallery_allComponents.all.png */,
+			);
+			path = IOSGallerySnapshotTests;
+			sourceTree = "<group>";
+		};
+		1024AD5FFAB15CA04B048AEA /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				588CC8AADC63810ED4AC7ADC /* DokkSharedTests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		3CFCB2347692D7C355DBCB99 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				30D770D0A19E2B2D52EC3F2F /* DokkiOSApp.swift */,
+				3FC7ED8AFCD8856988BFE48B /* DokkiOSView.swift */,
+			);
+			path = iOS;
+			sourceTree = "<group>";
+		};
+		588CC8AADC63810ED4AC7ADC /* DokkSharedTests */ = {
+			isa = PBXGroup;
+			children = (
+				9AC5101984416FE53917EE91 /* Shared */,
+				AA943837992B3C54DC0A123F /* Snapshot */,
+				BBF75220455B0E65E36C973E /* Support */,
+				B50B8593C669E667EE10557E /* Unit */,
+			);
+			path = DokkSharedTests;
+			sourceTree = "<group>";
+		};
+		848135878B884593CC6DDDED /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				6E24E6CE32F594A743FE7DBD /* DokkiOSUITests.swift */,
+			);
+			path = iOS;
+			sourceTree = "<group>";
+		};
+		872637C68160D02F191FA14C /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				E644B34E90F7C6358C2B4E2E /* apple */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		8AAA6963B201638C06318428 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				3AE3DBBC1CD94531ECF1F406 /* IOSGallerySnapshotTests.swift */,
+				CFB533B2B4B9520CE74FA7B2 /* __Snapshots__ */,
+			);
+			path = iOS;
+			sourceTree = "<group>";
+		};
+		9AC5101984416FE53917EE91 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				34559642641F4015C30E660D /* TestTags.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		9F56205172C33A65FB75DEF5 = {
+			isa = PBXGroup;
+			children = (
+				3CFCB2347692D7C355DBCB99 /* iOS */,
+				872637C68160D02F191FA14C /* Packages */,
+				1024AD5FFAB15CA04B048AEA /* Tests */,
+				D620354CB84C31F8E6C43C4D /* UITests */,
+				F8D5602CCD37AAD8C771DBFF /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AA943837992B3C54DC0A123F /* Snapshot */ = {
+			isa = PBXGroup;
+			children = (
+				8AAA6963B201638C06318428 /* iOS */,
+				FB17D1873864F1BB434CD7BE /* Support */,
+			);
+			path = Snapshot;
+			sourceTree = "<group>";
+		};
+		B50B8593C669E667EE10557E /* Unit */ = {
+			isa = PBXGroup;
+			children = (
+				E84A8B3DF8E1D1F51B4B4A65 /* ChatListModelSessionTests.swift */,
+				E3A4EDA8C078D05C2EDF0A6A /* ChatListModelTests.swift */,
+				6990B77D1270A18EFD0021FC /* ChatStreamModelStreamingTests.swift */,
+				5D25A2829B2A7DAE7262E437 /* ChatStreamModelTests.swift */,
+			);
+			path = Unit;
+			sourceTree = "<group>";
+		};
+		BBF75220455B0E65E36C973E /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				95F71EB767D82035D74BE9C6 /* DokkTestDoubles.swift */,
+				8F789C9B037140543E5BEC0E /* StreamTestSupport.swift */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
+		CFB533B2B4B9520CE74FA7B2 /* __Snapshots__ */ = {
+			isa = PBXGroup;
+			children = (
+				085935AB29E81EAFFD6A73E9 /* IOSGallerySnapshotTests */,
+			);
+			path = __Snapshots__;
+			sourceTree = "<group>";
+		};
+		D620354CB84C31F8E6C43C4D /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				848135878B884593CC6DDDED /* iOS */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		F8D5602CCD37AAD8C771DBFF /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				CA3046CEBD906681DA2BF400 /* DokkiOS.app */,
+				0B0822D2B3A85CD4AEC362B4 /* DokkiOSSnapshotTests.xctest */,
+				843CAB114EE2D1F60999ADDC /* DokkiOSUITests.xctest */,
+				51836902F0A36A91C62C8DAC /* DokkiOSUnitTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FB17D1873864F1BB434CD7BE /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				ADF0D6F550149798C711B7B9 /* SnapshotSupport.swift */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		572C6EE6DDDB77E308CD7C5A /* DokkiOSUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF662E63D4EA25582B14B0C2 /* Build configuration list for PBXNativeTarget "DokkiOSUITests" */;
+			buildPhases = (
+				F936729A0E900853B06081D9 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A4D306253EEEEF3341E42B23 /* PBXTargetDependency */,
+			);
+			name = DokkiOSUITests;
+			packageProductDependencies = (
+			);
+			productName = DokkiOSUITests;
+			productReference = 843CAB114EE2D1F60999ADDC /* DokkiOSUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		611BB63633F1198C518345D7 /* DokkiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C9B52FDD683B06122680C02F /* Build configuration list for PBXNativeTarget "DokkiOS" */;
+			buildPhases = (
+				9544C43CB64948DF6698B6DA /* Sources */,
+				06D74E1390D925EE7CDEF2EF /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DokkiOS;
+			packageProductDependencies = (
+				BD795C0F93AD4A5FCFEE092C /* DokkShared */,
+				49952055154D132680A6898E /* DokkBridge */,
+			);
+			productName = DokkiOS;
+			productReference = CA3046CEBD906681DA2BF400 /* DokkiOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		7202ABEC2FF3C9572C8F1934 /* DokkiOSSnapshotTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0F05DBAC48CD858791B4BE0C /* Build configuration list for PBXNativeTarget "DokkiOSSnapshotTests" */;
+			buildPhases = (
+				EE06F1B1E0C866C412F736AE /* Sources */,
+				72B856B49E564F052AEAD915 /* Resources */,
+				069955E4D10841437FA34BFF /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DokkiOSSnapshotTests;
+			packageProductDependencies = (
+				DF23966F912F32D35755A145 /* DokkShared */,
+				A3BEBD850AB5C5BC77BE9FF8 /* SnapshotTesting */,
+			);
+			productName = DokkiOSSnapshotTests;
+			productReference = 0B0822D2B3A85CD4AEC362B4 /* DokkiOSSnapshotTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		CD613E4AE7D8C849EC368317 /* DokkiOSUnitTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 77FADA907FBA750F77AC8F96 /* Build configuration list for PBXNativeTarget "DokkiOSUnitTests" */;
+			buildPhases = (
+				4D9041224239ECE08177F0EF /* Sources */,
+				2FAE579723E4E064A7D1CA71 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DokkiOSUnitTests;
+			packageProductDependencies = (
+				E6F4C91ED37103206FD31C93 /* DokkShared */,
+				D493099AF2E836392A3F2BEE /* DokkCore */,
+			);
+			productName = DokkiOSUnitTests;
+			productReference = 51836902F0A36A91C62C8DAC /* DokkiOSUnitTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		795E5185FAF82F1BBCDD830D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					572C6EE6DDDB77E308CD7C5A = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+						TestTargetID = 611BB63633F1198C518345D7;
+					};
+					611BB63633F1198C518345D7 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					7202ABEC2FF3C9572C8F1934 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					CD613E4AE7D8C849EC368317 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = FEE47E9A96D83E5442A69398 /* Build configuration list for PBXProject "DokkiOS" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 9F56205172C33A65FB75DEF5;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				152CD5C654C03208D451678A /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
+				F050D9D7A365B829B3B525F2 /* XCLocalSwiftPackageReference "." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = F8D5602CCD37AAD8C771DBFF /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				611BB63633F1198C518345D7 /* DokkiOS */,
+				CD613E4AE7D8C849EC368317 /* DokkiOSUnitTests */,
+				7202ABEC2FF3C9572C8F1934 /* DokkiOSSnapshotTests */,
+				572C6EE6DDDB77E308CD7C5A /* DokkiOSUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		72B856B49E564F052AEAD915 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D40B56D628CACCE12F26665A /* gallery_allComponents.all.png in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4D9041224239ECE08177F0EF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2791CCD7CB9BEC22B21A543E /* ChatListModelSessionTests.swift in Sources */,
+				5EEB0ED36466A1F193260AC9 /* ChatListModelTests.swift in Sources */,
+				3485598F8122F1C87E817E3F /* ChatStreamModelStreamingTests.swift in Sources */,
+				4196E4E883716D6FFF5AF622 /* ChatStreamModelTests.swift in Sources */,
+				B20360DB492A881ADC557603 /* DokkTestDoubles.swift in Sources */,
+				8DB3A85C0EAB3E1BBA288EE9 /* StreamTestSupport.swift in Sources */,
+				E18D58A48DCA6A1532B3A483 /* TestTags.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9544C43CB64948DF6698B6DA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6C32617513A64AC4DBB668E6 /* DokkiOSApp.swift in Sources */,
+				95298DF8282DDA8056576870 /* DokkiOSView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EE06F1B1E0C866C412F736AE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D2A04927CF447E0290094182 /* IOSGallerySnapshotTests.swift in Sources */,
+				C7FE8CE2C1200F6A42E212FF /* SnapshotSupport.swift in Sources */,
+				AB6DE9F652993B14414550A8 /* TestTags.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F936729A0E900853B06081D9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0011D535F34CBCBF591787A3 /* DokkiOSUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A4D306253EEEEF3341E42B23 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 611BB63633F1198C518345D7 /* DokkiOS */;
+			targetProxy = 2C1C91C714C320CB541AC061 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		47399D0371799474EB61EFAC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = iOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.dokk.ios;
+				PRODUCT_NAME = DokkiOS;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		5ABD4780B196D4DEC2AF3505 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "app.dokk.ios.snapshot-tests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		62DB250B50DA8928D19624B9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		79D9E6C30EBC278EB4D1CDF7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = iOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.dokk.ios;
+				PRODUCT_NAME = DokkiOS;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A8BEDBEB00832B6697C935C1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "app.dokk.ios.snapshot-tests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AC5F515ACEE00200421A54CA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "app.dokk.ios.unit-tests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B04F8302EAC07E5864C788B2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.dokk.ios.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = DokkiOS;
+			};
+			name = Release;
+		};
+		CEC00F3E8B2D1DD54CF75057 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "app.dokk.ios.unit-tests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		D3B395DE8949A614A981250A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.dokk.ios.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = DokkiOS;
+			};
+			name = Debug;
+		};
+		E777B3ACCE01E071E4B771DC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0F05DBAC48CD858791B4BE0C /* Build configuration list for PBXNativeTarget "DokkiOSSnapshotTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A8BEDBEB00832B6697C935C1 /* Debug */,
+				5ABD4780B196D4DEC2AF3505 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		77FADA907FBA750F77AC8F96 /* Build configuration list for PBXNativeTarget "DokkiOSUnitTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC5F515ACEE00200421A54CA /* Debug */,
+				CEC00F3E8B2D1DD54CF75057 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C9B52FDD683B06122680C02F /* Build configuration list for PBXNativeTarget "DokkiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				79D9E6C30EBC278EB4D1CDF7 /* Debug */,
+				47399D0371799474EB61EFAC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CF662E63D4EA25582B14B0C2 /* Build configuration list for PBXNativeTarget "DokkiOSUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D3B395DE8949A614A981250A /* Debug */,
+				B04F8302EAC07E5864C788B2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		FEE47E9A96D83E5442A69398 /* Build configuration list for PBXProject "DokkiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				62DB250B50DA8928D19624B9 /* Debug */,
+				E777B3ACCE01E071E4B771DC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		F050D9D7A365B829B3B525F2 /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		152CD5C654C03208D451678A /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/pointfreeco/swift-snapshot-testing.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.19.7;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		49952055154D132680A6898E /* DokkBridge */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DokkBridge;
+		};
+		A3BEBD850AB5C5BC77BE9FF8 /* SnapshotTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 152CD5C654C03208D451678A /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
+			productName = SnapshotTesting;
+		};
+		BD795C0F93AD4A5FCFEE092C /* DokkShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DokkShared;
+		};
+		D493099AF2E836392A3F2BEE /* DokkCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DokkCore;
+		};
+		DF23966F912F32D35755A145 /* DokkShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DokkShared;
+		};
+		E6F4C91ED37103206FD31C93 /* DokkShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DokkShared;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 795E5185FAF82F1BBCDD830D /* Project object */;
+}

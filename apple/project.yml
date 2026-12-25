@@ -1,0 +1,121 @@
+name: DokkMac
+options:
+  bundleIdPrefix: app.dokk
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "14.0"
+  developmentLanguage: en
+  xcodeVersion: "26.0"
+packages:
+  DokkApple:
+    path: .
+  SnapshotTesting:
+    url: https://github.com/pointfreeco/swift-snapshot-testing.git
+    from: 1.19.7
+configs:
+  Debug: debug
+  Release: release
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+targets:
+  DokkMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: macOS/DokkMacApp.swift
+      - path: macOS/DokkMacView.swift
+    resources:
+      - path: macOS/Resources/Fonts
+    info:
+      path: macOS/Info.plist
+      properties:
+        CFBundleDisplayName: Dokk
+        CFBundleName: Dokk
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.productivity
+        LSMinimumSystemVersion: "14.0"
+        NSHighResolutionCapable: true
+        NSPrincipalClass: NSApplication
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.mac
+        PRODUCT_NAME: DokkMac
+    dependencies:
+      - package: DokkApple
+        product: DokkShared
+      - package: DokkApple
+        product: DokkBridge
+  DokkMacUnitTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/DokkSharedTests/Unit
+      - path: Tests/DokkSharedTests/Support
+      - path: Tests/DokkSharedTests/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.mac.unit-tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - package: DokkApple
+        product: DokkShared
+      - package: DokkApple
+        product: DokkCore
+  DokkMacSnapshotTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/DokkSharedTests/Snapshot/Support
+      - path: Tests/DokkSharedTests/Snapshot/Mac
+      - path: Tests/DokkSharedTests/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.mac.snapshot-tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - package: DokkApple
+        product: DokkShared
+      - package: SnapshotTesting
+        product: SnapshotTesting
+  DokkMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: UITests/Mac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.mac.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: DokkMac
+    dependencies:
+      - target: DokkMac
+schemes:
+  DokkMac:
+    build:
+      targets:
+        DokkMac: all
+        DokkMacUnitTests: [test]
+        DokkMacSnapshotTests: [test]
+        DokkMacUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      testPlans:
+        - path: TestPlans/macOS-Unit.xctestplan
+          defaultPlan: true
+        - path: TestPlans/macOS-Snapshot.xctestplan
+        - path: TestPlans/macOS-UI.xctestplan
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

@@ -1,0 +1,28 @@
+{
+  "configurations": [
+    {
+      "id": "2a58bcf4-755b-5368-a247-60d19d492eea",
+      "name": "Default configuration",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "testTimeoutsEnabled": true,
+    "targetForVariableExpansion": {
+      "containerPath": "container:DokkMac.xcodeproj",
+      "identifier": "42A66BD2D115F0B3046DEE6E",
+      "name": "DokkMac"
+    }
+  },
+  "testTargets": [
+    {
+      "parallelizable": true,
+      "target": {
+        "containerPath": "container:DokkMac.xcodeproj",
+        "identifier": "64AEA8E18F3E7F2CEBE2EE04",
+        "name": "DokkMacUITests"
+      }
+    }
+  ],
+  "version": 1
+}

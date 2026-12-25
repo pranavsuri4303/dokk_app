@@ -1,0 +1,125 @@
+name: DokkiOS
+options:
+  bundleIdPrefix: app.dokk
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: en
+  xcodeVersion: "26.0"
+packages:
+  DokkApple:
+    path: .
+  SnapshotTesting:
+    url: https://github.com/pointfreeco/swift-snapshot-testing.git
+    from: 1.19.7
+configs:
+  Debug: debug
+  Release: release
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+targets:
+  DokkiOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: iOS/DokkiOSApp.swift
+      - path: iOS/DokkiOSView.swift
+    resources:
+      - path: iOS/Resources/Fonts
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Dokk
+        CFBundleName: Dokk
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.ios
+        PRODUCT_NAME: DokkiOS
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: DokkApple
+        product: DokkShared
+      - package: DokkApple
+        product: DokkBridge
+  DokkiOSUnitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/DokkSharedTests/Unit
+      - path: Tests/DokkSharedTests/Support
+      - path: Tests/DokkSharedTests/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.ios.unit-tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - package: DokkApple
+        product: DokkShared
+      - package: DokkApple
+        product: DokkCore
+  DokkiOSSnapshotTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/DokkSharedTests/Snapshot/Support
+      - path: Tests/DokkSharedTests/Snapshot/iOS
+      - path: Tests/DokkSharedTests/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.ios.snapshot-tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - package: DokkApple
+        product: DokkShared
+      - package: SnapshotTesting
+        product: SnapshotTesting
+  DokkiOSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests/iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: DokkiOS
+    dependencies:
+      - target: DokkiOS
+schemes:
+  DokkiOS:
+    build:
+      targets:
+        DokkiOS: all
+        DokkiOSUnitTests: [test]
+        DokkiOSSnapshotTests: [test]
+        DokkiOSUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      testPlans:
+        - path: TestPlans/iOS-Unit.xctestplan
+          defaultPlan: true
+        - path: TestPlans/iOS-Snapshot.xctestplan
+        - path: TestPlans/iOS-UI.xctestplan
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

@@ -1,0 +1,28 @@
+{
+  "configurations": [
+    {
+      "id": "d0d89ffa-62da-53ed-858f-7a1f81557090",
+      "name": "Default configuration",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "testTimeoutsEnabled": true,
+    "targetForVariableExpansion": {
+      "containerPath": "container:DokkiOS.xcodeproj",
+      "identifier": "611BB63633F1198C518345D7",
+      "name": "DokkiOS"
+    }
+  },
+  "testTargets": [
+    {
+      "parallelizable": true,
+      "target": {
+        "containerPath": "container:DokkiOS.xcodeproj",
+        "identifier": "7202ABEC2FF3C9572C8F1934",
+        "name": "DokkiOSSnapshotTests"
+      }
+    }
+  ],
+  "version": 1
+}
