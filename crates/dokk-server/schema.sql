@@ -753,6 +753,12 @@ CREATE INDEX ix_group_members_user ON public.group_members USING btree (user_id)
 CREATE INDEX ix_groups_parent ON public.groups USING btree (parent_group_id);
 
 --
+-- Name: ix_knowledge_chunks_embedding_hnsw; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_knowledge_chunks_embedding_hnsw ON public.knowledge_chunks USING hnsw (embedding public.vector_cosine_ops);
+
+--
 -- Name: ix_knowledge_chunks_file; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -883,6 +889,24 @@ CREATE INDEX ix_tags_user_id ON public.tags USING btree (user_id);
 --
 
 CREATE INDEX ix_tool_servers_user_id ON public.tool_servers USING btree (user_id);
+
+--
+-- Name: ux_knowledge_chunks_knowledge_file_index; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_knowledge_chunks_knowledge_file_index ON public.knowledge_chunks USING btree (knowledge_id, file_id, chunk_index);
+
+--
+-- Name: ux_knowledge_directories_level_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_knowledge_directories_level_name ON public.knowledge_directories USING btree (knowledge_id, COALESCE(parent_id, '00000000-0000-0000-0000-000000000000'::uuid), name);
+
+--
+-- Name: ux_knowledge_files_knowledge_file; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_knowledge_files_knowledge_file ON public.knowledge_files USING btree (knowledge_id, file_id);
 
 --
 -- Name: api_keys api_keys_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
