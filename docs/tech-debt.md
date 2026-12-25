@@ -98,3 +98,61 @@ land here instead of inflating code comments or review prose (user directive
   the next apple UI lane; generators/gates land with the web lane.
 - **Owner:** design-system agent + integrator; spike output
   `docs/spikes/design-system-2026-12-24.md`.
+
+## TD-10 — Apple native-UI correctness (sidebar first)
+
+- **What:** D3 sidebar reimplemented native macOS sidebar chrome by hand and
+  fought `NavigationSplitView`: custom `ScrollView`/`LazyVStack` (no
+  `List(.sidebar)` material/selection), flat `.background` overriding sidebar
+  vibrancy, manual `.frame(width:)`+`.animation` racing `columnVisibility`,
+  `matchedGeometryEffect` on conditionally-inserted views (janky collapse),
+  manual selection/hover rects, custom search box + in-sidebar toggle.
+  **Fix (native APIs):** `List(selection:).listStyle(.sidebar)` +
+  `.searchable(placement:.sidebar)` + `NavigationSplitView(columnVisibility:)`
+  + toolbar sidebar toggle + `.safeAreaInset(edge:.bottom)` footer; tokens via
+  `.tint`/`.preferredColorScheme(.dark)`, never overriding native material.
+  Sidebar lands first; then atomize composer/sign-in/detail + retire
+  `DokkSidebarItem` manual selection.
+- **Trigger:** now (sidebar); remaining surfaces next apple UI lane.
+- **Owner:** swift-apple lane / integrator.
+
+## TD-11 — Swift Testing + snapshot testing + naming + test plans + CI
+
+- **What:** operator directive 2026-12-25: proper Apple testing. (1) Migrate
+  XCTest → **Swift Testing** (`import Testing`, `@Test`, `#expect`, traits,
+  parameterized tests). (2) **Snapshot testing** for native SwiftUI views
+  (Point-Free `swift-snapshot-testing`, `.image` strategy) — render
+  sidebar/shell/components to reference PNGs; deterministic gate for the
+  "looks ugly/wrong" regression class (TD-10). (3) Test **naming convention**
+  (suite = type/feature, test = `behavior_underCondition_expectation`),
+  reflected in CI job/test identifiers. (4) **`.xctestplan` test plans**
+  (unit + snapshot + UI, per platform). (5) Named CI test jobs
+  (`macos-unit`, `macos-snapshot`, `ios-unit`) with clear test reporting.
+- **Trigger:** after TD-10 sidebar fix; apple infra lane.
+- **Owner:** swift-apple lane.
+
+## TD-12 — Xcode projects for Mac + iOS (openable in Xcode)
+
+- **What:** apps are SwiftPM-only (no `.xcodeproj`) — cannot open/run/debug
+  in Xcode with schemes, signing, simulators, test plans. Generate proper
+  Xcode projects via **XcodeGen** (`project.yml` → `DokkMac.xcodeproj` +
+  `DokkiOS.xcodeproj`, shared workspace) with app targets, schemes, signing
+  config, run destinations, and the TD-11 test plans. SwiftPM stays the CI
+  build core (`swift build`); Xcode projects are the IDE/dev surface.
+- **Trigger:** apple infra lane (with TD-11).
+- **Owner:** swift-apple lane.
+
+## TD-13 — Component gallery (all apps, all states, snapshot-backed)
+
+- **What:** operator directive 2026-12-25: a **very thin** hidden showcase of
+  every design-system component in all variants/states (button
+  primary/secondary/ghost/destructive × default/hover/pressed/loading/disabled;
+  input default/focus/error/disabled; badge/avatar/card/sidebar-item/chat-bubble/
+  empty-state/spinner/divider). A living style guide + visual contract.
+  **All user-facing apps:** Swift `GalleryView` (DEBUG-only, hidden entry) and
+  Svelte web `/_gallery` route — a thin wrapper enumerating the component
+  library, no business logic. **Snapshot-backed** (TD-11): snapshot tests
+  capture the gallery per platform → deterministic visual-regression gate +
+  reference images double as the gallery's source of truth.
+- **Trigger:** with TD-11 snapshot testing; gallery wrapper lands per app.
+- **Owner:** design-system + swift-apple + web lanes.
