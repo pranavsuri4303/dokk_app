@@ -81,6 +81,30 @@ curl -sf -X POST "$BASE/api/v1/auths/sessions/refresh" -H 'Content-Type: applica
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auths/sessions/refresh" \
   -H 'Content-Type: application/json' -d "{\"refresh_token\":\"$REFRESH\"}")" = "401" ]
 
+echo "--- completion: auth gate (401) ---"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/chat/completions" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"m","messages":[{"role":"user","content":"hi"}],"id":"r1","stream":true}')" = "401" ]
+
+echo "--- completion: unknown model (404) ---"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/chat/completions" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"model":"no-such-model","messages":[{"role":"user","content":"hi"}],"id":"r1","stream":true}')" = "404" ]
+
+echo "--- completion: missing id rejected (4xx) ---"
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/chat/completions" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"model":"m","messages":[{"role":"user","content":"hi"}],"stream":true}')
+[ "$CODE" -ge 400 ] && [ "$CODE" -lt 500 ]
+
+echo "--- completion: model create + provider resolution (502 no provider) ---"
+curl -sf -X POST "$BASE/api/v1/models/create" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"smoke-model","name":"Smoke Model","base_model_id":"gpt-4"}' >/dev/null
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/chat/completions" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"model":"smoke-model","messages":[{"role":"user","content":"hi"}],"id":"r1","stream":true}')" = "502" ]
+
 echo "--- signup disabled after first admin ---"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auths/signup" \
   -H 'Content-Type: application/json' \
