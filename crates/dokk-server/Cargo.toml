@@ -46,5 +46,8 @@ sha2 = "0.11"
 rand = "0.10"
 base64 = "0.22"
 
+# Realtime (Wave C): socket.io server as a tower service, mounted by the integrator.
+socketioxide = "0.19"
+
 [lints]
 workspace = true
