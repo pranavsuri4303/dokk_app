@@ -3,18 +3,34 @@ import SwiftUI
 struct DokkButtonStyle: PrimitiveButtonStyle {
     let variant: DokkButtonVariant
     @Binding var isHovering: Bool
+    let isLoading: Bool
+    #if DEBUG
+        @Environment(\.dokkButtonGalleryState) private var galleryState
+    #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
     @State private var isPressed = false
+
+    private var effectiveHovering: Bool {
+        #if DEBUG
+            if galleryState == .hover { return true }
+        #endif
+        return isHovering
+    }
+
+    private var effectivePressed: Bool {
+        #if DEBUG
+            if galleryState == .pressed { return true }
+        #endif
+        return isPressed
+    }
+
+    /// Loading keeps the variant's normal palette; only user-disabled dims.
+    private var isDimmed: Bool { !isEnabled && !isLoading }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(
-                configuration.role == .destructive
-                    ? ComponentColors.buttonDestructiveFg
-                    : (variant == .primary
-                        ? ComponentColors.buttonPrimaryFg
-                        : ComponentColors.buttonSecondaryFg)
-            )
+            .foregroundStyle(foregroundColor(configuration: configuration))
             .background(background(for: configuration))
             .clipShape(
                 RoundedRectangle(
@@ -36,7 +52,7 @@ struct DokkButtonStyle: PrimitiveButtonStyle {
                     )
                 }
             }
-            .scaleEffect(isPressed && !reduceMotion ? 0.97 : 1.0)
+            .scaleEffect(effectivePressed && !reduceMotion ? 0.97 : 1.0)
             .animation(
                 reduceMotion
                     ? .easeInOut(duration: DokkTheme.Motion.Duration.short / 1000)
@@ -53,6 +69,28 @@ struct DokkButtonStyle: PrimitiveButtonStyle {
             )
     }
 
+    private func foregroundColor(configuration: Configuration) -> Color {
+        if configuration.role == .destructive {
+            return ComponentColors.buttonDestructiveFg
+        }
+        if isDimmed {
+            switch variant {
+            case .primary, .destructive:
+                return ComponentColors.buttonPrimaryDisabledFg
+            case .secondary:
+                return ComponentColors.buttonSecondaryDisabledFg
+            case .ghost:
+                return ComponentColors.buttonGhostDisabledFg
+            }
+        }
+        switch variant {
+        case .primary: return ComponentColors.buttonPrimaryFg
+        case .secondary: return ComponentColors.buttonSecondaryFg
+        case .ghost: return ComponentColors.buttonGhostFg
+        case .destructive: return ComponentColors.buttonDestructiveFg
+        }
+    }
+
     func background(for configuration: Configuration) -> some View {
         let r = ComponentTokenResolver.radius(Component.Button.radius)
         let rect = RoundedRectangle(cornerRadius: r, style: .continuous)
@@ -61,16 +99,26 @@ struct DokkButtonStyle: PrimitiveButtonStyle {
     }
 
     func fillColor(configuration: Configuration) -> Color {
+        if isDimmed {
+            switch variant {
+            case .primary, .destructive:
+                return ComponentColors.buttonPrimaryDisabledBg
+            case .secondary:
+                return ComponentColors.buttonSecondaryDisabledBg
+            case .ghost:
+                return ComponentColors.buttonGhostBg
+            }
+        }
         if configuration.role == .destructive {
-            if isPressed {
+            if effectivePressed {
                 return ComponentColors.buttonDestructiveActiveBg
             }
-            if isHovering {
+            if effectiveHovering {
                 return ComponentColors.buttonDestructiveHoverBg
             }
             return ComponentColors.buttonDestructiveBg
         }
-        if isPressed {
+        if effectivePressed {
             switch variant {
             case .primary: return ComponentColors.buttonPrimaryActiveBg
             case .secondary: return ComponentColors.buttonSecondaryActiveBg
@@ -78,7 +126,7 @@ struct DokkButtonStyle: PrimitiveButtonStyle {
             case .destructive: return ComponentColors.buttonDestructiveActiveBg
             }
         }
-        if isHovering {
+        if effectiveHovering {
             switch variant {
             case .primary: return ComponentColors.buttonPrimaryHoverBg
             case .secondary: return ComponentColors.buttonSecondaryHoverBg

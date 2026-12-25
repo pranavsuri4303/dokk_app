@@ -1,6 +1,6 @@
 import SwiftUI
 
-public enum DokkButtonVariant: Sendable {
+public enum DokkButtonVariant: Sendable, Hashable, CaseIterable {
     case primary
     case secondary
     case ghost
@@ -65,7 +65,8 @@ public struct DokkButton: View {
         .buttonStyle(
             DokkButtonStyle(
                 variant: variant,
-                isHovering: $isHovering
+                isHovering: $isHovering,
+                isLoading: isLoading
             )
         )
         .disabled(isDisabled || isLoading)

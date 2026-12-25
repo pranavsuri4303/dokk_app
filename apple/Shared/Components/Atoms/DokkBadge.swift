@@ -37,9 +37,9 @@ public struct DokkBadge: View {
         switch variant {
         case .neutral: return DokkTheme.Palette.onSurfaceSecondary
         case .accent: return DokkTheme.Palette.onAccent
-        case .success: return DokkTheme.Palette.toolEventSurface
+        case .success: return DokkTheme.Palette.text
         case .warning: return DokkTheme.Palette.onBackground
-        case .error: return DokkTheme.Palette.text
+        case .error: return ComponentColors.buttonDestructiveFg
         }
     }
 

@@ -7,6 +7,9 @@ public struct DokkSidebarItem: View {
     private let isCompact: Bool
     private let badge: String?
     private let action: () -> Void
+    #if DEBUG
+        @Environment(\.dokkSidebarItemGalleryHovering) private var galleryHovering
+    #endif
 
     @State private var isHovering = false
 
@@ -24,6 +27,13 @@ public struct DokkSidebarItem: View {
         self.isCompact = isCompact
         self.badge = badge
         self.action = action
+    }
+
+    private var effectiveHovering: Bool {
+        #if DEBUG
+            if galleryHovering { return true }
+        #endif
+        return isHovering
     }
 
     public var body: some View {
@@ -75,14 +85,14 @@ public struct DokkSidebarItem: View {
         if isSelected {
             return ComponentColors.sidebarItemFg
         }
-        return isHovering
+        return effectiveHovering
             ? ComponentColors.sidebarItemFg
             : ComponentColors.sidebarItemFgMuted
     }
 
     private var backgroundColor: Color {
         if isSelected { return ComponentColors.sidebarItemActiveBg }
-        if isHovering { return ComponentColors.sidebarItemHoverBg }
+        if effectiveHovering { return ComponentColors.sidebarItemHoverBg }
         return .clear
     }
 }

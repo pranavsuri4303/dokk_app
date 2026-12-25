@@ -4,9 +4,13 @@ public struct DokkInput: View {
     private let placeholder: String
     @Binding private var text: String
     private let isDisabled: Bool
+    private let isInvalid: Bool
     private let axis: Axis
     private let lineLimit: ClosedRange<Int>
     private let accessibilityLabel: String
+    #if DEBUG
+        @Environment(\.dokkInputGalleryFocus) private var galleryFocus
+    #endif
 
     @FocusState private var isFocused: Bool
 
@@ -14,6 +18,7 @@ public struct DokkInput: View {
         _ placeholder: String,
         text: Binding<String>,
         isDisabled: Bool = false,
+        isInvalid: Bool = false,
         axis: Axis = .horizontal,
         lineLimit: ClosedRange<Int> = 1...1,
         accessibilityLabel: String? = nil
@@ -21,9 +26,24 @@ public struct DokkInput: View {
         self.placeholder = placeholder
         self._text = text
         self.isDisabled = isDisabled
+        self.isInvalid = isInvalid
         self.axis = axis
         self.lineLimit = lineLimit
         self.accessibilityLabel = accessibilityLabel ?? placeholder
+    }
+
+    private var effectiveFocus: Bool {
+        #if DEBUG
+            if let galleryFocus { return galleryFocus }
+        #endif
+        return isFocused
+    }
+
+    private var borderColor: Color {
+        if isInvalid { return ComponentColors.buttonDestructiveBg }
+        return effectiveFocus
+            ? ComponentColors.inputFocusBorder
+            : ComponentColors.inputBorder
     }
 
     public var body: some View {
@@ -49,13 +69,11 @@ public struct DokkInput: View {
                     style: .continuous
                 )
                 .strokeBorder(
-                    isFocused
-                        ? ComponentColors.inputFocusBorder
-                        : ComponentColors.inputBorder,
+                    borderColor,
                     lineWidth: ComponentTokenResolver.borderWidth(Component.Input.border)
                 )
             }
-            .animation(.dokkGentle, value: isFocused)
+            .animation(.dokkGentle, value: effectiveFocus)
             .accessibilityLabel(accessibilityLabel)
     }
 }
