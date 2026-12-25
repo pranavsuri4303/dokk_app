@@ -36,14 +36,14 @@ CREATE TABLE public._sqlx_migrations (
 CREATE TABLE public.access_grants (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     resource_type text NOT NULL,
-    resource_id uuid NOT NULL,
+    resource_id text NOT NULL,
     principal_type text NOT NULL,
     principal_id text NOT NULL,
     permission text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT access_grants_permission_check CHECK ((permission = ANY (ARRAY['read'::text, 'write'::text]))),
     CONSTRAINT access_grants_principal_type_check CHECK ((principal_type = ANY (ARRAY['user'::text, 'group'::text, 'anyone'::text]))),
-    CONSTRAINT access_grants_resource_type_check CHECK ((resource_type = ANY (ARRAY['knowledge'::text, 'model'::text, 'prompt'::text, 'tool'::text, 'note'::text, 'channel'::text, 'file'::text])))
+    CONSTRAINT access_grants_resource_type_check CHECK ((resource_type = ANY (ARRAY['knowledge'::text, 'model'::text, 'prompt'::text, 'tool'::text, 'note'::text, 'channel'::text, 'file'::text, 'folder'::text])))
 );
 
 --
@@ -185,7 +185,9 @@ CREATE TABLE public.groups (
     description text,
     permissions jsonb,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    data jsonb,
+    meta jsonb
 );
 
 --
@@ -652,6 +654,13 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+--
+-- Name: group_members ux_group_members_group_user; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.group_members
+    ADD CONSTRAINT ux_group_members_group_user UNIQUE (group_id, user_id);
 
 --
 -- Name: ix_access_grants_resource; Type: INDEX; Schema: public; Owner: -
