@@ -1,0 +1,378 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: tools (MCP tool servers)",
+    "version": "0.14.3-slice.tools.1",
+    "description": "HAND-CURATED domain slice mined from the SHA-pinned vendor source (v0.14.3, dd63cdd5). Structure mirrors docs/api/openapi-subset.json. SCOPE (Wave C tools lane): Dokk normalizes MCP tool servers into a first-class per-user table `tool_servers` (migration 0001: id, user_id FK, name, url, config jsonb, created_at, updated_at) exposed as CRUD at /api/v1/tools/servers. Vendor keeps the same connections globally in Config key `tool_server.connections` (routers/configs.py:325-376) as ToolServerConnection dicts and flattens them into synthetic `server:mcp:{info.id}` rows only when listing tools (routers/tools.py:208-248). PYTHON TOOLS ARE NOT PORTED (recorded divergence, owned-server-v0.md:81): the vendor routers/tools.py source-management surface (POST /create, POST /id/{id}/update, DELETE /id/{id}/delete, POST /id/{id}/toggle, GET /export, POST /load/url, valves, history, GET /list) is intentionally NOT in this slice; MCP app RPC (POST /api/v1/tools/id/{id}/mcp/app/rpc, routers/tools.py:356-399) is not ported in v1. Vendor global-config tool_servers endpoints (GET/POST /api/v1/configs/tool_servers and /api/v1/configs/connectors, /verify — routers/configs.py:343-376, :542-544) belong to the configs domain slice (cross-domain reference only, NOT duplicated here). Server-side MCP discovery/orchestration (vendor GET /api/v1/tools/ and GET /api/v1/tools/id/{id}/specs) is rule-3 territory owned by a later agentic-loop lane; both vendor read paths are mined here for reference and marked NOT YET IMPLEMENTED on the owned server. TIMESTAMPS: vendor synthesizes per-row created_at/updated_at with int(time.time()) at list time (Unix SECONDS, routers/tools.py:236-237 — never persisted); Dokk persists timestamptz columns and serializes RFC3339 strings (Dokk normalization). AUTH: every route requires a verified user (bearer JWT session or sk- API key, REST only — rule 2). The tool_servers CRUD routes are Dokk-native paths; each field still cites the vendor evidence it was normalized from.",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet. Vendor tools router mounted at prefix /api/v1/tools (backend/open_webui/main.py:835)."
+    }
+  ],
+  "paths": {
+    "/api/v1/tools/servers": {
+      "get": {
+        "operationId": "listToolServers",
+        "summary": "List the caller's MCP tool servers (oldest first)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:105-106 (get_tools); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:208-248 (MCP tool server rows); vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Owned-server endpoint (AuthUser). Returns ONLY the caller's rows from the `tool_servers` table, ordered by created_at ascending (id tiebreak). Vendor enumerates every admin-configured connection from the single global Config array `tool_server.connections` (routers/tools.py:208) and access-filters it (:250-260); Dokk normalizes to per-user ownership via the user_id column — no sharing in v1. No query parameters (vendor's `query` filter at :287-289 applies to its mixed tool list and is deferred with the agentic-loop lane).",
+        "responses": {
+          "200": {
+            "description": "Array of the caller's tool server rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ToolServerResponse" }
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid bearer credential." }
+        }
+      },
+      "post": {
+        "operationId": "createToolServer",
+        "summary": "Register an MCP tool server for the caller",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection); vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:350-374 (set_tool_servers_config); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223 (MCP server identity); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231 (server name)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Owned-server endpoint (AuthUser). Dokk-native per-row create replacing the vendor whole-list config upsert (routers/configs.py:373-374): the body is one ToolServerConnection normalized to {name, url, config}. `name` is flattened from vendor info.name (routers/tools.py:231 — the vendor read-side fallback 'MCP Tool Server' is NOT applied here); `url` is ToolServerConnection.url (routers/configs.py:326); `config` carries the remaining mcpo-compatible connection keys (type, path, auth_type, forward_cookies, headers, key, info, config — routers/configs.py:327-334) verbatim as jsonb. Empty/whitespace-only name or url → 400. Response is the stored row: server-assigned uuid id, owner user_id, RFC3339 timestamps.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateToolServerRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created tool server row.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ToolServerResponse" }
+              }
+            }
+          },
+          "400": { "description": "Empty or whitespace-only name or url." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "422": { "description": "Malformed JSON body, missing required field (name/url), or wrong value type (axum Json rejection)." }
+        }
+      }
+    },
+    "/api/v1/tools/servers/{id}": {
+      "get": {
+        "operationId": "getToolServer",
+        "summary": "One of the caller's MCP tool servers",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223 (server:mcp:{info.id} identity); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231 (name); vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:326 (ToolServerConnection.url)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Owned-server endpoint (AuthUser). Owner-scoped fetch: a row owned by another user is indistinguishable from a missing one → 404 (no existence oracle).",
+        "responses": {
+          "200": {
+            "description": "Tool server row.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ToolServerResponse" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown id, or the row belongs to another user." }
+        }
+      },
+      "delete": {
+        "operationId": "deleteToolServer",
+        "summary": "Delete one of the caller's MCP tool servers",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:373 (connection removal = replacing the whole list); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:873-917 (delete_tools_by_id response_model=bool :873, returns result)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Owned-server endpoint (AuthUser). Dokk-native per-row delete replacing the vendor whole-list config replace (routers/configs.py:373). Owner-scoped: unknown or non-owned id → 404. Success is a bare JSON true (mirrors the vendor bool response model, routers/tools.py:873).",
+        "responses": {
+          "200": {
+            "description": "Bare JSON true.",
+            "content": { "application/json": { "schema": { "type": "boolean" } } }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown id, or the row belongs to another user." }
+        }
+      }
+    },
+    "/api/v1/tools/servers/{id}/update": {
+      "post": {
+        "operationId": "updateToolServer",
+        "summary": "Update name/url/config of one of the caller's MCP tool servers (partial)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection field set); vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:373 (whole-connection replace); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231 (name)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Owned-server endpoint (AuthUser). Partial update: only fields PRESENT in the body are applied (name, url, config); omitted fields keep their stored value. A sent name or url that is empty/whitespace-only → 400. Unknown or non-owned id → 404. updated_at bumps on every successful update. Vendor replaces the entire connection dict inside the config array (routers/configs.py:373) — Dokk normalizes to a per-field patch on the row.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateToolServerRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated tool server row.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ToolServerResponse" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID, or a sent name/url is empty/whitespace-only." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown id, or the row belongs to another user." },
+          "422": { "description": "Malformed JSON body or wrong value type (axum Json rejection)." }
+        }
+      }
+    },
+    "/api/v1/tools/": {
+      "get": {
+        "operationId": "listTools",
+        "summary": "Vendor mixed tool list (Python tools + OpenAPI/MCP tool-server rows) — owned-server equivalent NOT YET IMPLEMENTED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:105-111 (get_tools); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:208-248 (MCP tool server rows); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:250-260 (connection access filter); vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:287-289 (query filter)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "query", "in": "query", "schema": { "type": "string" }, "description": "Case-insensitive substring match on name (:287-289)." }
+        ],
+        "description": "VENDOR REFERENCE ONLY (mined for R3 completeness; not implemented on the owned server in this lane). Vendor merges local Python tools (skipped when ENABLE_TOOLS is off, :121) with OpenAPI (:162-205) and MCP (:208-248) tool-server rows synthesized from the global tool_server.connections config; non-admins only see rows they can access (:250-260). Each MCP row id is `server:mcp:{info.id}` (:223); name is info.name or 'MCP Tool Server' (:231); meta carries description (:233) and optional profile_image_url (:234); timestamps are synthesized int(time.time()) seconds (:236-237); `authenticated` appears only for oauth_2.1* auth types (:239-244) and auth_type='system_oauth' only when the SSO session expired (:157-160). Owned-server implementation belongs to the agentic-loop lane (rule 3: server-side MCP); until then Dokk talks to the vendor route on rocket-server.",
+        "responses": {
+          "200": {
+            "description": "Array of ToolUserResponse rows (heterogeneous; the MCP subset is ToolServerListRow).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ToolServerListRow" }
+                }
+              }
+            }
+          },
+          "401": { "description": "get_verified_user rejects the credential (routers/tools.py:109)." }
+        },
+        "x-dokk-note": "NOT YET IMPLEMENTED on the owned server — deferred to the server-side MCP agentic-loop lane (CLAUDE.md rule 3). Vendor Python-tool rows (routers/tools.py:121-143) are never ported (recorded divergence); OpenAPI tool-server rows (:162-205) are superseded by the MCP-native tool_servers table."
+      }
+    },
+    "/api/v1/tools/id/{id}/specs": {
+      "get": {
+        "operationId": "getToolSpecs",
+        "summary": "Vendor MCP tool-spec discovery for a `server:mcp:{id}` tool id — owned-server equivalent NOT YET IMPLEMENTED",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:294-317 (get_tool_specs)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" }, "description": "Synthetic tool id; must start with `server:mcp:` or 404 (:297-298)." }
+        ],
+        "description": "VENDOR REFERENCE ONLY (mined for R3 completeness; not implemented on the owned server in this lane). Vendor connects to the MCP server identified by `server:mcp:{server_id}` (id.removeprefix, :303) with a 15-second asyncio timeout (:302), then returns {specs: [{name, description}]} (:308). 404 when the id prefix is wrong (:297-298) or the connection is not resolvable (:304-305); 504 on timeout (:313-314); 502 on any other discovery failure (:315-317). Server-side MCP discovery belongs to the agentic-loop lane (rule 3).",
+        "responses": {
+          "200": {
+            "description": "{specs: [{name, description}]}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["specs"],
+                  "properties": {
+                    "specs": { "type": "array", "items": { "$ref": "#/components/schemas/ToolSpec" } }
+                  },
+                  "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:308"
+                }
+              }
+            }
+          },
+          "404": { "description": "Id does not start with `server:mcp:` or the MCP connection is unavailable." },
+          "502": { "description": "Tool discovery failed ('Unable to load tools')." },
+          "504": { "description": "Tool discovery timed out (15s)." }
+        },
+        "x-dokk-note": "NOT YET IMPLEMENTED on the owned server — deferred to the server-side MCP agentic-loop lane (CLAUDE.md rule 3)."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "ToolServerResponse": {
+        "type": "object",
+        "description": "Dokk tool_servers row (migration 0001). Timestamps are RFC3339 timestamptz strings (Dokk normalization; the vendor synthesizes epoch-second list timestamps at read time, routers/tools.py:236-237).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336; vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223-237",
+        "required": ["id", "user_id", "name", "url", "created_at", "updated_at"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Server-assigned row id (uuid v7). Vendor's MCP server identity is the string info.id embedded in `server:mcp:{info.id}` (routers/tools.py:223); Dokk owns the row id and keeps any vendor id inside config.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Owner (AuthUser). Vendor sets the row user_id to the synthetic tool id (routers/tools.py:230); Dokk normalizes this to the owning user id.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:230"
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name — vendor info.name (routers/tools.py:231).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231"
+          },
+          "url": {
+            "type": "string",
+            "description": "MCP endpoint URL — ToolServerConnection.url (routers/configs.py:326).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:326"
+          },
+          "config": {
+            "type": ["object", "null"],
+            "description": "Free-form connection options stored verbatim (jsonb) — ToolServerConnection.config (routers/configs.py:333). The vendor connection keys type/path/auth_type/forward_cookies/headers/key/info/config (routers/configs.py:327-334) belong inside this blob.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:333",
+            "x-dokk-note": "undocumented — do not rely: inner config keys; ToolServerConnection allows extra keys (routers/configs.py:336) and Dokk stores the jsonb blob verbatim."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC3339 timestamptz (Dokk). Vendor synthesizes int(time.time()) Unix SECONDS per list row (routers/tools.py:237) — never persisted.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:237"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC3339 timestamptz (Dokk). Vendor synthesizes int(time.time()) Unix SECONDS per list row (routers/tools.py:236).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:236"
+          }
+        },
+        "x-dokk-note": "Dokk normalization: vendor keeps tool servers in one global Config array (`tool_server.connections`, routers/configs.py:347) as admin-only state; Dokk promotes each MCP server to a per-user row with uuid id, owner user_id, and persisted timestamptz stamps (table tool_servers, migration 0001)."
+      },
+      "CreateToolServerRequest": {
+        "type": "object",
+        "description": "Dokk-normalized single-connection body (replaces vendor ToolServerConnection inside ToolServersConfigForm.TOOL_SERVER_CONNECTIONS, routers/configs.py:339-340).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336",
+        "required": ["name", "url"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Display name (vendor info.name, routers/tools.py:231). Empty/whitespace-only → 400.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231"
+          },
+          "url": {
+            "type": "string",
+            "description": "MCP endpoint URL (ToolServerConnection.url, routers/configs.py:326). Empty/whitespace-only → 400.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:326"
+          },
+          "config": {
+            "type": ["object", "null"],
+            "description": "Optional connection options blob (ToolServerConnection.config, routers/configs.py:333). Stored verbatim; null/omitted → SQL NULL.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:333",
+            "x-dokk-note": "undocumented — do not rely: inner config keys; vendor ToolServerConnection keys (type, path, auth_type, forward_cookies, headers, key, info, config) are expected here by convention only (routers/configs.py:327-334)."
+          }
+        },
+        "x-dokk-note": "Dokk flattens vendor ToolServerConnection into top-level name + url + config blob; vendor fields path/type/auth_type/forward_cookies/headers/key/info (routers/configs.py:327-334) are not top-level Dokk fields in v1."
+      },
+      "UpdateToolServerRequest": {
+        "type": "object",
+        "description": "Partial update body. Every field optional; only fields PRESENT are applied (omitted = unchanged). Sending config: null is treated as absent (config is not cleared; send {} to reset it).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336",
+        "properties": {
+          "name": {
+            "type": ["string", "null"],
+            "description": "New display name; empty/whitespace-only → 400.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231"
+          },
+          "url": {
+            "type": ["string", "null"],
+            "description": "New MCP endpoint URL; empty/whitespace-only → 400.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:326"
+          },
+          "config": {
+            "type": ["object", "null"],
+            "description": "Replacement connection options blob (stored verbatim).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:333"
+          }
+        },
+        "x-dokk-note": "Dokk patch semantics replace the vendor whole-connection replace at routers/configs.py:373."
+      },
+      "ToolServerListRow": {
+        "type": "object",
+        "description": "Vendor GET /api/v1/tools/ MCP tool-server row (synthetic id `server:mcp:{info.id}`). Reference only — owned server does not implement this route yet.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223-248; vendor/open-webui@dd63cdd5 backend/open_webui/models/tools.py:91-106",
+        "required": ["id", "user_id", "name", "meta", "updated_at", "created_at"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Synthetic `server:mcp:{info.id}` (routers/tools.py:223).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:223"
+          },
+          "user_id": {
+            "type": "string",
+            "description": "Set to the same synthetic id in the vendor row (routers/tools.py:230).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:230"
+          },
+          "name": {
+            "type": "string",
+            "description": "info.name or the literal 'MCP Tool Server' (routers/tools.py:231).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:231"
+          },
+          "meta": {
+            "type": "object",
+            "description": "description from info.description (default '') plus profile_image_url only when info carries one.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:232-235",
+            "properties": {
+              "description": { "type": "string" },
+              "profile_image_url": { "type": "string" }
+            }
+          },
+          "updated_at": {
+            "type": "integer",
+            "description": "Unix SECONDS — synthesized int(time.time()) at read time (routers/tools.py:236).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:236"
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "Unix SECONDS — synthesized at read time (routers/tools.py:237).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:237"
+          },
+          "authenticated": {
+            "type": "boolean",
+            "description": "Present ONLY for oauth_2.1 / oauth_2.1_static / oauth_2.1_cimd auth types: whether an OAuth token exists for this user (routers/tools.py:239-244).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:239-244"
+          },
+          "auth_type": {
+            "type": "string",
+            "enum": ["system_oauth"],
+            "description": "Present ONLY when auth_type is system_oauth and the SSO OAuth session is gone: {'authenticated': False, 'auth_type': 'system_oauth'} (routers/tools.py:157-160).",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:157-160"
+          }
+        },
+        "x-dokk-note": "undocumented — do not rely: pydantic defaults from ToolUserResponse also serialize on these rows: version_id null, is_active true, access_grants [], user null (models/tools.py:91-106)."
+      },
+      "ToolSpec": {
+        "type": "object",
+        "description": "One discovered MCP tool spec from GET /api/v1/tools/id/{id}/specs.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/tools.py:308",
+        "required": ["name", "description"],
+        "properties": {
+          "name": { "type": "string" },
+          "description": { "type": "string", "description": "Defaults to '' when the MCP spec omits description (:308)." }
+        }
+      }
+    }
+  }
+}
