@@ -10,7 +10,9 @@ use axum::Router;
 pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
     use crate::chats::{routes as chat_routes, routes_extras};
     use crate::completions::routes as completion_routes;
+    use crate::connections;
     use crate::folders;
+    use crate::groups;
     use crate::models::routes as model_routes;
     use crate::pins;
     use crate::prompts;
@@ -215,4 +217,43 @@ pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
             "/api/v1/tools/servers/{id}/update",
             post(tools::routes::update_tool_server),
         )
+        // Provider connection endpoints (vendor paths, connections.json slice).
+        .route(
+            "/api/v1/connections",
+            get(connections::routes::list_connections).post(connections::routes::create_connection),
+        )
+        .route(
+            "/api/v1/connections/{id}",
+            get(connections::routes::get_connection).delete(connections::routes::delete_connection),
+        )
+        .route(
+            "/api/v1/connections/{id}/update",
+            post(connections::routes::update_connection),
+        )
+        // Group endpoints (vendor paths, groups.json slice).
+        .route("/api/v1/groups/", get(groups::routes::list_groups))
+        .route("/api/v1/groups/create", post(groups::routes::create_group))
+        .route("/api/v1/groups/id/{id}", get(groups::routes::get_group))
+        .route("/api/v1/groups/id/{id}/info", get(groups::routes::get_group_info))
+        .route("/api/v1/groups/id/{id}/export", get(groups::routes::export_group))
+        .route("/api/v1/groups/id/{id}/update", post(groups::routes::update_group))
+        .route("/api/v1/groups/id/{id}/users/add", post(groups::routes::add_users))
+        .route("/api/v1/groups/id/{id}/users/remove", post(groups::routes::remove_users))
+        .route("/api/v1/groups/id/{id}/delete", delete(groups::routes::delete_group))
+        .route("/api/v1/groups/id/{id}/users", post(groups::routes::list_group_users))
+        .route(
+            "/api/v1/groups/id/{id}/preview",
+            get(groups::routes::preview_group_access),
+        )
+        .route(
+            "/api/v1/groups/id/{id}/members",
+            get(groups::routes::inspect_group_members),
+        )
+        // File endpoints (vendor paths, files.json slice; router carries the
+        // multipart body limit).
+        .merge(crate::files::routes::router())
+        // User-admin endpoints (vendor paths, users.json slice).
+        .merge(crate::users::routes::router())
+        // Config endpoints (vendor paths, configs.json slice; includes /api/config).
+        .merge(crate::configs::routes::routes())
 }

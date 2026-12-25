@@ -2,7 +2,6 @@
 //! section round-trips (mock stores, slice-local router via
 //! `tower::ServiceExt::oneshot`). Public projection tests: `app_config_tests`.
 use axum::body::Body;
-use axum::http::header::CONTENT_TYPE;
 use axum::http::{Request, StatusCode};
 use axum::routing::post;
 use axum::Router;
@@ -44,6 +43,13 @@ pub(crate) fn harness() -> ConfigHarness {
             models: Arc::new(MockModelStore::default()),
             pins: Arc::new(MockPinStore::default()),
             configs: configs.clone(),
+            files: Arc::new(crate::infra::MockFileStore::default()),
+            connections: Arc::new(crate::infra::MockConnectionStore::default()),
+            groups: Arc::new(crate::infra::MockGroupStore::default()),
+            access_grants: Arc::new(crate::infra::MockAccessGrantStore::default()),
+            realtime: Arc::new(crate::infra::MockRealtimeHandle::default()),
+            prompts: Arc::new(crate::infra::MockPromptStore::default()),
+            tools: Arc::new(crate::infra::MockToolServerStore::default()),
         }),
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),
@@ -105,7 +111,7 @@ pub(crate) async fn post_json(
     (status, body_json(resp).await)
 }
 
-fn code_execution_body() -> Value {
+pub(crate) fn code_execution_body() -> Value {
     json!({
         "ENABLE_CODE_EXECUTION": true,
         "CODE_EXECUTION_ENGINE": "pyodide",
@@ -132,7 +138,7 @@ async fn config_export_import_and_namespace() {
 
     assert_eq!(
         get_json(&h.app, "/api/v1/configs/export", &token).await,
-        json!({})
+        json!({"ui.enable_signup": false})
     );
 
     let (status, body) = post_json(
@@ -152,7 +158,7 @@ async fn config_export_import_and_namespace() {
     );
     assert_eq!(
         get_json(&h.app, "/api/v1/configs/namespace/ui", &token).await,
-        json!({"ui.default_models": "qwen3.8-flash"})
+        json!({"ui.default_models": "qwen3.8-flash", "ui.enable_signup": false})
     );
 
     // Import overwrites existing keys; export reflects the latest value.
@@ -167,7 +173,7 @@ async fn config_export_import_and_namespace() {
     assert_eq!(body["folders.enable"], false);
     assert_eq!(
         get_json(&h.app, "/api/v1/configs/export", &token).await,
-        json!({"folders.enable": false, "ui.default_models": "qwen3.8-flash"})
+        json!({"folders.enable": false, "ui.default_models": "qwen3.8-flash", "ui.enable_signup": false})
     );
 }
 
@@ -206,7 +212,7 @@ async fn config_sections_roundtrip() {
     assert_eq!(body, visibility);
     assert_eq!(
         get_json(&h.app, "/api/v1/configs/namespace/ui", &token).await,
-        json!({"ui.visibility": {"sidebar": false, "chat": true}})
+        json!({"ui.enable_signup": false, "ui.visibility": {"sidebar": false, "chat": true}})
     );
 
     let models = json!({
@@ -391,106 +397,4 @@ async fn config_models_validation() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-}
-
-#[tokio::test]
-async fn config_writes_are_admin_only() {
-    let h = harness();
-    let admin = admin_token(&h, "admin@test.local").await;
-    let user = user_token(&h, "user@test.local", "user").await;
-    let pending = user_token(&h, "pending@test.local", "pending").await;
-
-    assert_eq!(
-        get_anon(&h.app, "/api/v1/configs/export").await.status(),
-        StatusCode::UNAUTHORIZED
-    );
-    let req = Request::builder()
-        .method("POST")
-        .uri("/api/v1/configs/import")
-        .header(CONTENT_TYPE, "application/json")
-        .body(Body::from(r#"{"config":{}}"#))
-        .unwrap();
-    assert_eq!(send(&h.app, req).await.status(), StatusCode::UNAUTHORIZED);
-
-    let admin_writes: Vec<(&str, Value)> = vec![
-        (
-            "/api/v1/configs/import",
-            json!({"config": {"folders.enable": true}}),
-        ),
-        (
-            "/api/v1/configs/interface/visibility",
-            json!({"visibility": {"chat": true}}),
-        ),
-        (
-            "/api/v1/configs/connections",
-            json!({"ENABLE_BASE_MODELS_CACHE": true}),
-        ),
-        ("/api/v1/configs/models", json!({})),
-        (
-            "/api/v1/configs/subagents",
-            json!({"ENABLE_SUBAGENTS": false, "SUBAGENTS_SYSTEM_PROMPT": ""}),
-        ),
-        ("/api/v1/configs/suggestions", json!({})),
-        ("/api/v1/configs/banners", json!({"banners": []})),
-        ("/api/v1/configs/code_execution", code_execution_body()),
-    ];
-    let admin_reads = [
-        "/api/v1/configs/export",
-        "/api/v1/configs/namespace/ui",
-        "/api/v1/configs/connections",
-        "/api/v1/configs/models",
-        "/api/v1/configs/subagents",
-        "/api/v1/configs/code_execution",
-    ];
-    for token in [&user, &pending] {
-        for (path, body) in &admin_writes {
-            let (status, _) = post_json(&h.app, path, token, body.clone()).await;
-            assert_eq!(
-                status,
-                StatusCode::FORBIDDEN,
-                "POST {path} must be admin-only"
-            );
-        }
-        for path in admin_reads {
-            let resp = send(&h.app, bearer_req("GET", path, token, None)).await;
-            assert_eq!(
-                resp.status(),
-                StatusCode::FORBIDDEN,
-                "GET {path} must be admin-only"
-            );
-        }
-    }
-
-    // Verified-user read routes: role user OK, pending forbidden.
-    for path in ["/api/v1/configs/models/defaults", "/api/v1/configs/banners"] {
-        assert_eq!(
-            send(&h.app, bearer_req("GET", path, &user, None))
-                .await
-                .status(),
-            StatusCode::OK,
-            "GET {path} as user"
-        );
-        assert_eq!(
-            send(&h.app, bearer_req("GET", path, &pending, None))
-                .await
-                .status(),
-            StatusCode::FORBIDDEN,
-            "GET {path} as pending"
-        );
-        assert_eq!(
-            get_anon(&h.app, path).await.status(),
-            StatusCode::UNAUTHORIZED,
-            "GET {path} anonymous"
-        );
-    }
-
-    // Admin keeps access to the same routes after all negatives.
-    let (status, _) = post_json(
-        &h.app,
-        "/api/v1/configs/import",
-        &admin,
-        json!({"config": {"folders.enable": false}}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
 }

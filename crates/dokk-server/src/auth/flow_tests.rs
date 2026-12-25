@@ -14,9 +14,10 @@ use tower::ServiceExt;
 use crate::app::{build_router, AppState, StoreSet};
 use crate::auth::tokens;
 use crate::infra::{
-    MockApiKeyStore, MockChatStore, MockCredentialStore, MockFolderStore, MockMessageStore,
-    MockModelStore, MockPinStore, MockPromptStore, MockSessionStore, MockToolServerStore,
-    MockUserStore,
+    MockAccessGrantStore, MockApiKeyStore, MockChatStore, MockConfigStore, MockConnectionStore,
+    MockCredentialStore, MockFileStore, MockFolderStore, MockGroupStore, MockMessageStore,
+    MockModelStore, MockPinStore, MockPromptStore, MockRealtimeHandle, MockSessionStore,
+    MockToolServerStore, MockUserStore,
 };
 
 pub(crate) const TEST_SECRET: &str = "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!";
@@ -47,6 +48,12 @@ pub(crate) fn harness() -> Harness {
     let pins = Arc::new(MockPinStore::default());
     let prompts = Arc::new(MockPromptStore::default());
     let tools = Arc::new(MockToolServerStore::default());
+    let files = Arc::new(MockFileStore::default());
+    let connections = Arc::new(MockConnectionStore::default());
+    let configs = Arc::new(MockConfigStore::default());
+    let groups = Arc::new(MockGroupStore::default());
+    let access_grants = Arc::new(MockAccessGrantStore::default());
+    let realtime = Arc::new(MockRealtimeHandle::default());
     let signup_enabled = Arc::new(AtomicBool::new(true));
     let state = AppState {
         stores: Arc::new(StoreSet {
@@ -61,6 +68,12 @@ pub(crate) fn harness() -> Harness {
             pins,
             prompts,
             tools,
+            files,
+            connections,
+            configs,
+            groups,
+            access_grants,
+            realtime,
         }),
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),

@@ -13,12 +13,18 @@ pub mod chats;
 #[allow(missing_docs)]
 pub mod completions;
 pub mod config;
+pub mod configs;
+pub mod connections;
 pub mod error;
+pub mod files;
 pub mod folders;
+pub mod groups;
 pub mod infra;
 #[allow(missing_docs)]
 pub mod models;
 pub mod pins;
 pub mod prompts;
+pub mod realtime;
 pub mod store;
 pub mod tools;
+pub mod users;

@@ -2,7 +2,6 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use serde_json::Value;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,8 +66,4 @@ pub trait UserStore: Send + Sync {
         update: UserUpdate,
     ) -> Result<Option<AdminUserRecord>, crate::error::ServerError>;
     async fn delete_user(&self, id: Uuid) -> Result<bool, crate::error::ServerError>;
-    /// Global `config`-table key/value access for `/api/v1/auths/admin/config`;
-    /// moves to a dedicated `ConfigStore` when the configs domain lands one.
-    async fn get_config(&self, key: &str) -> Result<Option<Value>, crate::error::ServerError>;
-    async fn set_config(&self, key: &str, value: &Value) -> Result<(), crate::error::ServerError>;
 }

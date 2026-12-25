@@ -13,8 +13,9 @@ use std::sync::Arc;
 
 use crate::completions::providers::Provider;
 use crate::store::{
-    ApiKeyStore, ChatStore, CredentialStore, FolderStore, MessageStore, ModelStore, PinStore,
-    PromptStore, SessionStore, ToolServerStore, UserStore,
+    AccessGrantStore, ApiKeyStore, ChatStore, ConfigStore, ConnectionStore, CredentialStore,
+    FileStore, FolderStore, GroupStore, MessageStore, ModelStore, PinStore, PromptStore,
+    RealtimeHandle, SessionStore, ToolServerStore, UserStore,
 };
 
 /// Aggregated store facade: every persistence port behind one [`Arc`].
@@ -42,6 +43,18 @@ pub struct StoreSet {
     pub prompts: Arc<dyn PromptStore>,
     /// Tool-server store (real or mock).
     pub tools: Arc<dyn ToolServerStore>,
+    /// File store (real or mock).
+    pub files: Arc<dyn FileStore>,
+    /// Provider connection store (real or mock).
+    pub connections: Arc<dyn ConnectionStore>,
+    /// Global config KV store (real or mock).
+    pub configs: Arc<dyn ConfigStore>,
+    /// Group store (real or mock).
+    pub groups: Arc<dyn GroupStore>,
+    /// Access-grant store (real or mock).
+    pub access_grants: Arc<dyn AccessGrantStore>,
+    /// Realtime broadcast handle (socket.io).
+    pub realtime: Arc<dyn RealtimeHandle>,
 }
 
 /// Shared application state passed to every handler via [`State`].
@@ -127,9 +140,10 @@ async fn health() -> Json<HealthResponse> {
 mod tests {
     use super::*;
     use crate::infra::{
-        MockApiKeyStore, MockChatStore, MockCredentialStore, MockFolderStore, MockMessageStore,
-        MockModelStore, MockPinStore, MockPromptStore, MockSessionStore, MockToolServerStore,
-        MockUserStore,
+        MockAccessGrantStore, MockApiKeyStore, MockChatStore, MockConfigStore, MockConnectionStore,
+        MockCredentialStore, MockFileStore, MockFolderStore, MockGroupStore, MockMessageStore,
+        MockModelStore, MockPinStore, MockPromptStore, MockRealtimeHandle, MockSessionStore,
+        MockToolServerStore, MockUserStore,
     };
     use axum::body::Body;
     use axum::http::Request;
@@ -150,6 +164,12 @@ mod tests {
                 pins: Arc::new(MockPinStore::default()),
                 prompts: Arc::new(MockPromptStore::default()),
                 tools: Arc::new(MockToolServerStore::default()),
+                files: Arc::new(MockFileStore::default()),
+                connections: Arc::new(MockConnectionStore::default()),
+                configs: Arc::new(MockConfigStore::default()),
+                groups: Arc::new(MockGroupStore::default()),
+                access_grants: Arc::new(MockAccessGrantStore::default()),
+                realtime: Arc::new(MockRealtimeHandle::default()),
             }),
             jwt_secret: "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!".into(),
             default_user_role: "pending".into(),

@@ -327,7 +327,11 @@ async fn update_admin_config(
 ) -> Result<Json<Value>, ServerError> {
     admin_guard(&state, &auth).await?;
     for (field, key, value) in validate_admin_config_update(&body)? {
-        state.stores.users.set_config(key, &value).await?;
+        state
+            .stores
+            .configs
+            .upsert(vec![(key.to_string(), value.clone())])
+            .await?;
         if field == "ENABLE_SIGNUP" {
             if let Some(enabled) = value.as_bool() {
                 state.signup_enabled.store(enabled, Ordering::SeqCst);
@@ -347,8 +351,8 @@ async fn load_admin_config(state: &AppState) -> Result<Map<String, Value>, Serve
     );
     let mut out = Map::new();
     for (field, key) in ADMIN_CONFIG_FIELDS {
-        let value = match state.stores.users.get_config(key).await? {
-            Some(stored) => stored,
+        let value = match state.stores.configs.get(key).await? {
+            Some(record) => record.value,
             None => defaults.get(field).cloned().unwrap_or(Value::Null),
         };
         out.insert(field.to_string(), value);

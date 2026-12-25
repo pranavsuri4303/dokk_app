@@ -21,9 +21,10 @@ use crate::completions::providers::{
     Delta, Provider, ProviderError, ProviderModel, ProviderRequest,
 };
 use crate::infra::{
-    MockApiKeyStore, MockChatStore, MockCredentialStore, MockFolderStore, MockMessageStore,
-    MockModelStore, MockPinStore, MockPromptStore, MockSessionStore, MockToolServerStore,
-    MockUserStore,
+    MockAccessGrantStore, MockApiKeyStore, MockChatStore, MockConfigStore, MockConnectionStore,
+    MockCredentialStore, MockFileStore, MockFolderStore, MockGroupStore, MockMessageStore,
+    MockModelStore, MockPinStore, MockPromptStore, MockRealtimeHandle, MockSessionStore,
+    MockToolServerStore, MockUserStore,
 };
 use crate::store::ModelRecord;
 
@@ -81,6 +82,12 @@ fn test_app_with_provider(deltas: Vec<Delta>) -> TestApp {
             pins: Arc::new(MockPinStore::default()),
             prompts: Arc::new(MockPromptStore::default()),
             tools: Arc::new(MockToolServerStore::default()),
+            files: Arc::new(MockFileStore::default()),
+            connections: Arc::new(MockConnectionStore::default()),
+            configs: Arc::new(MockConfigStore::default()),
+            groups: Arc::new(MockGroupStore::default()),
+            access_grants: Arc::new(MockAccessGrantStore::default()),
+            realtime: Arc::new(MockRealtimeHandle::default()),
         }),
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),
@@ -372,6 +379,12 @@ async fn provider_error_maps_to_downstream() {
             pins: Arc::new(MockPinStore::default()),
             prompts: Arc::new(MockPromptStore::default()),
             tools: Arc::new(MockToolServerStore::default()),
+            files: Arc::new(MockFileStore::default()),
+            connections: Arc::new(MockConnectionStore::default()),
+            configs: Arc::new(MockConfigStore::default()),
+            groups: Arc::new(MockGroupStore::default()),
+            access_grants: Arc::new(MockAccessGrantStore::default()),
+            realtime: Arc::new(MockRealtimeHandle::default()),
         }),
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),

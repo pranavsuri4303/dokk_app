@@ -281,7 +281,7 @@ impl AccessGrantStore for PgAccessGrantStore {
         let sql = format!("SELECT {GRANT_COLS} FROM access_grants WHERE resource_type = $1 AND resource_id = $2 ORDER BY created_at, id");
         let rows = sqlx::query_as::<_, AccessGrantRow>(AssertSqlSafe(sql))
             .bind(resource_type)
-            .bind(resource_id)
+            .bind(resource_id.to_string())
             .fetch_all(&self.pool)
             .await
             .map_err(db_err)?;
@@ -298,7 +298,7 @@ impl AccessGrantStore for PgAccessGrantStore {
         let mut tx = self.pool.begin().await.map_err(db_err)?;
         sqlx::query("DELETE FROM access_grants WHERE resource_type = $1 AND resource_id = $2")
             .bind(resource_type)
-            .bind(resource_id)
+            .bind(resource_id.to_string())
             .execute(&mut *tx)
             .await
             .map_err(db_err)?;
@@ -309,7 +309,7 @@ impl AccessGrantStore for PgAccessGrantStore {
             sqlx::query("INSERT INTO access_grants (id, resource_type, resource_id, principal_type, principal_id, permission, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)")
                 .bind(id)
                 .bind(resource_type)
-                .bind(resource_id)
+                .bind(resource_id.to_string())
                 .bind(&input.principal_type)
                 .bind(&input.principal_id)
                 .bind(&input.permission)

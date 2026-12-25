@@ -66,7 +66,7 @@ impl From<GroupSummaryRow> for GroupSummary {
 pub struct AccessGrantRow {
     pub id: Uuid,
     pub resource_type: String,
-    pub resource_id: Uuid,
+    pub resource_id: String,
     pub principal_type: String,
     pub principal_id: String,
     pub permission: String,
@@ -78,7 +78,7 @@ impl From<AccessGrantRow> for AccessGrantRecord {
         Self {
             id: r.id,
             resource_type: r.resource_type,
-            resource_id: r.resource_id,
+            resource_id: r.resource_id.parse().unwrap_or_default(),
             principal_type: r.principal_type,
             principal_id: r.principal_id,
             permission: r.permission,

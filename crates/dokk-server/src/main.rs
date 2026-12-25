@@ -11,9 +11,12 @@ use dokk_server::app::{build_router, AppState, StoreSet};
 use dokk_server::completions::providers::{OllamaProvider, OpenAiProvider, Provider};
 use dokk_server::config;
 use dokk_server::infra::{
-    PgApiKeyStore, PgChatStore, PgCredentialStore, PgFolderStore, PgMessageStore, PgModelStore,
+    PgAccessGrantStore, PgApiKeyStore, PgChatStore, PgConfigStore, PgConnectionStore,
+    PgCredentialStore, PgFileStore, PgFolderStore, PgGroupStore, PgMessageStore, PgModelStore,
     PgPinStore, PgPromptStore, PgSessionStore, PgToolServerStore, PgUserStore,
 };
+use dokk_server::realtime::{build_socket_io, RealtimeContext};
+use dokk_server::store::ConfigStore;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tokio::signal;
@@ -55,28 +58,57 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         cfg.ollama_base_url.clone(),
     ));
 
+    let users = Arc::new(PgUserStore::new(pool.clone()));
+    let credentials = Arc::new(PgCredentialStore::new(pool.clone()));
+    let sessions = Arc::new(PgSessionStore::new(pool.clone()));
+    let chats = Arc::new(PgChatStore::new(pool.clone()));
+    let configs = Arc::new(PgConfigStore::new(pool.clone()));
+
+    // Realtime mount built from the stores it needs; its broadcast handle
+    // becomes the StoreSet field so handlers can emit socket events.
+    let mount = build_socket_io(RealtimeContext {
+        users: users.clone(),
+        credentials: credentials.clone(),
+        sessions: sessions.clone(),
+        chats: chats.clone(),
+        jwt_secret: cfg.jwt_secret.clone(),
+    });
+
+    // Persisted signup gate wins over the env default (configs lane).
+    let signup_enabled = match configs.get_signup_enabled().await? {
+        Some(persisted) => persisted,
+        None => cfg.enable_signup,
+    };
+
     let state = AppState {
         stores: Arc::new(StoreSet {
-            users: Arc::new(PgUserStore::new(pool.clone())),
-            credentials: Arc::new(PgCredentialStore::new(pool.clone())),
-            sessions: Arc::new(PgSessionStore::new(pool.clone())),
+            users,
+            credentials,
+            sessions,
             api_keys: Arc::new(PgApiKeyStore::new(pool.clone())),
-            chats: Arc::new(PgChatStore::new(pool.clone())),
+            chats,
             folders: Arc::new(PgFolderStore::new(pool.clone())),
             messages: Arc::new(PgMessageStore::new(pool.clone())),
             models: Arc::new(PgModelStore::new(pool.clone())),
             pins: Arc::new(PgPinStore::new(pool.clone())),
             prompts: Arc::new(PgPromptStore::new(pool.clone())),
             tools: Arc::new(PgToolServerStore::new(pool.clone())),
+            files: Arc::new(PgFileStore::new(pool.clone())),
+            connections: Arc::new(PgConnectionStore::new(pool.clone())),
+            configs,
+            groups: Arc::new(PgGroupStore::new(pool.clone())),
+            access_grants: Arc::new(PgAccessGrantStore::new(pool.clone())),
+            realtime: mount.handle,
         }),
         jwt_secret: cfg.jwt_secret.clone(),
         default_user_role: cfg.default_user_role.clone(),
-        signup_enabled: Arc::new(std::sync::atomic::AtomicBool::new(cfg.enable_signup)),
+        signup_enabled: Arc::new(std::sync::atomic::AtomicBool::new(signup_enabled)),
         openai_provider,
         ollama_provider: Some(ollama),
     };
 
-    let router = build_router(state);
+    // Socket.IO layer intercepts /ws/socket.io (contract realtime.json).
+    let router = build_router(state).layer(mount.layer);
     let addr: SocketAddr = cfg.bind.parse()?;
     info!(%addr, "listening");
 

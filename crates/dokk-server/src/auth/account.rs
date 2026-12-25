@@ -164,6 +164,8 @@ pub async fn signup(
         state
             .signup_enabled
             .store(false, std::sync::atomic::Ordering::SeqCst);
+        // Persist the gate (configs lane) so restarts keep signup disabled.
+        state.stores.configs.set_signup_enabled(false).await?;
     }
 
     let (access, refresh, _sid) = issue_browser_session(&state, &user, version).await?;

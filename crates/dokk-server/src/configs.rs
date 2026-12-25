@@ -8,6 +8,8 @@ mod app_config_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
+mod flow_more_tests;
+#[cfg(test)]
 mod flow_tests;
 pub mod routes;
 pub mod sections;

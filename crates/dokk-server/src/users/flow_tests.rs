@@ -26,9 +26,8 @@ use crate::infra::{
     MockApiKeyStore, MockChatStore, MockCredentialStore, MockFolderStore, MockMessageStore,
     MockModelStore, MockPinStore, MockSessionStore, MockUserStore, PgUserStore,
 };
-use crate::store::users::UserUpdate;
+use crate::store::{users::UserUpdate, ConfigStore};
 use crate::store::{CredentialStore, UserRecord, UserStore};
-use crate::users::routes::router;
 
 const SECRET: &str = "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!";
 const CONFIG_URI: &str = "/api/v1/auths/admin/config";
@@ -65,6 +64,14 @@ fn harness() -> Harness {
             messages: Arc::new(MockMessageStore::default()),
             models: Arc::new(MockModelStore::default()),
             pins: Arc::new(MockPinStore::default()),
+            files: Arc::new(crate::infra::MockFileStore::default()),
+            connections: Arc::new(crate::infra::MockConnectionStore::default()),
+            configs: Arc::new(crate::infra::MockConfigStore::default()),
+            groups: Arc::new(crate::infra::MockGroupStore::default()),
+            access_grants: Arc::new(crate::infra::MockAccessGrantStore::default()),
+            realtime: Arc::new(crate::infra::MockRealtimeHandle::default()),
+            prompts: Arc::new(crate::infra::MockPromptStore::default()),
+            tools: Arc::new(crate::infra::MockToolServerStore::default()),
         }),
         jwt_secret: SECRET.into(),
         default_user_role: "pending".into(),
@@ -72,7 +79,7 @@ fn harness() -> Harness {
         openai_provider: None,
         ollama_provider: None,
     };
-    let app = build_router(state.clone()).merge(router().with_state(state));
+    let app = build_router(state);
     Harness {
         app,
         users,
@@ -375,9 +382,13 @@ async fn pg_user_admin_store_roundtrip() {
     let restored = store.update_user(a, restore).await.unwrap().unwrap();
     assert!(restored.archived_at.is_none());
     let key = format!("test.users.{}", Uuid::now_v7());
-    assert!(store.get_config(&key).await.unwrap().is_none());
-    store.set_config(&key, &json!({"on": true})).await.unwrap();
-    let stored = store.get_config(&key).await.unwrap().unwrap();
+    let configs = crate::infra::PgConfigStore::new(pool.clone());
+    assert!(configs.get(&key).await.unwrap().is_none());
+    configs
+        .upsert(vec![(key.clone(), json!({"on": true}))])
+        .await
+        .unwrap();
+    let stored = configs.get(&key).await.unwrap().unwrap().value;
     assert_eq!(stored, json!({"on": true}));
     assert!(store.delete_user(a).await.unwrap());
     assert!(store.get_admin_user(a).await.unwrap().is_none());

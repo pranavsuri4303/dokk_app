@@ -2,24 +2,36 @@
 #![allow(missing_docs)]
 //! live in [`crate::infra`]; mock stores for unit tests live there too.
 
+pub mod access_grants;
 pub mod api_keys;
 pub mod chats;
+pub mod configs;
+pub mod connections;
 pub mod credentials;
+pub mod files;
 pub mod folders;
+pub mod groups;
 pub mod models;
 pub mod pins;
 pub mod prompts;
+pub mod realtime;
 pub mod sessions;
 pub mod tools;
 pub mod users;
 
+pub use access_grants::{normalize_grants, AccessGrantInput, AccessGrantRecord, AccessGrantStore};
 pub use api_keys::{ApiKeyRecord, ApiKeyStore};
 pub use chats::{ChatListParams, ChatRecord, ChatStore, History, MessageRecord, MessageStore};
+pub use configs::{ConfigRecord, ConfigStore};
+pub use connections::{ConnectionRecord, ConnectionStore};
 pub use credentials::{CredentialRecord, CredentialStore};
+pub use files::{ContentStatus, FileRecord, FileStore};
 pub use folders::{FolderRecord, FolderStore};
+pub use groups::{GroupRecord, GroupStore, GroupSummary, GroupUpdate};
 pub use models::{ModelRecord, ModelStore};
 pub use pins::{PinRecord, PinStore};
 pub use prompts::{PromptHistoryRecord, PromptRecord, PromptStore};
+pub use realtime::{RealtimeHandle, SequenceAllocator};
 pub use sessions::{SessionRecord, SessionStore};
 pub use tools::{ToolServerPatch, ToolServerRecord, ToolServerStore};
 pub use users::{UserRecord, UserStore};

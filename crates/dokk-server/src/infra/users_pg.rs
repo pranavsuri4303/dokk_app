@@ -2,7 +2,6 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -164,28 +163,6 @@ impl UserStore for PgUserStore {
             .await
             .map_err(|e| db(&e))?;
         Ok(res.rows_affected() > 0)
-    }
-
-    async fn get_config(&self, key: &str) -> Result<Option<Value>, ServerError> {
-        let row: Option<(Value,)> = sqlx::query_as("SELECT value FROM config WHERE key = $1")
-            .bind(key)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|e| db(&e))?;
-        Ok(row.map(|(value,)| value))
-    }
-
-    async fn set_config(&self, key: &str, value: &Value) -> Result<(), ServerError> {
-        sqlx::query(
-            "INSERT INTO config (key, value, updated_at) VALUES ($1, $2, now())
-             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
-        )
-        .bind(key)
-        .bind(value)
-        .execute(&self.pool)
-        .await
-        .map_err(|e| db(&e))?;
-        Ok(())
     }
 }
 

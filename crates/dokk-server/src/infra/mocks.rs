@@ -4,7 +4,6 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use serde_json::Value;
 use std::collections::HashMap;
 use tokio::sync::Mutex as AsyncMutex;
 use uuid::Uuid;
@@ -17,7 +16,6 @@ use crate::store::{UserRecord, UserStore};
 pub struct MockUserStore {
     users: AsyncMutex<HashMap<Uuid, UserRecord>>,
     archived: AsyncMutex<HashMap<Uuid, DateTime<Utc>>>,
-    config: AsyncMutex<HashMap<String, Value>>,
 }
 
 impl MockUserStore {
@@ -154,17 +152,5 @@ impl UserStore for MockUserStore {
     async fn delete_user(&self, id: Uuid) -> Result<bool, ServerError> {
         self.archived.lock().await.remove(&id);
         Ok(self.users.lock().await.remove(&id).is_some())
-    }
-
-    async fn get_config(&self, key: &str) -> Result<Option<Value>, ServerError> {
-        Ok(self.config.lock().await.get(key).cloned())
-    }
-
-    async fn set_config(&self, key: &str, value: &Value) -> Result<(), ServerError> {
-        self.config
-            .lock()
-            .await
-            .insert(key.to_string(), value.clone());
-        Ok(())
     }
 }
