@@ -1,0 +1,3 @@
+# Lane ownership mapping (docs/agents/). Frozen shared files are integrator-only
+# (R1/R2); domain files follow the lane owners in docs/agents/_invariants.md.
+*                          @pranavsuri4303
