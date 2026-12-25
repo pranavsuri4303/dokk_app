@@ -130,6 +130,10 @@ land here instead of inflating code comments or review prose (user directive
   (`macos-unit`, `macos-snapshot`, `ios-unit`) with clear test reporting.
 - **Trigger:** after TD-10 sidebar fix; apple infra lane.
 - **Owner:** swift-apple lane.
+- **Deferred (2026-12-25):** the `macos-snapshot` CI job is removed — SwiftUI
+  offscreen snapshot references are environment-specific (rendered on macOS 26.5,
+  diverge on macos-latest runners). Snapshot tests remain a local-only gate.
+  Re-enable once references are CI-generated or rendering is deterministic.
 
 ## TD-12 — Xcode projects for Mac + iOS (openable in Xcode)
 
