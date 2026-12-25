@@ -3,7 +3,7 @@ options:
   bundleIdPrefix: app.dokk
   createIntermediateGroups: true
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "26.0"
   developmentLanguage: en
   xcodeVersion: "26.0"
 packages:
@@ -30,8 +30,9 @@ targets:
     sources:
       - path: macOS/DokkMacApp.swift
       - path: macOS/DokkMacView.swift
-    resources:
       - path: macOS/Resources/Fonts
+        type: folder
+        buildPhase: resources
     info:
       path: macOS/Info.plist
       properties:
@@ -40,7 +41,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
-        LSMinimumSystemVersion: "14.0"
+        LSMinimumSystemVersion: "26.0"
         NSHighResolutionCapable: true
         NSPrincipalClass: NSApplication
     settings:

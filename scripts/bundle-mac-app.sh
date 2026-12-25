@@ -13,7 +13,7 @@ BUNDLE_ID="app.dokk.mac"          # keep stable: Keychain ACLs bind to this bund
 EXECUTABLE="DokkMac"              # must match Package.swift executable product/target
 VERSION="${DOKK_VERSION:-0.1.0}"
 BUILD_NUMBER="${DOKK_BUILD:-1}"
-MIN_MACOS="14.0"
+MIN_MACOS="26.0"
 CODESIGN_IDENTITY="${DOKK_CODESIGN_IDENTITY:--}"   # "-" = ad-hoc; set a stable cert to avoid Keychain re-prompts
 CONFIG="${DOKK_APP_CONFIG:-release}"   # debug = demo/dev app (DEBUG-only conveniences active)
 OUT="build/${APP_NAME}.app"
@@ -40,14 +40,22 @@ mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 cp "$BIN" "$OUT/Contents/MacOS/${EXECUTABLE}"
 chmod +x "$OUT/Contents/MacOS/${EXECUTABLE}"
 
-# 2. SwiftPM resource bundles. VERIFIED with Swift 6.3.3: the generated
-#    resource_bundle_accessor looks in Bundle.main.bundleURL/<Pkg>_<Target>.bundle
-#    == the .app ROOT (NOT Contents/Resources). Copy to the root.
-shopt -s nullglob
-for bundle in "$BIN_DIR"/*.bundle; do
-    cp -R "$bundle" "$OUT/"
-done
-shopt -u nullglob
+# 2. Fonts belong in Contents/Resources so codesign --strict can seal the bundle.
+#    SwiftPM emits *.bundle next to the binary; do not copy those bundles to the
+#    .app root. App code loads Fonts/ via DokkFontRegistration, not Bundle.module.
+mkdir -p "$OUT/Contents/Resources/Fonts"
+FONT_SRC=""
+if [[ -d "$BIN_DIR/DokkApple_DokkMac.bundle/Fonts" ]]; then
+    FONT_SRC="$BIN_DIR/DokkApple_DokkMac.bundle/Fonts"
+elif [[ -d apple/macOS/Resources/Fonts ]]; then
+    FONT_SRC="apple/macOS/Resources/Fonts"
+fi
+[[ -n "$FONT_SRC" ]] || { echo "error: bundled fonts not found" >&2; exit 1; }
+cp "$FONT_SRC/"*.ttf "$OUT/Contents/Resources/Fonts/"
+[[ -f "$OUT/Contents/Resources/Fonts/JetBrainsMono-Regular.ttf" ]] \
+    || { echo "error: JetBrainsMono-Regular.ttf missing from app Resources" >&2; exit 1; }
+[[ -f "$OUT/Contents/Resources/Fonts/JetBrainsMono-Bold.ttf" ]] \
+    || { echo "error: JetBrainsMono-Bold.ttf missing from app Resources" >&2; exit 1; }
 
 # 3. Optional icon placeholder (skip if assets/AppIcon.icns absent)
 ICON_KEY=""

@@ -10,15 +10,14 @@
 //
 // Tools 5.9 compiles every target in Swift-5 language mode by default, which
 // keeps strict-concurrency rules from breaking the build while generated
-// UniFFI bindings settle. @Observable is available in Swift 5.9 (iOS 17+ /
-// macOS 14+).
+// UniFFI bindings settle. Floors are macOS 26.0 and iOS 26.0.
 import PackageDescription
 
 let package = Package(
     name: "DokkApple",
     platforms: [
-        .macOS(.v14),
-        .iOS(.v17),
+        .macOS("26.0"),
+        .iOS("26.0"),
     ],
     products: [
         .library(name: "DokkCore", targets: ["DokkCore"]),

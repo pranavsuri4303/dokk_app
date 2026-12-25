@@ -7,6 +7,7 @@
     disabled = false,
     type = 'text',
     invalid = false,
+    size = 'sm',
     id = '',
     name = '',
     ariaLabel = '',
@@ -21,6 +22,7 @@
     disabled?: boolean;
     type?: 'text' | 'email' | 'password' | 'search' | 'url' | 'number';
     invalid?: boolean;
+    size?: 'xs' | 'sm' | 'md' | 'lg';
     id?: string;
     name?: string;
     ariaLabel?: string;
@@ -32,7 +34,7 @@
   } = $props();
 </script>
 
-<div class="dokk-input-wrap" data-invalid={invalid} data-disabled={disabled}>
+<div class="dokk-input-wrap" data-invalid={invalid} data-disabled={disabled} data-size={size}>
   <input
     class="dokk-input"
     {id}
@@ -55,14 +57,35 @@
   .dokk-input-wrap {
     display: flex;
     align-items: center;
-    height: var(--dokk-component-input-height);
-    padding: 0 var(--dokk-component-input-padding-x);
+    width: 100%;
+    height: var(--dokk-controlSize-sm-height);
+    padding: 0 var(--dokk-controlSize-sm-padding-x);
     border-radius: var(--dokk-radius-md);
     border: var(--dokk-borderWidth-thin) solid var(--dokk-comp-input-border);
     background: var(--dokk-comp-input-bg);
     transition:
       border-color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard),
       box-shadow var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard);
+  }
+
+  .dokk-input-wrap[data-size='xs'] {
+    height: var(--dokk-controlSize-xs-height);
+    padding: 0 var(--dokk-controlSize-xs-padding-x);
+  }
+
+  .dokk-input-wrap[data-size='sm'] {
+    height: var(--dokk-controlSize-sm-height);
+    padding: 0 var(--dokk-controlSize-sm-padding-x);
+  }
+
+  .dokk-input-wrap[data-size='md'] {
+    height: var(--dokk-controlSize-md-height);
+    padding: 0 var(--dokk-controlSize-md-padding-x);
+  }
+
+  .dokk-input-wrap[data-size='lg'] {
+    height: var(--dokk-controlSize-lg-height);
+    padding: 0 var(--dokk-controlSize-lg-padding-x);
   }
 
   .dokk-input-wrap:focus-within {

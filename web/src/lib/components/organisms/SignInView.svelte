@@ -17,13 +17,15 @@
     error,
     onsignin,
     onsignup,
-    onclearerror
+    onclearerror,
+    providers
   }: {
     status: AuthStatus;
     error: string | null;
     onsignin: (email: string, password: string) => Promise<void>;
     onsignup: (email: string, name: string, password: string) => Promise<void>;
     onclearerror: () => void;
+    providers?: import('svelte').Snippet;
   } = $props();
 
   let mode = $state<'signIn' | 'signUp'>('signIn');
@@ -177,6 +179,7 @@
             id="dokk-auth-email"
             name="email"
             type="email"
+            size="md"
             bind:value={email}
             placeholder="you@example.com"
             autocomplete="email"
@@ -200,6 +203,7 @@
               id="dokk-auth-name"
               name="name"
               type="text"
+              size="md"
               bind:value={name}
               placeholder="Your name"
               autocomplete="name"
@@ -223,6 +227,7 @@
             id="dokk-auth-password"
             name="password"
             type="password"
+            size="md"
             bind:value={password}
             placeholder={mode === 'signIn' ? 'Your password' : 'At least 8 characters'}
             autocomplete={mode === 'signIn' ? 'current-password' : 'new-password'}
@@ -247,7 +252,7 @@
         <Button
           type="submit"
           variant="primary"
-          size="lg"
+          size="md"
           fullWidth
           loading={pending}
           disabled={pending}
@@ -255,6 +260,12 @@
           {submitLabel}
         </Button>
       </form>
+
+      {#if providers}
+        <div class="dokk-signin__providers">
+          {@render providers()}
+        </div>
+      {/if}
     </div>
   </Card>
 </main>
@@ -315,7 +326,7 @@
 
   .dokk-signin__mode {
     flex: 1;
-    height: var(--dokk-component-button-height);
+    height: var(--dokk-controlSize-md-height);
     border: none;
     border-radius: var(--dokk-radius-sm);
     background: transparent;
@@ -389,5 +400,12 @@
     margin: 0;
     font: var(--dokk-style-caption);
     color: var(--dokk-semantic-onSurfaceMuted);
+  }
+
+  .dokk-signin__providers {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dokk-spacing-sm);
+    width: 100%;
   }
 </style>

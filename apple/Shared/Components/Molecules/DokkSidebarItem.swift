@@ -2,7 +2,7 @@ import SwiftUI
 
 public struct DokkSidebarItem: View {
     private let title: String
-    private let systemImage: String
+    private let icon: DokkIconName
     private let isSelected: Bool
     private let isCompact: Bool
     private let badge: String?
@@ -15,14 +15,14 @@ public struct DokkSidebarItem: View {
 
     public init(
         _ title: String,
-        systemImage: String,
+        icon: DokkIconName,
         isSelected: Bool = false,
         isCompact: Bool = false,
         badge: String? = nil,
         action: @escaping () -> Void
     ) {
         self.title = title
-        self.systemImage = systemImage
+        self.icon = icon
         self.isSelected = isSelected
         self.isCompact = isCompact
         self.badge = badge
@@ -39,12 +39,7 @@ public struct DokkSidebarItem: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: DokkTheme.Spacing.sm) {
-                Image(systemName: systemImage)
-                    .font(.dokkBody)
-                    .frame(
-                        width: DokkTheme.IconSize.md,
-                        height: DokkTheme.IconSize.md
-                    )
+                DokkIcon(icon, size: DokkTheme.IconSize.md, color: foregroundColor)
 
                 if !isCompact {
                     Text(title)

@@ -12,9 +12,9 @@ PRODUCT="DokkiOS"                                  # SwiftPM executable product 
 BUNDLE_ID="app.dokk.ios"
 VERSION="${DOKK_VERSION:-0.1.0}"
 BUILD_NUMBER="${DOKK_BUILD:-1}"
-TRIPLE="arm64-apple-ios17.0-simulator"
+TRIPLE="arm64-apple-ios26.0-simulator"
 SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
-MIN_IOS="17.0"
+MIN_IOS="26.0"
 OUT="build/DokkiOS-sim.app"
 
 command -v swift >/dev/null 2>&1 || { echo "error: swift not found (install Xcode CLT)" >&2; exit 1; }
@@ -33,17 +33,24 @@ BIN_DIR="$(cd apple && swift build -c debug --product "${PRODUCT}" --triple "${T
 BIN="${BIN_DIR}/${PRODUCT}"
 [[ -x "$BIN" ]] || { echo "error: missing simulator binary at $BIN" >&2; exit 1; }
 
-# Flat iOS bundle (binary + Info.plist + resource bundles at app root)
+# Flat iOS bundle (binary + Info.plist + fonts at app root)
 rm -rf "$OUT"
-mkdir -p "$OUT"
+mkdir -p "$OUT/Fonts"
 
 cp "$BIN" "$OUT/${PRODUCT}"
 
-shopt -s nullglob
-for bundle in "$BIN_DIR"/*.bundle; do
-    cp -R "$bundle" "$OUT/"
-done
-shopt -u nullglob
+FONT_SRC=""
+if [[ -d "$BIN_DIR/DokkApple_DokkiOS.bundle/Fonts" ]]; then
+    FONT_SRC="$BIN_DIR/DokkApple_DokkiOS.bundle/Fonts"
+elif [[ -d apple/iOS/Resources/Fonts ]]; then
+    FONT_SRC="apple/iOS/Resources/Fonts"
+fi
+[[ -n "$FONT_SRC" ]] || { echo "error: bundled fonts not found" >&2; exit 1; }
+cp "$FONT_SRC/"*.ttf "$OUT/Fonts/"
+[[ -f "$OUT/Fonts/JetBrainsMono-Regular.ttf" ]] \
+    || { echo "error: JetBrainsMono-Regular.ttf missing from sim app" >&2; exit 1; }
+[[ -f "$OUT/Fonts/JetBrainsMono-Bold.ttf" ]] \
+    || { echo "error: JetBrainsMono-Bold.ttf missing from sim app" >&2; exit 1; }
 
 cat > "$OUT/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -74,5 +81,6 @@ plutil -lint "$OUT/Info.plist" >/dev/null
 # (-34018 ad-hoc). DEBUG sim builds use FileSessionStore behind the
 # DokkSessionStore seam instead of the Keychain.
 codesign --force --sign - --timestamp=none "$OUT"
+codesign --verify --deep --strict "$OUT"
 
 echo "==> ${OUT}"

@@ -102,7 +102,7 @@
         {#each chats as chat (chat.id)}
           <SidebarItem
             label={chat.title}
-            icon="💬"
+            icon="chat"
             active={chat.id === activeChatId}
             muted={!sidebar.expanded}
             onclick={() => onselectchat?.(chat.id)}
@@ -116,16 +116,16 @@
     <Divider />
 
     <section class="dokk-sidebar__footer">
-      <SidebarItem label="Settings" icon="⚙" muted={!sidebar.expanded} />
+      <SidebarItem label="Settings" icon="settings" muted={!sidebar.expanded} />
       <SidebarItem
         label={userName || 'User'}
-        icon="👤"
+        icon="user"
         muted={!sidebar.expanded}
       />
       {#if onsignout}
         <SidebarItem
           label="Sign out"
-          icon="⏻"
+          icon="logOut"
           muted={!sidebar.expanded}
           onclick={() => onsignout?.()}
         />

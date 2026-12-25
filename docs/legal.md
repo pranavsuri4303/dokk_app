@@ -4,6 +4,10 @@ Status: revised 2026-12-24 by operator directive (Dokk is open source under
 MIT). Supersedes the 2026-12-23 personal-use declaration and its 50-user
 gate. Engineering record, not legal advice.
 
+## Vendored agent skills
+
+`.agents/skills/svelte-core-bestpractices` and `.agents/skills/svelte-code-writer` are copied from `sveltejs/ai-tools` under MIT. Each skill directory keeps the upstream LICENSE.
+
 ## Dokk license
 
 Dokk is **open source under the MIT license** (`LICENSE` at repo root,
@@ -50,6 +54,17 @@ OWUI license terms (`vendor/open-webui/LICENSE`, "Open WebUI License"):
   code; its terms apply to the hosted service only.
 - Mac Ollama, Tailscale, model-provider APIs: separate services with their
   own terms; not relicensed by this file.
+
+## Bits UI
+
+- **bits-ui** (`web` dependency): MIT, copyright Hunter Johnston. Headless primitives for dialog, select, tabs, and menus. Dokk keeps its own token styling.
+
+## Bundled icons (Lucide)
+
+- **Lucide** (`design/icons/lucide/`, catalog `design/icons/catalog.json`):
+  ISC, copyright Lucide Icons and Contributors. Feather-derived glyphs also
+  carry the Cole Bemis MIT notice. Full text in `design/icons/LICENSE.lucide`.
+  Web and Apple render the same vendored SVGs through `scripts/gen-icons.py`.
 
 ## Bundled fonts (OFL)
 

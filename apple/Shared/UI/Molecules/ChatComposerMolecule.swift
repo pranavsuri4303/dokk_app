@@ -76,8 +76,7 @@ public struct ChatComposerMolecule: View {
     @ViewBuilder
     private var stopButton: some View {
         let base = Button(action: stopAction) {
-            Image(systemName: "stop.circle.fill")
-                .font(.dokkTitle)
+            DokkIcon(.stop, size: DokkTheme.IconSize.lg, color: DokkTheme.Palette.accent)
         }
         .buttonStyle(.plain)
         .foregroundStyle(DokkTheme.Palette.accent)
@@ -93,8 +92,7 @@ public struct ChatComposerMolecule: View {
     @ViewBuilder
     private var sendButton: some View {
         let base = Button(action: sendAction) {
-            Image(systemName: "arrow.up.circle.fill")
-                .font(.dokkTitle)
+            DokkIcon(.send, size: DokkTheme.IconSize.lg, color: DokkTheme.Palette.accent)
         }
         .buttonStyle(.plain)
         .foregroundStyle(DokkTheme.Palette.accent)

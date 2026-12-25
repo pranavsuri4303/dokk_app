@@ -5,6 +5,11 @@
         var body: some View {
             GallerySection("Buttons") {
                 VStack(alignment: .leading, spacing: DokkTheme.Spacing.sm) {
+                    HStack(spacing: DokkTheme.Spacing.sm) {
+                        ForEach(DokkControlSize.allCases, id: \.self) { size in
+                            DokkButton(size.rawValue, variant: .secondary, size: size) {}
+                        }
+                    }
                     ForEach(DokkButtonVariant.allCases, id: \.self) { variant in
                         HStack(spacing: DokkTheme.Spacing.sm) {
                             DokkButton("Default", variant: variant) {}

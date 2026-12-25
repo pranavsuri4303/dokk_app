@@ -31,38 +31,19 @@
     color: var(--dokk-semantic-onSurface);
   }
   .dokk-badge[data-variant='success'] {
-    background: var(--dokk-color-success-100);
-    color: var(--dokk-color-success-900);
+    background: var(--dokk-color-success-900);
+    color: var(--dokk-color-success-100);
   }
   .dokk-badge[data-variant='warning'] {
-    background: var(--dokk-color-warning-100);
-    color: var(--dokk-color-warning-900);
+    background: var(--dokk-color-warning-900);
+    color: var(--dokk-color-warning-100);
   }
   .dokk-badge[data-variant='danger'] {
-    background: var(--dokk-color-danger-100);
-    color: var(--dokk-color-danger-900);
+    background: var(--dokk-color-danger-900);
+    color: var(--dokk-color-danger-100);
   }
   .dokk-badge[data-variant='info'] {
-    background: var(--dokk-color-info-100);
-    color: var(--dokk-color-info-900);
-  }
-
-  @media (prefers-color-scheme: dark) {
-    .dokk-badge[data-variant='success'] {
-      background: var(--dokk-color-success-900);
-      color: var(--dokk-color-success-100);
-    }
-    .dokk-badge[data-variant='warning'] {
-      background: var(--dokk-color-warning-900);
-      color: var(--dokk-color-warning-100);
-    }
-    .dokk-badge[data-variant='danger'] {
-      background: var(--dokk-color-danger-900);
-      color: var(--dokk-color-danger-100);
-    }
-    .dokk-badge[data-variant='info'] {
-      background: var(--dokk-color-info-900);
-      color: var(--dokk-color-info-100);
-    }
+    background: var(--dokk-color-info-900);
+    color: var(--dokk-color-info-100);
   }
 </style>

@@ -10,5 +10,5 @@ mode=(lint --strict)
 [[ "${1:-}" == "--fix" ]] && mode=(format --in-place)
 
 find apple/Shared apple/Bridge apple/macOS apple/iOS apple/Tests apple/UITests \
-    -name '*.swift' -not -name 'DokkTheme.swift' -print0 \
+    -name '*.swift' -not -name 'DokkTheme.swift' -not -name 'DokkIconCatalog.swift' -print0 \
   | xargs -0 swift format "${mode[@]}"

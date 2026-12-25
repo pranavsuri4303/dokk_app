@@ -119,12 +119,12 @@
         @Test @MainActor
         func sidebarItem_allStates() {
             let view = VStack(alignment: .leading, spacing: DokkTheme.Spacing.xs) {
-                DokkSidebarItem("Default", systemImage: "bubble.left") {}
-                DokkSidebarItem("Hover", systemImage: "bubble.left") {}
+                DokkSidebarItem("Default", icon: .chat) {}
+                DokkSidebarItem("Hover", icon: .chat) {}
                     .environment(\.dokkSidebarItemGalleryHovering, true)
-                DokkSidebarItem("Selected", systemImage: "bubble.left", isSelected: true) {}
-                DokkSidebarItem("With badge", systemImage: "bubble.left", badge: "3") {}
-                DokkSidebarItem("Compact", systemImage: "bubble.left", isCompact: true) {}
+                DokkSidebarItem("Selected", icon: .chat, isSelected: true) {}
+                DokkSidebarItem("With badge", icon: .chat, badge: "3") {}
+                DokkSidebarItem("Compact", icon: .chat, isCompact: true) {}
             }
             .padding(DokkTheme.Spacing.lg)
             .background(DokkTheme.Palette.background)
@@ -163,13 +163,13 @@
         func emptyState_withAndWithoutAction() {
             let view = HStack(alignment: .top, spacing: DokkTheme.Spacing.lg) {
                 DokkEmptyState(
-                    systemImage: "bubble.left.and.bubble.right",
+                    icon: .chat,
                     title: "No chats yet",
                     message: "Start a conversation and it will appear here.",
                     actionLabel: "New Chat",
                     action: {})
                 DokkEmptyState(
-                    systemImage: "magnifyingglass",
+                    icon: .search,
                     title: "No matching chats",
                     message: "Try a different search.")
             }

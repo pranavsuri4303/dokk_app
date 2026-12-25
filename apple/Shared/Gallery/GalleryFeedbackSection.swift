@@ -15,7 +15,7 @@
         private var emptyStates: some View {
             HStack(alignment: .top, spacing: DokkTheme.Spacing.lg) {
                 DokkEmptyState(
-                    systemImage: "bubble.left.and.bubble.right",
+                    icon: .chat,
                     title: "No chats yet",
                     message: "Start a conversation and it will appear here.",
                     actionLabel: "New Chat",
@@ -24,7 +24,7 @@
                 .frame(maxWidth: DokkTheme.Layout.Content.maxWidth / 2, alignment: .leading)
 
                 DokkEmptyState(
-                    systemImage: "magnifyingglass",
+                    icon: .search,
                     title: "No matching chats",
                     message: "Try a different search."
                 )

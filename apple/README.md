@@ -2,7 +2,7 @@
 
 Swift package for the Apple apps: `DokkShared` (theme, bridge protocol, views,
 gallery), `DokkBridge`, `DokkMac` and `DokkiOS` platform roots. Build with
-`swift build` from this directory (macOS 14+ / iOS 17+, Swift 5 language mode).
+`swift build` from this directory (macOS 26+ / iOS 26+, Swift 5 language mode).
 SwiftPM is the CI build core; the Xcode projects are the IDE/dev surface.
 
 Design tokens come from `../design/tokens.json`; `apple/Shared/Theme/DokkTheme.swift`

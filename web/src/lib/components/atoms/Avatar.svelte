@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
+
   let {
     src = '',
     alt = '',
@@ -20,10 +22,7 @@
   {:else if initials}
     <span class="dokk-avatar__initials">{initials}</span>
   {:else}
-    <svg class="dokk-avatar__fallback" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4z" fill="currentColor" opacity="0.5" />
-      <path d="M12 14c-3.33 0-6 2.24-6 5v1h12v-1c0-2.76-2.67-5-6-5z" fill="currentColor" />
-    </svg>
+    <Icon name="user" size="md" />
   {/if}
   {#if online}
     <span class="dokk-avatar__online"></span>
@@ -69,11 +68,6 @@
   .dokk-avatar__initials {
     font: var(--dokk-style-bodyStrong);
     text-transform: uppercase;
-  }
-
-  .dokk-avatar__fallback {
-    width: 60%;
-    height: 60%;
   }
 
   .dokk-avatar__online {

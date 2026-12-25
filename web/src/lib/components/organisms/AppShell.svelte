@@ -1,5 +1,6 @@
 <script lang="ts">
   import Sidebar from './Sidebar.svelte';
+  import Icon from '../atoms/Icon.svelte';
   import { sidebar } from '$stores/sidebar.svelte';
 
   type ChatItem = {
@@ -55,9 +56,7 @@
       onclick={() => sidebar.toggleMobile()}
       aria-label="Open sidebar"
     >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="20" height="20">
-        <path d="M3 12h18M3 6h18M3 18h18" />
-      </svg>
+      <Icon name="menu" size="md" />
     </button>
     {@render children?.()}
   </main>

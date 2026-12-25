@@ -22,7 +22,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE = REPO_ROOT / "scripts" / "ui-atomicity-baseline.json"
 GLOBS = ("apple/Shared/**/*.swift", "apple/Bridge/**/*.swift",
          "apple/macOS/**/*.swift", "apple/iOS/**/*.swift")
-EXCLUDE = {"apple/Shared/Theme/DokkTheme.swift"}
+EXCLUDE = {
+    "apple/Shared/Theme/DokkTheme.swift",
+    "apple/Shared/Theme/DokkIconCatalog.swift",
+}
 EXCLUDE_PARTS = ("/Bindings/", "/.build/", "/Binaries/")
 
 ATTR_LINE = re.compile(r"^\s*@[\w.]+(?:\([^)]*\))?\s*$")

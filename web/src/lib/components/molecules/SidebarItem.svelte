@@ -1,7 +1,10 @@
 <script lang="ts">
+  import Icon from '../atoms/Icon.svelte';
+  import type { DokkIconName } from '$lib/icons/catalog';
+
   let {
     label,
-    icon = '',
+    icon,
     active = false,
     muted = false,
     href = '',
@@ -9,7 +12,7 @@
     onclick
   }: {
     label: string;
-    icon?: string;
+    icon?: DokkIconName;
     active?: boolean;
     muted?: boolean;
     href?: string;
@@ -29,7 +32,9 @@
     aria-current={active ? 'page' : undefined}
   >
     {#if icon}
-      <span class="dokk-sidebar-item__icon" aria-hidden="true">{icon}</span>
+      <span class="dokk-sidebar-item__icon" aria-hidden="true">
+        <Icon name={icon} size="sm" />
+      </span>
     {/if}
     <span class="dokk-sidebar-item__label">{label}</span>
     {#if badge}
@@ -47,7 +52,9 @@
     title={label}
   >
     {#if icon}
-      <span class="dokk-sidebar-item__icon" aria-hidden="true">{icon}</span>
+      <span class="dokk-sidebar-item__icon" aria-hidden="true">
+        <Icon name={icon} size="sm" />
+      </span>
     {/if}
     <span class="dokk-sidebar-item__label">{label}</span>
     {#if badge}
@@ -100,7 +107,6 @@
     width: var(--dokk-iconSize-md);
     height: var(--dokk-iconSize-md);
     flex-shrink: 0;
-    font-size: var(--dokk-font-size-headline);
   }
 
   .dokk-sidebar-item__label {

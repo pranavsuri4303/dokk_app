@@ -44,10 +44,14 @@ public struct DokkSidebar: View {
         List(selection: $selectedChatId) {
             Section("Recents") {
                 ForEach(filteredChats) { chat in
-                    Label(chat.title, systemImage: "bubble.left")
-                        .tag(chat.id)
-                        .lineLimit(1)
-                        .accessibilityLabel(chat.title)
+                    Label {
+                        Text(chat.title)
+                    } icon: {
+                        DokkIcon(.chat, size: DokkTheme.IconSize.sm)
+                    }
+                    .tag(chat.id)
+                    .lineLimit(1)
+                    .accessibilityLabel(chat.title)
                 }
             }
         }
@@ -57,10 +61,11 @@ public struct DokkSidebar: View {
     private var emptyOverlay: some View {
         if filteredChats.isEmpty {
             ContentUnavailableView {
-                Label(
-                    chats.isEmpty ? "No chats yet" : "No matching chats",
-                    systemImage: "bubble.left.and.bubble.right"
-                )
+                Label {
+                    Text(chats.isEmpty ? "No chats yet" : "No matching chats")
+                } icon: {
+                    DokkIcon(.chat, size: DokkTheme.IconSize.lg)
+                }
             } description: {
                 Text(chats.isEmpty ? "Start a new conversation." : "Try a different search.")
             }
@@ -70,7 +75,11 @@ public struct DokkSidebar: View {
     private var newChatToolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button(action: onNewChat) {
-                Label("New Chat", systemImage: "plus")
+                Label {
+                    Text("New Chat")
+                } icon: {
+                    DokkIcon(.plus, size: DokkTheme.IconSize.sm)
+                }
             }
             .accessibilityLabel("New chat")
         }
@@ -85,8 +94,11 @@ public struct DokkSidebar: View {
                 .lineLimit(1)
             Spacer()
             Button(action: onSignOut) {
-                Image(systemName: "rectangle.portrait.and.arrow.right")
-                    .foregroundStyle(DokkTheme.Palette.textSecondary)
+                DokkIcon(
+                    .logOut,
+                    size: DokkTheme.IconSize.md,
+                    color: DokkTheme.Palette.textSecondary
+                )
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Sign out")

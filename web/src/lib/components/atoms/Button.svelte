@@ -1,7 +1,7 @@
 <script lang="ts">
   let {
     variant = 'primary',
-    size = 'md',
+    size = 'sm',
     disabled = false,
     loading = false,
     fullWidth = false,
@@ -10,7 +10,7 @@
     children
   }: {
     variant?: 'primary' | 'secondary' | 'ghost' | 'destructive';
-    size?: 'sm' | 'md' | 'lg';
+    size?: 'xs' | 'sm' | 'md' | 'lg';
     disabled?: boolean;
     loading?: boolean;
     fullWidth?: boolean;
@@ -44,9 +44,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--dokk-spacing-sm);
-    height: var(--dokk-component-button-height);
-    padding: var(--dokk-component-button-padding-y) var(--dokk-component-button-padding-x);
+    gap: var(--dokk-spacing-xs);
+    height: var(--dokk-controlSize-sm-height);
+    padding: var(--dokk-controlSize-sm-padding-y) var(--dokk-controlSize-sm-padding-x);
     border-radius: var(--dokk-radius-md);
     border: none;
     cursor: pointer;
@@ -67,16 +67,28 @@
     width: 100%;
   }
 
-  .dokk-btn[data-size='sm'] {
-    height: calc(var(--dokk-component-button-height) * 0.75);
-    padding: 4px var(--dokk-spacing-md);
+  .dokk-btn[data-size='xs'] {
+    height: var(--dokk-controlSize-xs-height);
+    padding: var(--dokk-controlSize-xs-padding-y) var(--dokk-controlSize-xs-padding-x);
     font-size: var(--dokk-font-size-caption);
   }
 
+  .dokk-btn[data-size='sm'] {
+    height: var(--dokk-controlSize-sm-height);
+    padding: var(--dokk-controlSize-sm-padding-y) var(--dokk-controlSize-sm-padding-x);
+    font-size: var(--dokk-font-size-caption);
+  }
+
+  .dokk-btn[data-size='md'] {
+    height: var(--dokk-controlSize-md-height);
+    padding: var(--dokk-controlSize-md-padding-y) var(--dokk-controlSize-md-padding-x);
+    font-size: var(--dokk-font-size-body);
+  }
+
   .dokk-btn[data-size='lg'] {
-    height: calc(var(--dokk-component-button-height) * 1.25);
-    padding: 10px var(--dokk-spacing-xl);
-    font-size: var(--dokk-font-size-headline);
+    height: var(--dokk-controlSize-lg-height);
+    padding: var(--dokk-controlSize-lg-padding-y) var(--dokk-controlSize-lg-padding-x);
+    font-size: var(--dokk-font-size-body);
   }
 
   /* primary */

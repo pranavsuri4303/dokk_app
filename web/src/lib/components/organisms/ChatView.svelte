@@ -5,6 +5,7 @@
   import ChatBubble from '../molecules/ChatBubble.svelte';
   import Composer from '../molecules/Composer.svelte';
   import EmptyState from '../molecules/EmptyState.svelte';
+  import Select from '../molecules/Select.svelte';
   import type { AppMessage, ModelSummary } from '$lib/api/types';
 
   type ChatViewStatus = 'ready' | 'loading' | 'error';
@@ -68,10 +69,12 @@
     }
   }
 
-  function handleModelChange(event: Event) {
-    const target = event.currentTarget as HTMLSelectElement;
-    onmodelchange(target.value);
-  }
+  const modelOptions = $derived(
+    models.map((model) => ({
+      value: model.id,
+      label: model.name || model.id
+    }))
+  );
 </script>
 
 <section class="dokk-chat" aria-labelledby="dokk-chat-title">
@@ -87,18 +90,14 @@
         <Spinner size="sm" />
         <span class="sr-only">Loading models</span>
       {:else}
-        <label class="dokk-chat__model-label" for="dokk-model-select">Model</label>
-        <select
-          id="dokk-model-select"
-          class="dokk-chat__select"
+        <Select
           value={selectedModelId}
-          onchange={handleModelChange}
+          options={modelOptions}
+          placeholder="Model"
           disabled={streaming || models.length === 0}
-        >
-          {#each models as model (model.id)}
-            <option value={model.id}>{model.name || model.id}</option>
-          {/each}
-        </select>
+          ariaLabel="Model"
+          onchange={onmodelchange}
+        />
       {/if}
     </div>
   </header>
@@ -136,6 +135,9 @@
                 </span>
               {/if}
             </ChatBubble>
+            {#if streaming && message === messages[messages.length - 1] && message.role !== 'user' && message.content && !message.done}
+              <span class="dokk-chat__caret" aria-hidden="true"></span>
+            {/if}
           </li>
         {/each}
       </ol>
@@ -170,7 +172,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--dokk-spacing-md);
-    padding: var(--dokk-spacing-md) var(--dokk-spacing-xl);
+    padding: var(--dokk-spacing-sm) var(--dokk-spacing-xl);
     border-bottom: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surfaceContainerHigh);
   }
 
@@ -191,25 +193,9 @@
     flex-shrink: 0;
   }
 
-  .dokk-chat__model-label {
-    font: var(--dokk-style-caption);
-    color: var(--dokk-semantic-onSurfaceSecondary);
-  }
-
   .dokk-chat__model-error {
     font: var(--dokk-style-caption);
     color: var(--dokk-color-danger-400);
-  }
-
-  .dokk-chat__select {
-    height: var(--dokk-component-input-height);
-    max-width: 200px;
-    padding: 0 var(--dokk-spacing-sm);
-    border-radius: var(--dokk-radius-md);
-    border: var(--dokk-borderWidth-thin) solid var(--dokk-comp-input-border);
-    background: var(--dokk-comp-input-bg);
-    color: var(--dokk-comp-input-fg);
-    font: var(--dokk-style-body);
   }
 
   .dokk-chat__body {
@@ -222,7 +208,7 @@
   .dokk-chat__messages {
     display: flex;
     flex-direction: column;
-    gap: var(--dokk-spacing-md);
+    gap: var(--dokk-spacing-lg);
     list-style: none;
     margin: 0 auto;
     padding: 0;
@@ -233,6 +219,22 @@
   .dokk-chat__message {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dokk-chat__caret {
+    display: inline-block;
+    width: 7px;
+    height: 1em;
+    margin-top: var(--dokk-spacing-xs);
+    background: var(--dokk-semantic-onSurface);
+    animation: dokk-caret 1s steps(1) infinite;
+  }
+
+  @keyframes dokk-caret {
+    50% {
+      opacity: 0;
+    }
   }
 
   .dokk-chat__message :global(.dokk-chat-bubble__content) {

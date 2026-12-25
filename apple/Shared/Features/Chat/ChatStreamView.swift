@@ -92,8 +92,7 @@ public struct ChatStreamView: View {
                         .font(.dokkHeadline)
                         .foregroundStyle(DokkTheme.Palette.text)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(DokkTheme.Palette.accent)
+                    DokkIcon(.alertTriangle, size: DokkTheme.IconSize.md, color: DokkTheme.Palette.accent)
                 }
                 Text(message)
                     .font(.dokkBody)
@@ -149,9 +148,7 @@ public struct ChatStreamView: View {
         id _: String, name: String, detail _: String, completed: Bool
     ) -> some View {
         HStack(spacing: DokkTheme.Spacing.sm) {
-            Image(systemName: completed ? "wrench.fill" : "wrench")
-                .font(.dokkCaption)
-                .foregroundStyle(DokkTheme.Palette.accent)
+            DokkIcon(.wrench, size: DokkTheme.IconSize.sm, color: DokkTheme.Palette.accent)
             Text(name)
                 .font(.dokkBodyStrong)
                 .foregroundStyle(DokkTheme.Palette.text)
@@ -180,9 +177,7 @@ public struct ChatStreamView: View {
 
     private func citationRow(id _: String, title: String, url: String) -> some View {
         HStack(spacing: DokkTheme.Spacing.sm) {
-            Image(systemName: "doc.text.magnifyingglass")
-                .font(.dokkCaption)
-                .foregroundStyle(DokkTheme.Palette.accent)
+            DokkIcon(.fileText, size: DokkTheme.IconSize.sm, color: DokkTheme.Palette.accent)
             VStack(alignment: .leading, spacing: DokkTheme.Spacing.xs) {
                 Text(title)
                     .font(.dokkBodyStrong)
@@ -226,9 +221,7 @@ public struct ChatStreamView: View {
 
     private func errorRow(id _: String, message: String) -> some View {
         HStack(spacing: DokkTheme.Spacing.sm) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.dokkCaption)
-                .foregroundStyle(DokkTheme.Palette.accent)
+            DokkIcon(.alertTriangle, size: DokkTheme.IconSize.sm, color: DokkTheme.Palette.accent)
             Text(message)
                 .font(.dokkBody)
                 .foregroundStyle(DokkTheme.Palette.text)

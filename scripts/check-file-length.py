@@ -22,7 +22,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE = REPO_ROOT / "scripts" / "file-length-baseline.json"
 GLOBS = ("crates/**/*.rs", "apple/Shared/**/*.swift", "apple/Bridge/**/*.swift",
          "apple/macOS/**/*.swift", "apple/iOS/**/*.swift", "apple/Tests/**/*.swift")
-EXCLUDE = {"apple/Shared/Theme/DokkTheme.swift"}
+EXCLUDE = {
+    "apple/Shared/Theme/DokkTheme.swift",
+    "apple/Shared/Theme/DokkIconCatalog.swift",
+}
 EXCLUDE_PARTS = ("/target/", "/Bindings/", "/.build/", "/Binaries/")
 CAPS = {"rust": 400, "rust-test": 500, "swift-view": 200, "swift": 300}
 # A View conformance in a type/extension declaration makes it a view file.

@@ -1,20 +1,20 @@
 import SwiftUI
 
 public struct DokkEmptyState: View {
-    private let systemImage: String
+    private let icon: DokkIconName
     private let title: String
     private let message: String
     private let actionLabel: String?
     private let action: (() -> Void)?
 
     public init(
-        systemImage: String,
+        icon: DokkIconName,
         title: String,
         message: String,
         actionLabel: String? = nil,
         action: (() -> Void)? = nil
     ) {
-        self.systemImage = systemImage
+        self.icon = icon
         self.title = title
         self.message = message
         self.actionLabel = actionLabel
@@ -23,10 +23,11 @@ public struct DokkEmptyState: View {
 
     public var body: some View {
         VStack(spacing: Component.EmptyState.gap) {
-            Image(systemName: systemImage)
-                .font(.system(size: Component.EmptyState.iconSize))
-                .foregroundStyle(DokkTheme.Palette.accent)
-                .accessibilityHidden(true)
+            DokkIcon(
+                icon,
+                size: Component.EmptyState.iconSize,
+                color: DokkTheme.Palette.accent
+            )
 
             Text(title)
                 .font(.dokkHeadline)

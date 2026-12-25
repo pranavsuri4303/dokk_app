@@ -347,6 +347,30 @@ def load_tokens() -> dict:
                 check_ident("component color role", role, f"color.component.{mode}")
                 check_hex("component color", role, value, f"color.component.{mode}")
 
+    themes = color.get("themes")
+    if themes is not None:
+        if not isinstance(themes, dict) or len(themes) < 5:
+            fail("color.themes must define at least five named dark themes")
+        dark_roles = list(semantic["dark"].keys())
+        comp_roles = list(component_colors["dark"].keys()) if isinstance(component_colors, dict) else []
+        for theme_id, theme in themes.items():
+            check_ident("theme", theme_id, "color.themes")
+            if not isinstance(theme, dict):
+                fail(f"color.themes.{theme_id} must be an object")
+            label = theme.get("label")
+            if not isinstance(label, str) or not label:
+                fail(f"color.themes.{theme_id}.label must be a non-empty string")
+            theme_sem = theme.get("semantic")
+            theme_comp = theme.get("component")
+            if not isinstance(theme_sem, dict) or list(theme_sem.keys()) != dark_roles:
+                fail(f"color.themes.{theme_id}.semantic must match color.semantic.dark role names, in the same order")
+            if not isinstance(theme_comp, dict) or list(theme_comp.keys()) != comp_roles:
+                fail(f"color.themes.{theme_id}.component must match color.component.dark role names, in the same order")
+            for role, value in theme_sem.items():
+                check_hex("theme semantic color", role, value, f"color.themes.{theme_id}.semantic")
+            for role, value in theme_comp.items():
+                check_hex("theme component color", role, value, f"color.themes.{theme_id}.component")
+
     for family, scale in primitive.items():
         check_ident("primitive family", family, "color.primitive")
         if not isinstance(scale, dict) or not scale:
@@ -411,10 +435,27 @@ def load_tokens() -> dict:
 
     hit_target = tokens.get("hitTarget")
     if isinstance(hit_target, dict):
-        for key in ("apple", "web"):
+        for key in ("apple", "mac", "web"):
             if key not in hit_target:
                 fail(f"hitTarget must define '{key}'")
             check_number("hitTarget", key, hit_target[key], "hitTarget")
+
+    control_size = tokens.get("controlSize")
+    if not isinstance(control_size, dict):
+        fail("tokens.json must define a 'controlSize' object")
+    default_size = control_size.get("default")
+    if default_size not in ("xs", "sm", "md", "lg"):
+        fail("controlSize.default must be one of xs, sm, md, lg")
+    font_styles = tokens.get("font", {}).get("style", {})
+    for size_name in ("xs", "sm", "md", "lg"):
+        spec = control_size.get(size_name)
+        if not isinstance(spec, dict):
+            fail(f"controlSize.{size_name} must be an object")
+        for field in ("height", "paddingX", "paddingY", "icon"):
+            check_number(f"controlSize.{size_name}", field, spec.get(field), f"controlSize.{size_name}")
+        font_name = spec.get("font")
+        if font_name not in font_styles:
+            fail(f"controlSize.{size_name}.font references unknown style {font_name!r}")
 
     font = tokens.get("font")
     if not isinstance(font, dict):
@@ -680,7 +721,40 @@ def render_swift(tokens: dict) -> str:
         add("    /// Minimum interactive hit-target sizes in points/pt.")
         add("    public enum HitTarget {")
         add(f"        public static let apple: CGFloat = {fmt_num(float(hit_target['apple']))}")
+        add(f"        public static let mac: CGFloat = {fmt_num(float(hit_target['mac']))}")
         add(f"        public static let web: CGFloat = {fmt_num(float(hit_target['web']))}")
+        add("    }")
+        add("")
+
+    control_size = tokens.get("controlSize")
+    if isinstance(control_size, dict):
+        add("    /// Compact control metrics. Default size is controlSize.default.")
+        add("    public enum ControlSize {")
+        add(f"        public static let `default`: String = \"{control_size['default']}\"")
+        add("        public struct Spec: Sendable {")
+        add("            public let height: CGFloat")
+        add("            public let paddingX: CGFloat")
+        add("            public let paddingY: CGFloat")
+        add("            public let icon: CGFloat")
+        add("            public let font: String")
+        add("        }")
+        for size_name in ("xs", "sm", "md", "lg"):
+            spec = control_size[size_name]
+            add(f"        public static let {size_name} = Spec(")
+            add(f"            height: {fmt_num(float(spec['height']))},")
+            add(f"            paddingX: {fmt_num(float(spec['paddingX']))},")
+            add(f"            paddingY: {fmt_num(float(spec['paddingY']))},")
+            add(f"            icon: {fmt_num(float(spec['icon']))},")
+            add(f"            font: \"{spec['font']}\"")
+            add("        )")
+        add("        public static func spec(named name: String) -> Spec {")
+        add("            switch name {")
+        add("            case \"xs\": return xs")
+        add("            case \"md\": return md")
+        add("            case \"lg\": return lg")
+        add("            default: return sm")
+        add("            }")
+        add("        }")
         add("    }")
         add("")
 
@@ -965,7 +1039,21 @@ def render_css(tokens: dict) -> str:
     if isinstance(hit_target, dict):
         add("  /* Hit-target floors */")
         add(f"  --dokk-hitTarget-apple: {fmt_num(float(hit_target['apple']))}px;")
+        add(f"  --dokk-hitTarget-mac: {fmt_num(float(hit_target['mac']))}px;")
         add(f"  --dokk-hitTarget-web: {fmt_num(float(hit_target['web']))}px;")
+        add("")
+
+    control_size = tokens.get("controlSize")
+    if isinstance(control_size, dict):
+        add("  /* Control sizes */")
+        add(f"  --dokk-controlSize-default: {control_size['default']};")
+        for size_name in ("xs", "sm", "md", "lg"):
+            spec = control_size[size_name]
+            add(f"  --dokk-controlSize-{size_name}-height: {fmt_num(float(spec['height']))}px;")
+            add(f"  --dokk-controlSize-{size_name}-padding-x: {fmt_num(float(spec['paddingX']))}px;")
+            add(f"  --dokk-controlSize-{size_name}-padding-y: {fmt_num(float(spec['paddingY']))}px;")
+            add(f"  --dokk-controlSize-{size_name}-icon: {fmt_num(float(spec['icon']))}px;")
+            add(f"  --dokk-controlSize-{size_name}-font: {spec['font']};")
         add("")
 
     layout = tokens.get("layout")
@@ -1051,25 +1139,39 @@ def render_css(tokens: dict) -> str:
 
     add("}")
     add("")
+
+    def emit_dark_vars(semantic_map: dict, comp_map: dict | None, indent: str) -> None:
+        add(f"{indent}/* Semantic colors (dark) */")
+        for role, value in semantic_map.items():
+            add(f"{indent}--dokk-semantic-{role}: {value};")
+        if isinstance(comp_map, dict) and comp_map:
+            add("")
+            add(f"{indent}/* Component colors (dark) */")
+            for role, value in comp_map.items():
+                css_role = _css_role(role)
+                if value == "transparent":
+                    add(f"{indent}--dokk-comp-{css_role}: transparent;")
+                else:
+                    add(f"{indent}--dokk-comp-{css_role}: {value};")
+
     add("@media (prefers-color-scheme: dark) {")
     add("  :root {")
-    add("    /* Semantic colors (dark) */")
-    for role, value in semantic["dark"].items():
-        add(f"    --dokk-semantic-{role}: {value};")
-
-    if isinstance(comp_colors, dict) and comp_colors.get("dark"):
-        add("")
-        add("    /* Component colors (dark) */")
-        for role, value in comp_colors["dark"].items():
-            css_role = _css_role(role)
-            if value == "transparent":
-                add(f"    --dokk-comp-{css_role}: transparent;")
-            else:
-                add(f"    --dokk-comp-{css_role}: {value};")
-
+    emit_dark_vars(semantic["dark"], comp_colors.get("dark") if isinstance(comp_colors, dict) else None, "    ")
     add("  }")
     add("}")
     add("")
+    add(":root.dark {")
+    emit_dark_vars(semantic["dark"], comp_colors.get("dark") if isinstance(comp_colors, dict) else None, "  ")
+    add("}")
+    add("")
+
+    themes = tokens["color"].get("themes")
+    if isinstance(themes, dict):
+        for theme_id, theme in themes.items():
+            add(f':root.dark[data-theme="{theme_id}"] {{')
+            emit_dark_vars(theme["semantic"], theme.get("component"), "  ")
+            add("}")
+            add("")
     return "\n".join(out)
 
 

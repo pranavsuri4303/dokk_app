@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		02E6496E9EF67882A23732C3 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 13CC2CA02DCDCCA62FAC7820 /* Fonts */; };
 		05FBAAB36FBB0BE9EF466EB9 /* chatBubble_userAssistantStreaming.states.png in Resources */ = {isa = PBXBuildFile; fileRef = EC40D08EF18D57BE6049C8D3 /* chatBubble_userAssistantStreaming.states.png */; };
 		0C490BBBB9F768831D38B598 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 47E0D5114E9F1C04E3260F32 /* SnapshotTesting */; };
 		0C9F40D4453F143279D81157 /* DokkMacUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3E229837E4351B0E16CB5C7 /* DokkMacUITests.swift */; };
@@ -56,6 +57,7 @@
 
 /* Begin PBXFileReference section */
 		0B4677CEFECDBDADA604739E /* ComponentSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentSnapshotTests.swift; sourceTree = "<group>"; };
+		13CC2CA02DCDCCA62FAC7820 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = macOS/Resources/Fonts; sourceTree = SOURCE_ROOT; };
 		1C3167FB075C6677CA0CAE59 /* gallery_allComponents.all.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = gallery_allComponents.all.png; sourceTree = "<group>"; };
 		1CCD2F0703FDB8280095FA66 /* input_allStates.states.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = input_allStates.states.png; sourceTree = "<group>"; };
 		1F271234EE3008C4EFFD583F /* avatar_defaultAndOnline.variants.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = avatar_defaultAndOnline.variants.png; sourceTree = "<group>"; };
@@ -165,6 +167,14 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		4AD0CD8125C2D51FDD482D82 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				13CC2CA02DCDCCA62FAC7820 /* Fonts */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 		53EB985E857EB5D340260A80 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
@@ -198,6 +208,7 @@
 			children = (
 				BEE033A7D05F386B04ABB543 /* DokkMacApp.swift */,
 				D9E4C5D46A30E66938039B2D /* DokkMacView.swift */,
+				4AD0CD8125C2D51FDD482D82 /* Resources */,
 			);
 			path = macOS;
 			sourceTree = "<group>";
@@ -304,6 +315,7 @@
 			buildConfigurationList = 07742668ABCEC3FE6EA1752E /* Build configuration list for PBXNativeTarget "DokkMac" */;
 			buildPhases = (
 				EB9B5370A252230ADF5EF310 /* Sources */,
+				21FE6AB152F3D762FE9BA715 /* Resources */,
 				204F37E0998EA68F17D2CC8B /* Frameworks */,
 			);
 			buildRules = (
@@ -433,6 +445,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		21FE6AB152F3D762FE9BA715 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				02E6496E9EF67882A23732C3 /* Fonts in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		3E73A1BB1190D2AB499ECD6D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -664,7 +684,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -726,7 +746,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;

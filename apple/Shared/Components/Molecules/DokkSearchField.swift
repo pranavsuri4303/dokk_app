@@ -19,13 +19,13 @@ public struct DokkSearchField: View {
 
     public var body: some View {
         HStack(spacing: DokkTheme.Spacing.sm) {
-            Image(systemName: "magnifyingglass")
-                .font(.dokkBody)
-                .foregroundStyle(
-                    isFocused
-                        ? ComponentColors.inputFocusBorder
-                        : ComponentColors.inputPlaceholderFg
-                )
+            DokkIcon(
+                .search,
+                size: DokkTheme.IconSize.sm,
+                color: isFocused
+                    ? ComponentColors.inputFocusBorder
+                    : ComponentColors.inputPlaceholderFg
+            )
 
             TextField(placeholder, text: $query)
                 .textFieldStyle(.plain)
@@ -39,13 +39,19 @@ public struct DokkSearchField: View {
                 Button {
                     query = ""
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.dokkCaption)
-                        .foregroundStyle(ComponentColors.inputPlaceholderFg)
+                    DokkIcon(
+                        .circleX,
+                        size: DokkTheme.IconSize.sm,
+                        color: ComponentColors.inputPlaceholderFg
+                    )
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
-                .frame(minWidth: DokkTheme.HitTarget.apple, minHeight: DokkTheme.HitTarget.apple)
+                #if os(iOS)
+                    .frame(minWidth: DokkTheme.HitTarget.apple, minHeight: DokkTheme.HitTarget.apple)
+                #else
+                    .frame(minWidth: DokkTheme.HitTarget.mac, minHeight: DokkTheme.HitTarget.mac)
+                #endif
             }
         }
         .padding(.horizontal, Component.Input.paddingX)

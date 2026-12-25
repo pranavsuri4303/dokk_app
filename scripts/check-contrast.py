@@ -203,6 +203,25 @@ def main() -> None:
     component = tokens["color"].get("component")
     pairs = enumerate_pairs(semantic, component)
 
+    themes = tokens["color"].get("themes")
+    if isinstance(themes, dict):
+        for theme_id, theme in themes.items():
+            theme_semantic = {
+                "light": semantic["light"],
+                "dark": theme["semantic"],
+                "contrastPairs": semantic.get("contrastPairs", []),
+            }
+            theme_component = None
+            if isinstance(component, dict) and isinstance(theme.get("component"), dict):
+                theme_component = {
+                    "light": component["light"],
+                    "dark": theme["component"],
+                    "contrastPairs": component.get("contrastPairs", []),
+                }
+            for label, fg, bg, threshold in enumerate_pairs(theme_semantic, theme_component):
+                if "(dark)" in label:
+                    pairs.append((f"theme:{theme_id}:{label}", fg, bg, threshold))
+
     failures: list[str] = []
     for label, fg, bg, threshold in pairs:
         ratio = contrast_ratio(fg, bg)

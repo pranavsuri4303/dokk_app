@@ -82,7 +82,11 @@ public struct DokkAppShell<Detail: View>: View {
             detailContent(chat)
         } else {
             ContentUnavailableView {
-                Label("Select a conversation", systemImage: "bubble.left.and.bubble.right")
+                Label {
+                    Text("Select a conversation")
+                } icon: {
+                    DokkIcon(.chat, size: DokkTheme.IconSize.lg)
+                }
             } description: {
                 Text("Choose a chat from the sidebar or start a new one.")
             }

@@ -9,8 +9,9 @@ public enum DokkButtonVariant: Sendable, Hashable, CaseIterable {
 
 public struct DokkButton: View {
     private let label: String
-    private let systemImage: String?
+    private let icon: DokkIconName?
     private let variant: DokkButtonVariant
+    private let size: DokkControlSize
     private let action: () -> Void
     private let isDisabled: Bool
     private let isLoading: Bool
@@ -22,8 +23,9 @@ public struct DokkButton: View {
 
     public init(
         _ label: String,
-        systemImage: String? = nil,
+        icon: DokkIconName? = nil,
         variant: DokkButtonVariant = .primary,
+        size: DokkControlSize = .default,
         isDisabled: Bool = false,
         isLoading: Bool = false,
         shortcut: KeyEquivalent? = nil,
@@ -32,8 +34,9 @@ public struct DokkButton: View {
         action: @escaping () -> Void
     ) {
         self.label = label
-        self.systemImage = systemImage
+        self.icon = icon
         self.variant = variant
+        self.size = size
         self.isDisabled = isDisabled
         self.isLoading = isLoading
         self.shortcut = shortcut
@@ -43,24 +46,26 @@ public struct DokkButton: View {
     }
 
     public var body: some View {
+        let spec = size.spec
         let base = Button(action: action) {
             HStack(spacing: DokkTheme.Spacing.xs) {
                 if isLoading {
                     ProgressView()
                         .controlSize(.small)
                         .tint(foregroundColor(state: .normal))
-                } else if let img = systemImage {
-                    Image(systemName: img)
-                        .font(ComponentTokenResolver.font(Component.Button.font))
+                } else if let icon {
+                    DokkIcon(icon, size: spec.icon, color: foregroundColor(state: .normal))
                 }
                 Text(label)
-                    .font(ComponentTokenResolver.font(Component.Button.font))
+                    .font(ComponentTokenResolver.font(spec.font))
                     .lineLimit(1)
             }
-            .padding(.horizontal, Component.Button.paddingX)
-            .padding(.vertical, Component.Button.paddingY)
-            .frame(minHeight: Component.Button.height)
-            .frame(minWidth: DokkTheme.HitTarget.apple)
+            .padding(.horizontal, spec.paddingX)
+            .padding(.vertical, spec.paddingY)
+            .frame(minHeight: spec.height)
+            #if os(iOS)
+                .frame(minWidth: DokkTheme.HitTarget.apple, minHeight: DokkTheme.HitTarget.apple)
+            #endif
         }
         .buttonStyle(
             DokkButtonStyle(

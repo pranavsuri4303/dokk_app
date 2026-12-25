@@ -40,10 +40,10 @@ TARGETS=(
     aarch64-apple-ios-sim      # iOS simulator (Apple Silicon)
 )
 
-# Match apple/Package.swift platforms (.macOS(.v14) / .iOS(.v17)) so the
+# Match apple/Package.swift platforms (.macOS("26.0") / .iOS("26.0")) so the
 # static libs' min-OS load commands agree with the Swift package (spike §7.12).
-export MACOSX_DEPLOYMENT_TARGET=14.0
-export IPHONEOS_DEPLOYMENT_TARGET=17.0
+export MACOSX_DEPLOYMENT_TARGET=26.0
+export IPHONEOS_DEPLOYMENT_TARGET=26.0
 
 log() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

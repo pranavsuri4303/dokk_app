@@ -17,10 +17,7 @@ public struct SignInView: View {
         VStack(spacing: DokkTheme.Spacing.lg) {
             Spacer()
 
-            Image(systemName: "bubble.left.and.bubble.right.fill")
-                .font(.system(size: DokkTheme.IconSize.display))
-                .foregroundStyle(DokkTheme.Palette.accent)
-                .accessibilityHidden(true)
+            DokkIcon(.chat, size: DokkTheme.IconSize.display, color: DokkTheme.Palette.accent)
 
             Text("Dokk")
                 .font(.dokkDisplay)
@@ -63,7 +60,7 @@ public struct SignInView: View {
                         Task { await model.startLogin() }
                     } label: {
                         HStack(spacing: DokkTheme.Spacing.xs) {
-                            Image(systemName: "person.badge.key.fill")
+                            DokkIcon(.key, size: DokkTheme.IconSize.sm)
                             Text("Sign In with Browser")
                         }
                         .frame(maxWidth: DokkTheme.Layout.SignIn.buttonMaxWidth)
@@ -110,8 +107,11 @@ public struct SignInView: View {
                                 .font(.dokkHeadline)
                                 .foregroundStyle(DokkTheme.Palette.text)
                         } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(DokkTheme.Palette.accent)
+                            DokkIcon(
+                                .alertTriangle,
+                                size: DokkTheme.IconSize.md,
+                                color: DokkTheme.Palette.accent
+                            )
                         }
                         Text(msg)
                             .font(.dokkCaption)

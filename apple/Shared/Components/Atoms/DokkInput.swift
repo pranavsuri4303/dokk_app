@@ -3,6 +3,7 @@ import SwiftUI
 public struct DokkInput: View {
     private let placeholder: String
     @Binding private var text: String
+    private let size: DokkControlSize
     private let isDisabled: Bool
     private let isInvalid: Bool
     private let axis: Axis
@@ -17,6 +18,7 @@ public struct DokkInput: View {
     public init(
         _ placeholder: String,
         text: Binding<String>,
+        size: DokkControlSize = .default,
         isDisabled: Bool = false,
         isInvalid: Bool = false,
         axis: Axis = .horizontal,
@@ -25,6 +27,7 @@ public struct DokkInput: View {
     ) {
         self.placeholder = placeholder
         self._text = text
+        self.size = size
         self.isDisabled = isDisabled
         self.isInvalid = isInvalid
         self.axis = axis
@@ -49,11 +52,11 @@ public struct DokkInput: View {
     public var body: some View {
         TextField(placeholder, text: $text, axis: axis)
             .textFieldStyle(.plain)
-            .font(ComponentTokenResolver.font(Component.Input.font))
+            .font(ComponentTokenResolver.font(size.spec.font))
             .foregroundStyle(ComponentColors.inputFg)
             .lineLimit(lineLimit)
-            .padding(.horizontal, Component.Input.paddingX)
-            .frame(minHeight: Component.Input.height)
+            .padding(.horizontal, size.spec.paddingX)
+            .frame(minHeight: size.spec.height)
             .focused($isFocused)
             .disabled(isDisabled)
             .background(ComponentColors.inputBg)

@@ -1,25 +1,36 @@
 import SwiftUI
 
 public struct DokkIcon: View {
-    private let systemName: String
+    private let name: DokkIconName
     private let size: CGFloat
     private let color: Color?
 
     public init(
-        _ systemName: String,
+        _ name: DokkIconName,
         size: CGFloat = DokkTheme.IconSize.md,
         color: Color? = nil
     ) {
-        self.systemName = systemName
+        self.name = name
         self.size = size
         self.color = color
     }
 
     public var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: size))
-            .foregroundStyle(
-                color ?? DokkTheme.Palette.onSurfaceSecondary
+        let glyph = DokkLucideShape(nodes: DokkIconCatalog.nodes(for: name))
+            .stroke(
+                style: StrokeStyle(
+                    lineWidth: size * 2 / 24,
+                    lineCap: .round,
+                    lineJoin: .round
+                )
             )
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+
+        if let color {
+            glyph.foregroundStyle(color)
+        } else {
+            glyph
+        }
     }
 }

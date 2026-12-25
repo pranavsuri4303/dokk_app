@@ -13,12 +13,12 @@
 
         private var sidebarItems: some View {
             VStack(alignment: .leading, spacing: DokkTheme.Spacing.xs) {
-                DokkSidebarItem("Default", systemImage: "bubble.left") {}
-                DokkSidebarItem("Hover", systemImage: "bubble.left") {}
+                DokkSidebarItem("Default", icon: .chat) {}
+                DokkSidebarItem("Hover", icon: .chat) {}
                     .environment(\.dokkSidebarItemGalleryHovering, true)
-                DokkSidebarItem("Selected", systemImage: "bubble.left", isSelected: true) {}
-                DokkSidebarItem("With badge", systemImage: "bubble.left", badge: "3") {}
-                DokkSidebarItem("Compact", systemImage: "bubble.left", isCompact: true) {}
+                DokkSidebarItem("Selected", icon: .chat, isSelected: true) {}
+                DokkSidebarItem("With badge", icon: .chat, badge: "3") {}
+                DokkSidebarItem("Compact", icon: .chat, isCompact: true) {}
             }
             .frame(maxWidth: DokkTheme.Layout.Sidebar.defaultWidth, alignment: .leading)
         }

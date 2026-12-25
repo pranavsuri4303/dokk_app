@@ -12,7 +12,7 @@ test('app shell passes axe accessibility audit', async ({ page }) => {
 });
 
 test('components page has no critical axe violations', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/gallery');
 
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

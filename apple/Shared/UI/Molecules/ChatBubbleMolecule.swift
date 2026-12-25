@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// A single chat bubble: role label + message content, with optional streaming
-/// indicator. All visual values come from DokkTheme tokens. Both the legacy
-/// MessageListView and the streaming ChatStreamView use this shared molecule,
-/// parameterized by role, content, and completion state.
+/// A single chat turn: compact user chip, full-width assistant text, with
+/// optional streaming indicator. All visual values come from DokkTheme tokens.
 public struct ChatBubbleMolecule: View {
     private let role: StreamItemRole
     private let content: String
@@ -17,43 +15,12 @@ public struct ChatBubbleMolecule: View {
 
     private var isUser: Bool { role == .user }
 
-    private var gutterMinLength: CGFloat {
-        DokkTheme.Spacing.xxl + DokkTheme.Spacing.lg
-    }
-
     public var body: some View {
-        HStack(alignment: .bottom, spacing: DokkTheme.Spacing.none) {
-            if isUser { Spacer(minLength: gutterMinLength) }
+        HStack(alignment: .top, spacing: DokkTheme.Spacing.none) {
+            if isUser { Spacer(minLength: DokkTheme.Spacing.xxl) }
 
             VStack(alignment: isUser ? .trailing : .leading, spacing: DokkTheme.Spacing.xs) {
-                Text(isUser ? "You" : "Dokk")
-                    .font(.dokkCaption)
-                    .foregroundStyle(DokkTheme.Palette.textMuted)
-                    .padding(.horizontal, DokkTheme.Spacing.sm)
-
-                Text(content)
-                    .font(.dokkBody)
-                    .foregroundStyle(DokkTheme.Palette.text)
-                    .padding(DokkTheme.Spacing.md)
-                    .frame(
-                        maxWidth: Component.ChatBubble.maxWidth,
-                        alignment: isUser ? .trailing : .leading
-                    )
-                    .background(
-                        isUser
-                            ? DokkTheme.Palette.userBubble
-                            : DokkTheme.Palette.assistantBubble
-                    )
-                    .clipShape(
-                        RoundedRectangle(
-                            cornerRadius: DokkTheme.Radius.lg, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(
-                            cornerRadius: DokkTheme.Radius.lg, style: .continuous
-                        )
-                        .strokeBorder(DokkTheme.Palette.border, lineWidth: DokkTheme.BorderWidth.thin)
-                    }
+                userOrAssistantText
 
                 if !isUser && !isComplete {
                     HStack(spacing: DokkTheme.Spacing.xs) {
@@ -64,12 +31,39 @@ public struct ChatBubbleMolecule: View {
                             .font(.dokkCaption)
                             .foregroundStyle(DokkTheme.Palette.textMuted)
                     }
-                    .padding(.horizontal, DokkTheme.Spacing.sm)
                 }
             }
 
-            if !isUser { Spacer(minLength: gutterMinLength) }
+            if !isUser { Spacer(minLength: DokkTheme.Spacing.none) }
         }
         .padding(.horizontal, DokkTheme.Spacing.lg)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(isUser ? "You" : "Dokk")
+        .accessibilityValue(content)
+    }
+
+    @ViewBuilder
+    private var userOrAssistantText: some View {
+        let text = Text(content)
+            .font(.dokkBody)
+            .foregroundStyle(DokkTheme.Palette.text)
+            .frame(
+                maxWidth: isUser ? Component.ChatBubble.maxWidth : .infinity,
+                alignment: isUser ? .trailing : .leading
+            )
+
+        if isUser {
+            text
+                .padding(.horizontal, DokkTheme.Spacing.md)
+                .padding(.vertical, DokkTheme.Spacing.sm)
+                .background(DokkTheme.Palette.userBubble)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: DokkTheme.Radius.lg, style: .continuous)
+                )
+        } else {
+            text
+                .padding(.vertical, DokkTheme.Spacing.xs)
+        }
     }
 }

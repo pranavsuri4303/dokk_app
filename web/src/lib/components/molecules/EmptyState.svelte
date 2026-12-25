@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '../atoms/Icon.svelte';
   import Button from '../atoms/Button.svelte';
+  import type { DokkIconName } from '$lib/icons/catalog';
 
   let {
     icon = 'info',
@@ -9,7 +10,7 @@
     actionLabel = '',
     onaction
   }: {
-    icon?: string;
+    icon?: DokkIconName;
     title?: string;
     description?: string;
     actionLabel?: string;

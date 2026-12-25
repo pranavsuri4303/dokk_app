@@ -12,6 +12,7 @@
 		2791CCD7CB9BEC22B21A543E /* ChatListModelSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84A8B3DF8E1D1F51B4B4A65 /* ChatListModelSessionTests.swift */; };
 		3485598F8122F1C87E817E3F /* ChatStreamModelStreamingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6990B77D1270A18EFD0021FC /* ChatStreamModelStreamingTests.swift */; };
 		4196E4E883716D6FFF5AF622 /* ChatStreamModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D25A2829B2A7DAE7262E437 /* ChatStreamModelTests.swift */; };
+		4ACC13DFEA563B4F2E23E32E /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 35FECDA22C4AAC5DBCC01B3F /* Fonts */; };
 		57E885FAE18308FAD52E3306 /* DokkShared in Frameworks */ = {isa = PBXBuildFile; productRef = E6F4C91ED37103206FD31C93 /* DokkShared */; };
 		5EEB0ED36466A1F193260AC9 /* ChatListModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A4EDA8C078D05C2EDF0A6A /* ChatListModelTests.swift */; };
 		6C32617513A64AC4DBB668E6 /* DokkiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30D770D0A19E2B2D52EC3F2F /* DokkiOSApp.swift */; };
@@ -43,6 +44,7 @@
 		0B0822D2B3A85CD4AEC362B4 /* DokkiOSSnapshotTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DokkiOSSnapshotTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		30D770D0A19E2B2D52EC3F2F /* DokkiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DokkiOSApp.swift; sourceTree = "<group>"; };
 		34559642641F4015C30E660D /* TestTags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestTags.swift; sourceTree = "<group>"; };
+		35FECDA22C4AAC5DBCC01B3F /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = iOS/Resources/Fonts; sourceTree = SOURCE_ROOT; };
 		3AE3DBBC1CD94531ECF1F406 /* IOSGallerySnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSGallerySnapshotTests.swift; sourceTree = "<group>"; };
 		3FC7ED8AFCD8856988BFE48B /* DokkiOSView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DokkiOSView.swift; sourceTree = "<group>"; };
 		51836902F0A36A91C62C8DAC /* DokkiOSUnitTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DokkiOSUnitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -112,6 +114,7 @@
 			children = (
 				30D770D0A19E2B2D52EC3F2F /* DokkiOSApp.swift */,
 				3FC7ED8AFCD8856988BFE48B /* DokkiOSView.swift */,
+				D1B8C815CB49C471515D0474 /* Resources */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -208,6 +211,14 @@
 			path = __Snapshots__;
 			sourceTree = "<group>";
 		};
+		D1B8C815CB49C471515D0474 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				35FECDA22C4AAC5DBCC01B3F /* Fonts */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 		D620354CB84C31F8E6C43C4D /* UITests */ = {
 			isa = PBXGroup;
 			children = (
@@ -261,6 +272,7 @@
 			buildConfigurationList = C9B52FDD683B06122680C02F /* Build configuration list for PBXNativeTarget "DokkiOS" */;
 			buildPhases = (
 				9544C43CB64948DF6698B6DA /* Sources */,
+				E61C1E0A2E4B858F09D41EF4 /* Resources */,
 				06D74E1390D925EE7CDEF2EF /* Frameworks */,
 			);
 			buildRules = (
@@ -377,6 +389,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				D40B56D628CACCE12F26665A /* gallery_allComponents.all.png in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E61C1E0A2E4B858F09D41EF4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4ACC13DFEA563B4F2E23E32E /* Fonts in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -522,7 +542,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -682,7 +702,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;

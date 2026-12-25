@@ -73,6 +73,34 @@
           },
           "additionalProperties": false
         },
+        "themes": {
+          "type": "object",
+          "minProperties": 5,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["label", "semantic", "component"],
+            "properties": {
+              "label": {"type": "string"},
+              "semantic": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+              },
+              "component": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {"type": "string"},
+                "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+              }
+            },
+            "additionalProperties": false
+          },
+          "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        },
         "component": {
           "type": "object",
           "required": ["light", "dark", "contrastPairs"],
@@ -217,10 +245,67 @@
     },
     "hitTarget": {
       "type": "object",
-      "required": ["apple", "web"],
+      "required": ["apple", "mac", "web"],
       "properties": {
         "apple": {"type": "number"},
+        "mac": {"type": "number"},
         "web": {"type": "number"}
+      },
+      "additionalProperties": false
+    },
+    "controlSize": {
+      "type": "object",
+      "required": ["default", "xs", "sm", "md", "lg"],
+      "properties": {
+        "default": {"type": "string"},
+        "xs": {
+          "type": "object",
+          "required": ["height", "paddingX", "paddingY", "icon", "font"],
+          "properties": {
+            "height": {"type": "number"},
+            "paddingX": {"type": "number"},
+            "paddingY": {"type": "number"},
+            "icon": {"type": "number"},
+            "font": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "sm": {
+          "type": "object",
+          "required": ["height", "paddingX", "paddingY", "icon", "font"],
+          "properties": {
+            "height": {"type": "number"},
+            "paddingX": {"type": "number"},
+            "paddingY": {"type": "number"},
+            "icon": {"type": "number"},
+            "font": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "md": {
+          "type": "object",
+          "required": ["height", "paddingX", "paddingY", "icon", "font"],
+          "properties": {
+            "height": {"type": "number"},
+            "paddingX": {"type": "number"},
+            "paddingY": {"type": "number"},
+            "icon": {"type": "number"},
+            "font": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "lg": {
+          "type": "object",
+          "required": ["height", "paddingX", "paddingY", "icon", "font"],
+          "properties": {
+            "height": {"type": "number"},
+            "paddingX": {"type": "number"},
+            "paddingY": {"type": "number"},
+            "icon": {"type": "number"},
+            "font": {"type": "string"}
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": false
     },
