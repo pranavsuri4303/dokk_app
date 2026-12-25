@@ -1,0 +1,134 @@
+# Deploying dokk-server (self-host cutover)
+
+Self-host cutover of the owned Dokk server on a Linux systemd host, replacing
+Open WebUI on rocket-server. Env variables: `deploy/dokk.env.example`.
+
+## Files
+
+| Source | Install to | Mode |
+|---|---|---|
+| `deploy/dokk-server.service` | `/etc/systemd/system/dokk-server.service` | `0644` |
+| `deploy/dokk.env.example` | `/etc/dokk/dokk.env` | `0600` root:root |
+| `target/release/dokk-server` | `/usr/local/bin/dokk-server` | `0755` |
+
+Migrations are embedded in the binary (`sqlx::migrate!`) and applied at boot;
+there is no separate migrate step or binary. The service needs no writable
+paths — all state lives in Postgres (pgvector).
+
+## Checklist
+
+| # | Step | Command / check | Expected |
+|---|---|---|---|
+| 0 | Preconditions | Linux host with systemd, reachable Postgres 16 + pgvector, Tailscale up, `main` checked out at a gated commit | — |
+| 1 | Build + install binary | `cargo build --release -p dokk-server` then `sudo install -m 0755 target/release/dokk-server /usr/local/bin/dokk-server` | — |
+| 2 | Provision DB (once) | create role/db (`CREATE EXTENSION IF NOT EXISTS vector;` if the role cannot create extensions) | `pg_isready` ok |
+| 3 | Pre-flight smoke (disposable DB) | `DOKK_DATABASE_URL=postgres://…/dokk_smoke DOKK_JWT_SECRET="$(openssl rand -base64 32)" DOKK_BIND=127.0.0.1:18081 ./scripts/server-smoke.sh` | `server-smoke: ALL PASSED` |
+| 4 | Install env file | see below | `600 root:root` |
+| 5 | Backup (P5.1/P5.2, before first boot) | see below | dump + schema snapshot non-empty |
+| 6 | Install + enable unit | see below | `active (running)`, `listening` |
+| 7 | Local probe | `curl -fsS http://127.0.0.1:18080/health` | `{"status":"ok"}` |
+| 8 | Tailscale exposure | `sudo tailscale serve --bg --https=8443 http://127.0.0.1:18080`; `tailscale serve status` | `:8443` → `127.0.0.1:18080` |
+| 9 | Verify auth + PKCE | see below, from another tailnet node | all checks pass |
+| 10 | Switch over | `sudo systemctl disable --now open-webui` (keep code + data for rollback) | old service stopped |
+| 11 | Repoint clients | `dokk --server https://<host>.<tailnet>.ts.net:8443 login` (PKCE; API keys do not work on realtime) | PKCE login succeeds |
+
+### 4. Env file
+
+```sh
+sudo install -d -m 0700 /etc/dokk
+sudo install -m 0600 deploy/dokk.env.example /etc/dokk/dokk.env
+sudo chown root:root /etc/dokk/dokk.env
+sudoedit /etc/dokk/dokk.env            # DOKK_DATABASE_URL, DOKK_JWT_SECRET (>=32 chars), providers
+stat -c '%a %U:%G' /etc/dokk/dokk.env  # must be 600 root:root
+```
+
+`DOKK_JWT_SECRET`: `openssl rand -base64 32`. systemd reads `EnvironmentFile`
+as PID 1; the service runs as `DynamicUser` and never reads the file itself.
+The unit pins `DOKK_ENV_FILE=/etc/dokk/dokk.env` for the server-side 0600 check.
+
+### 5. Backup
+
+```sh
+DOKK_DATABASE_URL=$(sudo sed -n 's/^DOKK_DATABASE_URL=//p' /etc/dokk/dokk.env)
+sudo install -d -m 0750 /var/backups/dokk
+PGDATABASE="$DOKK_DATABASE_URL" pg_dump -Fc -f "/var/backups/dokk/pre-cutover-$(date +%F).dump"
+PGDATABASE="$DOKK_DATABASE_URL" pg_dump --schema-only > "/var/backups/dokk/pre-cutover-schema-$(date +%F).sql"
+cp crates/dokk-server/schema.sql /var/backups/dokk/schema-snapshot.sql
+```
+
+`PGDATABASE` keeps the password out of process argv. The dump includes the
+`_sqlx_migrations` journal. On a fresh DB the data dump is empty; still record
+the snapshots.
+
+### 6. Unit
+
+```sh
+sudo install -m 0644 deploy/dokk-server.service /etc/systemd/system/dokk-server.service
+systemd-analyze verify /etc/systemd/system/dokk-server.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now dokk-server
+systemctl status dokk-server --no-pager
+journalctl -u dokk-server -n 50 --no-pager
+```
+
+First boot applies pending migrations; a failed migration or config error exits
+non-zero and the unit fails after `Restart=on-failure` retries.
+
+### 9. Verify auth + PKCE
+
+```sh
+BASE=https://<host>.<tailnet>.ts.net:8443
+JAR=$(mktemp) && chmod 600 "$JAR"
+
+curl -fsS "$BASE/health"                                         # {"status":"ok"}
+curl -fsS -X POST "$BASE/api/v1/auths/signup" -H 'Content-Type: application/json' \
+  -d '{"email":"admin@example.com","name":"Admin","password":"CHANGE_ME_LONG_PW"}' | jq -e '.token'
+TOKEN=$(curl -fsS -c "$JAR" -X POST "$BASE/api/v1/auths/signin" -H 'Content-Type: application/json' \
+  -d '{"email":"admin@example.com","password":"CHANGE_ME_LONG_PW"}' | jq -r '.token')
+curl -fsS "$BASE/api/v1/auths/me" -H "Authorization: Bearer $TOKEN" | jq -e '.email'
+
+# PKCE: request -> authorize -> exchange -> refresh -> replay rejected
+VERIFIER="dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+CHALLENGE="E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+SID=$(curl -fsS -X POST "$BASE/api/v1/auths/sessions/requests" -H 'Content-Type: application/json' \
+  -d "{\"name\":\"cutover\",\"redirect_uri\":\"http://127.0.0.1:9999/cb\",\"state\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"code_challenge\":\"$CHALLENGE\"}" | jq -r '.session_id')
+LOC=$(curl -sS -o /dev/null -w '%{redirect_url}' -b "$JAR" -X POST \
+  "$BASE/api/v1/auths/sessions/$SID/authorize" -d 'action=approve')
+CODE=$(printf '%s' "$LOC" | sed -n 's/.*[?&]code=\([^&]*\).*/\1/p')
+EXCH=$(curl -fsS -X POST "$BASE/api/v1/auths/sessions/exchange" -H 'Content-Type: application/json' \
+  -d "{\"session_id\":\"$SID\",\"code\":\"$CODE\",\"code_verifier\":\"$VERIFIER\",\"redirect_uri\":\"http://127.0.0.1:9999/cb\"}")
+printf '%s' "$EXCH" | jq -e '.token and .refresh_token'
+REFRESH=$(printf '%s' "$EXCH" | jq -r '.refresh_token')
+curl -fsS -X POST "$BASE/api/v1/auths/sessions/refresh" -H 'Content-Type: application/json' \
+  -d "{\"refresh_token\":\"$REFRESH\"}" | jq -e '.token'
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auths/sessions/refresh" \
+  -H 'Content-Type: application/json' -d "{\"refresh_token\":\"$REFRESH\"}")" = "401" ]
+rm -f "$JAR"
+```
+
+The PKCE verifier/challenge pair is the public RFC 7636 test vector, not a
+secret. Full assertion set (API keys, completions gate, signup auto-disable):
+`scripts/server-smoke.sh`.
+
+Owned-server health is `{"status":"ok"}`, not Open WebUI's `{"status":true}`;
+point probes at `/health` only (`/ready` is not implemented). For a staged
+tailnet check before touching `:8443`, run tailscale serve on a spare port
+(e.g. `--https=9443`) and verify there first.
+
+## Rollback (P5.1)
+
+Restore the backup and the old binary. Open WebUI's SQLite data is untouched
+by the cutover; owned-Postgres migrations are forward-only, so never point an
+older `dokk-server` at a newer schema.
+
+```sh
+sudo systemctl disable --now dokk-server
+DOKK_DATABASE_URL=$(sudo sed -n 's/^DOKK_DATABASE_URL=//p' /etc/dokk/dokk.env)
+PGDATABASE="$DOKK_DATABASE_URL" pg_restore --clean --if-exists /var/backups/dokk/pre-cutover-<date>.dump
+# (--clean restores the archived objects; if the owned DB was fresh at backup time, drop and recreate it instead)
+sudo tailscale serve --bg --https=8443 http://127.0.0.1:8080
+sudo systemctl start open-webui
+curl -fsS https://<host>.<tailnet>.ts.net:8443/health             # {"status":true}
+```
+
+After cutover, expand/contract is mandatory for schema changes (P5.3).
