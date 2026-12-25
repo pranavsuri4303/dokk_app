@@ -7,19 +7,30 @@
     placeholder = 'Search',
     ariaLabel = 'Search',
     label = '',
+    variant = 'plain',
     oninput
   }: {
     value?: string;
     placeholder?: string;
     ariaLabel?: string;
     label?: string;
+    variant?: 'plain' | 'float';
     oninput?: (e: Event) => void;
   } = $props();
+
+  const floating = $derived(variant === 'float' && label.length > 0);
 </script>
 
-<div class="dokk-search" data-labeled={label.length > 0}>
+<div class="dokk-search" data-variant={variant} data-labeled={floating}>
   <Icon name="search" size="sm" />
-  <Input type="search" bind:value {placeholder} {ariaLabel} {label} {oninput} />
+  <Input
+    type="search"
+    bind:value
+    {placeholder}
+    {ariaLabel}
+    label={floating ? label : ''}
+    {oninput}
+  />
 </div>
 
 <style>
@@ -42,10 +53,7 @@
   }
 
   .dokk-search[data-labeled='true'] :global(.dokk-icon) {
-    top: auto;
-    bottom: var(--dokk-spacing-sm);
     left: var(--dokk-spacing-md);
-    transform: none;
   }
 
   .dokk-search :global(.dokk-input-wrap) {

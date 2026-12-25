@@ -92,6 +92,7 @@
   let filter = $state('');
   let inputValue = $state('Editable');
   let searchValue = $state('');
+  let floatSearchValue = $state('');
   let textareaValue = $state('Notes');
   let checked = $state(true);
   let switched = $state(true);
@@ -291,8 +292,15 @@
             />
             <SearchField
               bind:value={searchValue}
-              label="Search"
+              placeholder="Search"
               ariaLabel="Search gallery"
+            />
+            <SearchField
+              bind:value={floatSearchValue}
+              variant="float"
+              label="Search"
+              placeholder="Find a chat"
+              ariaLabel="Search with floating label"
             />
             <Textarea
               id="gallery-notes"
