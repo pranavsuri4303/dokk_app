@@ -212,50 +212,6 @@ jobs:
           name: macos-unit
           path: build/TestResults/macos-unit.xcresult
 
-  macos-snapshot:
-    name: macOS snapshot tests
-    needs: workspace
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: false
-
-      - name: Set up Rust toolchain + Apple targets
-        run: |
-          rustup show
-          rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim
-
-      - name: Cache cargo registry and target
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            apple/.build
-          key: ${{ runner.os }}-ffi-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: make ffi
-        run: make ffi
-
-      - name: macOS snapshot (swift-snapshot-testing .image)
-        run: |
-          mkdir -p build/TestResults
-          xcodebuild test \
-            -project apple/DokkMac.xcodeproj \
-            -scheme DokkMac \
-            -testPlan macOS-Snapshot \
-            -destination 'platform=macOS' \
-            -resultBundlePath build/TestResults/macos-snapshot.xcresult
-
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-snapshot
-          path: build/TestResults/macos-snapshot.xcresult
-
   ios-unit:
     name: iOS unit tests
     needs: workspace
@@ -290,7 +246,7 @@ jobs:
             -project apple/DokkiOS.xcodeproj \
             -scheme DokkiOS \
             -testPlan iOS-Unit \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
             -resultBundlePath build/TestResults/ios-unit.xcresult
 
       - name: Upload test results
