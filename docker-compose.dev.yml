@@ -1,5 +1,6 @@
 # Local dev Postgres (pgvector) for the owned Dokk server.
 # Ephemeral dev credentials — not secrets. Usage: make db-up, then make server.
+name: dokk-dev
 services:
   db:
     image: pgvector/pgvector:pg16
