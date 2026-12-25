@@ -1,6 +1,6 @@
 /**
  * Minimal Engine.IO v4 / Socket.IO v5 websocket-only client (no dependency).
- * CONNECT auth is `{"token": <PKCE access token>}` — never an sk- API key (rule 2).
+ * CONNECT auth is `{"token": <session access token>}` — never an sk- API key (rule 2).
  */
 
 import { decodeEnvelope } from "./realtimeDecode";

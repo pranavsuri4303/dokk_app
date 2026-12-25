@@ -11,9 +11,9 @@ function socketUrl(): string {
 }
 
 /**
- * Realtime store: one socket.io connection authenticated with the PKCE access
- * token. `sessionId` is the live socket sid — null when disconnected so the
- * completion body omits it (rule 3: never fabricated).
+ * Realtime store: one socket.io connection authenticated with the session
+ * access token. `sessionId` is the live socket sid — null when disconnected so
+ * the completion body omits it (rule 3: never fabricated).
  */
 class RealtimeStore {
     connected = $state(false);

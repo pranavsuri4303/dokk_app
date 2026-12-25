@@ -3,18 +3,126 @@
   import Button from '../atoms/Button.svelte';
   import Card from '../atoms/Card.svelte';
   import Icon from '../atoms/Icon.svelte';
-  import Spinner from '../atoms/Spinner.svelte';
+  import Input from '../atoms/Input.svelte';
+  import {
+    emailFieldError,
+    signInPasswordError,
+    signUpNameError,
+    signUpPasswordError
+  } from '$lib/auth/validation';
   import type { AuthStatus } from '$stores/auth.svelte';
 
   let {
     status,
     error,
-    onsignin
+    onsignin,
+    onsignup,
+    onclearerror
   }: {
     status: AuthStatus;
     error: string | null;
-    onsignin: () => void;
+    onsignin: (email: string, password: string) => Promise<void>;
+    onsignup: (email: string, name: string, password: string) => Promise<void>;
+    onclearerror: () => void;
   } = $props();
+
+  let mode = $state<'signIn' | 'signUp'>('signIn');
+  let email = $state('');
+  let name = $state('');
+  let password = $state('');
+  let emailError = $state<string | null>(null);
+  let nameError = $state<string | null>(null);
+  let passwordError = $state<string | null>(null);
+  let attempted = $state(false);
+
+  const pending = $derived(status === 'signingIn');
+
+  function passwordFieldError(value: string): string | null {
+    return mode === 'signIn'
+      ? signInPasswordError(value)
+      : signUpPasswordError(value);
+  }
+
+  function clearServerError(): void {
+    if (error) onclearerror();
+  }
+
+  function setMode(next: 'signIn' | 'signUp'): void {
+    if (pending || next === mode) return;
+    mode = next;
+    attempted = false;
+    emailError = null;
+    nameError = null;
+    passwordError = null;
+    clearServerError();
+  }
+
+  function eventValue(event: Event): string {
+    return (event.currentTarget as HTMLInputElement).value;
+  }
+
+  function handleEmailInput(event: Event): void {
+    clearServerError();
+    if (attempted || emailError) emailError = emailFieldError(eventValue(event));
+  }
+
+  function handleEmailBlur(): void {
+    if (email.trim() || attempted) emailError = emailFieldError(email);
+  }
+
+  function handleNameInput(event: Event): void {
+    clearServerError();
+    if (attempted || nameError) nameError = signUpNameError(eventValue(event));
+  }
+
+  function handleNameBlur(): void {
+    if (name.trim() || attempted) nameError = signUpNameError(name);
+  }
+
+  function handlePasswordInput(event: Event): void {
+    clearServerError();
+    if (attempted || passwordError)
+      passwordError = passwordFieldError(eventValue(event));
+  }
+
+  function handlePasswordBlur(): void {
+    if (password || attempted) passwordError = passwordFieldError(password);
+  }
+
+  async function handleSubmit(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (pending) return;
+    attempted = true;
+    clearServerError();
+    emailError = emailFieldError(email);
+    nameError = mode === 'signUp' ? signUpNameError(name) : null;
+    passwordError = passwordFieldError(password);
+    if (emailError || nameError || passwordError) return;
+    const trimmedEmail = email.trim();
+    if (mode === 'signIn') {
+      await onsignin(trimmedEmail, password);
+    } else {
+      await onsignup(trimmedEmail, name.trim(), password);
+    }
+  }
+
+  const submitLabel = $derived(
+    pending
+      ? mode === 'signIn'
+        ? 'Signing in…'
+        : 'Creating account…'
+      : mode === 'signIn'
+        ? 'Sign in'
+        : 'Create account'
+  );
+
+  const passwordDescription = $derived(
+    passwordError
+      ? 'dokk-auth-password-error'
+      : mode === 'signUp'
+        ? 'dokk-auth-password-hint'
+        : undefined
+  );
 </script>
 
 <main class="dokk-signin" aria-labelledby="dokk-signin-title">
@@ -24,37 +132,129 @@
         <Icon name="chat" size="xl" />
       </div>
       <h1 id="dokk-signin-title" class="dokk-signin__title">Dokk</h1>
-      <p class="dokk-signin__subtitle">Sign in to your Dokk server</p>
+      <p class="dokk-signin__subtitle">
+        {mode === 'signIn' ? 'Sign in to your Dokk server' : 'Create your Dokk account'}
+      </p>
 
-      {#if status === 'signingIn'}
-        <div class="dokk-signin__status" role="status">
-          <Spinner size="md" />
-          <span>Opening browser approval…</span>
+      <div class="dokk-signin__modes" role="group" aria-label="Authentication mode">
+        <button
+          type="button"
+          class="dokk-signin__mode"
+          aria-pressed={mode === 'signIn'}
+          disabled={pending}
+          onclick={() => setMode('signIn')}
+        >
+          Sign in
+        </button>
+        <button
+          type="button"
+          class="dokk-signin__mode"
+          aria-pressed={mode === 'signUp'}
+          disabled={pending}
+          onclick={() => setMode('signUp')}
+        >
+          Sign up
+        </button>
+      </div>
+
+      {#if status === 'expired'}
+        <div class="dokk-signin__notice" role="status">
+          <Badge variant="warning">Session expired</Badge>
+          <span>{error ?? 'Please sign in again.'}</span>
         </div>
-      {:else}
-        {#if status === 'expired'}
-          <div class="dokk-signin__notice" role="status">
-            <Badge variant="warning">Session expired</Badge>
-            <span>Please sign in again.</span>
-          </div>
-        {/if}
-        {#if error}
-          <div class="dokk-signin__error" role="alert">
-            <Icon name="alert" size="md" />
-            <span>{error}</span>
-          </div>
-        {/if}
-        <Button variant="primary" size="lg" onclick={onsignin}>
-          <Icon name="user" size="sm" />
-          Sign in with browser
-        </Button>
-        <p class="dokk-signin__hint">
-          You will approve access in your browser. Dokk never sees your password.
-        </p>
-        <p class="dokk-signin__footnote">
-          Requires this page to be served at http://127.0.0.1:&lt;port&gt;.
-        </p>
       {/if}
+      {#if error && status !== 'expired'}
+        <div class="dokk-signin__error" role="alert">
+          <Icon name="alert" size="md" />
+          <span>{error}</span>
+        </div>
+      {/if}
+
+      <form class="dokk-signin__form" novalidate onsubmit={handleSubmit}>
+        <div class="dokk-signin__field">
+          <label class="dokk-signin__label" for="dokk-auth-email">Email</label>
+          <Input
+            id="dokk-auth-email"
+            name="email"
+            type="email"
+            bind:value={email}
+            placeholder="you@example.com"
+            autocomplete="email"
+            disabled={pending}
+            invalid={emailError !== null}
+            describedBy={emailError ? 'dokk-auth-email-error' : undefined}
+            oninput={handleEmailInput}
+            onblur={handleEmailBlur}
+          />
+          {#if emailError}
+            <p id="dokk-auth-email-error" class="dokk-signin__fieldError" role="alert">
+              {emailError}
+            </p>
+          {/if}
+        </div>
+
+        {#if mode === 'signUp'}
+          <div class="dokk-signin__field">
+            <label class="dokk-signin__label" for="dokk-auth-name">Name</label>
+            <Input
+              id="dokk-auth-name"
+              name="name"
+              type="text"
+              bind:value={name}
+              placeholder="Your name"
+              autocomplete="name"
+              disabled={pending}
+              invalid={nameError !== null}
+              describedBy={nameError ? 'dokk-auth-name-error' : undefined}
+              oninput={handleNameInput}
+              onblur={handleNameBlur}
+            />
+            {#if nameError}
+              <p id="dokk-auth-name-error" class="dokk-signin__fieldError" role="alert">
+                {nameError}
+              </p>
+            {/if}
+          </div>
+        {/if}
+
+        <div class="dokk-signin__field">
+          <label class="dokk-signin__label" for="dokk-auth-password">Password</label>
+          <Input
+            id="dokk-auth-password"
+            name="password"
+            type="password"
+            bind:value={password}
+            placeholder={mode === 'signIn' ? 'Your password' : 'At least 8 characters'}
+            autocomplete={mode === 'signIn' ? 'current-password' : 'new-password'}
+            disabled={pending}
+            invalid={passwordError !== null}
+            describedBy={passwordDescription}
+            oninput={handlePasswordInput}
+            onblur={handlePasswordBlur}
+          />
+          {#if mode === 'signUp'}
+            <p id="dokk-auth-password-hint" class="dokk-signin__hint">
+              Use at least 8 characters.
+            </p>
+          {/if}
+          {#if passwordError}
+            <p id="dokk-auth-password-error" class="dokk-signin__fieldError" role="alert">
+              {passwordError}
+            </p>
+          {/if}
+        </div>
+
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          fullWidth
+          loading={pending}
+          disabled={pending}
+        >
+          {submitLabel}
+        </Button>
+      </form>
     </div>
   </Card>
 </main>
@@ -104,12 +304,34 @@
     color: var(--dokk-semantic-onSurfaceSecondary);
   }
 
-  .dokk-signin__status {
+  .dokk-signin__modes {
     display: flex;
-    align-items: center;
-    gap: var(--dokk-spacing-sm);
-    font: var(--dokk-style-body);
+    gap: var(--dokk-spacing-xs);
+    width: 100%;
+    padding: var(--dokk-spacing-xs);
+    border-radius: var(--dokk-radius-md);
+    background: var(--dokk-semantic-surfaceContainerHigh);
+  }
+
+  .dokk-signin__mode {
+    flex: 1;
+    height: var(--dokk-component-button-height);
+    border: none;
+    border-radius: var(--dokk-radius-sm);
+    background: transparent;
     color: var(--dokk-semantic-onSurfaceSecondary);
+    font: var(--dokk-style-bodyStrong);
+    cursor: pointer;
+  }
+
+  .dokk-signin__mode[aria-pressed='true'] {
+    background: var(--dokk-comp-button-primary-bg);
+    color: var(--dokk-comp-button-primary-fg);
+  }
+
+  .dokk-signin__mode:disabled {
+    cursor: not-allowed;
+    opacity: var(--dokk-opacity-disabled);
   }
 
   .dokk-signin__notice {
@@ -137,14 +359,33 @@
     color: var(--dokk-color-danger-400);
   }
 
-  .dokk-signin__hint {
-    margin: 0;
-    font: var(--dokk-style-body);
-    color: var(--dokk-semantic-onSurfaceSecondary);
-    max-width: var(--dokk-layout-signIn-fieldMaxWidth);
+  .dokk-signin__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dokk-spacing-md);
+    width: 100%;
+    text-align: left;
   }
 
-  .dokk-signin__footnote {
+  .dokk-signin__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dokk-spacing-xs);
+    width: 100%;
+  }
+
+  .dokk-signin__label {
+    font: var(--dokk-style-bodyStrong);
+    color: var(--dokk-semantic-onSurface);
+  }
+
+  .dokk-signin__fieldError {
+    margin: 0;
+    font: var(--dokk-style-body);
+    color: var(--dokk-semantic-onSurface);
+  }
+
+  .dokk-signin__hint {
     margin: 0;
     font: var(--dokk-style-caption);
     color: var(--dokk-semantic-onSurfaceMuted);

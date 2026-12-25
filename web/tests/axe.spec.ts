@@ -21,3 +21,14 @@ test('components page has no critical axe violations', async ({ page }) => {
 
   expect(results.violations).toEqual([]);
 });
+
+test('sign-up form passes axe accessibility audit', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign up' }).click();
+
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+
+  expect(results.violations).toEqual([]);
+});

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { FullAutoFill } from 'svelte/elements';
+
   let {
     value = $bindable(''),
     placeholder = '',
@@ -8,7 +10,10 @@
     id = '',
     name = '',
     ariaLabel = '',
+    autocomplete,
+    describedBy = '',
     oninput,
+    onblur,
     onchange
   }: {
     value?: string;
@@ -19,7 +24,10 @@
     id?: string;
     name?: string;
     ariaLabel?: string;
+    autocomplete?: FullAutoFill;
+    describedBy?: string;
     oninput?: (e: Event) => void;
+    onblur?: (e: Event) => void;
     onchange?: (e: Event) => void;
   } = $props();
 </script>
@@ -33,9 +41,12 @@
     bind:value
     {placeholder}
     {disabled}
+    {autocomplete}
     aria-label={ariaLabel || undefined}
     aria-invalid={invalid}
+    aria-describedby={describedBy || undefined}
     oninput={oninput}
+    onblur={onblur}
     onchange={onchange}
   />
 </div>

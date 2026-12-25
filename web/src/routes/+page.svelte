@@ -68,6 +68,8 @@
   <SignInView
     status={auth.status}
     error={auth.error}
-    onsignin={() => void auth.startSignIn()}
+    onsignin={(email, password) => auth.signIn(email, password)}
+    onsignup={(email, name, password) => auth.signUp(email, name, password)}
+    onclearerror={() => auth.clearError()}
   />
 {/if}

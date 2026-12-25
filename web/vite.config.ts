@@ -15,9 +15,6 @@ export default defineConfig(({ mode }) => {
     };
     return {
         plugins: [tailwindcss(), sveltekit()],
-        define: {
-            __DOKK_APPROVE_BASE__: JSON.stringify(env.DOKK_APPROVE_BASE || ""),
-        },
         server: { host: "127.0.0.1", proxy },
         preview: { host: "127.0.0.1", proxy },
     };

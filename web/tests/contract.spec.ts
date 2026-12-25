@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test';
 import {
-  generateCodeVerifier,
-  generateState,
-  isValidCodeChallenge,
-  isValidCodeVerifier,
-  isValidState,
-  loopbackRedirectUri,
-  s256Challenge
-} from '../src/lib/auth/pkce';
+  emailFieldError,
+  isValidEmail,
+  signInPasswordError,
+  signUpNameError,
+  signUpPasswordError
+} from '../src/lib/auth/validation';
+import { normalizeAuthResponse } from '../src/lib/auth/authApi';
 import { flattenHistory } from '../src/lib/api/chatsApi';
 import { buildCompletionBody } from '../src/lib/api/completionsApi';
 import {
@@ -17,43 +16,65 @@ import {
 } from '../src/lib/api/realtimeDecode';
 import type { ChatHistory } from '../src/lib/api/types';
 
-test('PKCE S256 matches the RFC 7636 Appendix B vector', async () => {
-  const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
-  const challenge = await s256Challenge(verifier);
-  expect(challenge).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
-  expect(isValidCodeChallenge(challenge)).toBe(true);
-});
-
-test('generated verifier and state satisfy contract constraints', async () => {
-  const verifier = generateCodeVerifier();
-  const state = generateState();
-  expect(isValidCodeVerifier(verifier)).toBe(true);
-  expect(isValidState(state)).toBe(true);
-  expect(isValidCodeChallenge(await s256Challenge(verifier))).toBe(true);
-});
-
-test('loopback redirect requires http://127.0.0.1:<port>', () => {
-  expect(
-    loopbackRedirectUri({
-      protocol: 'http:',
-      hostname: '127.0.0.1',
-      port: '4173'
-    })
-  ).toBe('http://127.0.0.1:4173/callback');
-  expect(
-    loopbackRedirectUri({
-      protocol: 'http:',
-      hostname: 'localhost',
-      port: '4173'
-    })
-  ).toBe('http://127.0.0.1:4173/callback');
-  for (const location of [
-    { protocol: 'https:', hostname: '127.0.0.1', port: '4173' },
-    { protocol: 'http:', hostname: 'example.com', port: '80' },
-    { protocol: 'http:', hostname: '127.0.0.1', port: '' }
-  ]) {
-    expect(() => loopbackRedirectUri(location)).toThrow();
+test('email validation matches the server valid_email rules', () => {
+  for (const ok of ['a@test.local', 'user@example.com', 'admin@localhost']) {
+    expect(isValidEmail(ok), ok).toBe(true);
   }
+  for (const bad of [
+    'no-at-sign',
+    'a@@b.com',
+    'a@b',
+    'a b@c.com',
+    '@b.com',
+    'a@.com',
+    'a@b..com'
+  ]) {
+    expect(isValidEmail(bad), bad).toBe(false);
+  }
+  expect(emailFieldError('')).not.toBeNull();
+  expect(emailFieldError('nope')).not.toBeNull();
+  expect(emailFieldError(' user@example.com ')).toBeNull();
+});
+
+test('password and name validation enforce the server signup minimum', () => {
+  expect(signInPasswordError('')).not.toBeNull();
+  expect(signInPasswordError('pw')).toBeNull();
+  expect(signUpNameError('   ')).not.toBeNull();
+  expect(signUpNameError('Ada')).toBeNull();
+  expect(signUpPasswordError('')).not.toBeNull();
+  expect(signUpPasswordError('1234567')).not.toBeNull();
+  expect(signUpPasswordError('12345678')).toBeNull();
+});
+
+test('normalizeAuthResponse maps AuthResponse to ms tokens + profile', () => {
+  const base = {
+    token: 'access-token-fixture',
+    token_type: 'Bearer',
+    refresh_token: 'refresh-token-fixture',
+    expires_at: 1700000000,
+    id: 'u1',
+    email: 'user@example.com',
+    name: 'Test User',
+    role: 'admin',
+    profile_image_url: null
+  };
+  const session = normalizeAuthResponse(base);
+  expect(session.tokens).toEqual({
+    accessToken: 'access-token-fixture',
+    refreshToken: 'refresh-token-fixture',
+    expiresAtMs: 1700000000000
+  });
+  expect(session.user).toEqual({
+    id: 'u1',
+    email: 'user@example.com',
+    name: 'Test User',
+    role: 'admin',
+    profile_image_url: null
+  });
+  expect(() => normalizeAuthResponse({ ...base, token: '' })).toThrow();
+  expect(() =>
+    normalizeAuthResponse({ ...base, expires_at: Number.NaN })
+  ).toThrow();
 });
 
 test('flattenHistory walks currentId to root, branch-selected, safe on cycles/orphans', () => {

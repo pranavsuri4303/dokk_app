@@ -78,8 +78,14 @@ async function toApiError(response: Response): Promise<ApiError> {
         const text = await response.text();
         if (text) {
             try {
-                const parsed = JSON.parse(text) as { detail?: unknown };
+                const parsed = JSON.parse(text) as {
+                    detail?: unknown;
+                    error?: unknown;
+                };
+                // Owned server errors use {"error": ...}; FastAPI-style bodies use detail.
                 if (typeof parsed.detail === "string") detail = parsed.detail;
+                else if (typeof parsed.error === "string")
+                    detail = parsed.error;
             } catch {
                 // non-JSON error body
             }

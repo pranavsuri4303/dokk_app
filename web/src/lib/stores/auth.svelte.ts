@@ -1,11 +1,10 @@
 import { ApiError, describeError } from "../api/http";
 import {
-    beginPkceSignIn,
-    completePkceSignIn,
-    getMe,
     refreshSessionTokens,
+    signIn as signInRequest,
+    signUp as signUpRequest,
 } from "../auth/authApi";
-import type { SessionTokens, UserProfile } from "../api/types";
+import type { AuthSession, SessionTokens, UserProfile } from "../api/types";
 
 export type AuthStatus = "signedOut" | "signingIn" | "signedIn" | "expired";
 
@@ -15,9 +14,9 @@ const MIN_REFRESH_DELAY_MS = 1_000;
 const REFRESH_RETRY_DELAY_MS = 10_000;
 
 /**
- * Session store. Tokens live in memory only (documented v1 choice — no token
- * material in localStorage; a reload means re-running PKCE). Only the one-shot
- * pending PKCE verifier is kept in sessionStorage across the loopback redirect.
+ * Session store for the web SPA. Email/password sign-in returns a Bearer token
+ * (rule 2 PKCE sessions are for native clients). Tokens live in memory only —
+ * a reload means signing in again.
  */
 class AuthStore {
     status = $state<AuthStatus>("signedOut");
@@ -27,43 +26,23 @@ class AuthStore {
 
     private refreshTimer: ReturnType<typeof setTimeout> | null = null;
     private refreshing: Promise<SessionTokens> | null = null;
+    private authAttempt = 0;
     private readonly rotatedListeners = new Set<(token: string) => void>();
 
     get accessToken(): string | null {
         return this.tokens?.accessToken ?? null;
     }
 
-    async startSignIn(): Promise<void> {
-        this.error = null;
-        this.status = "signingIn";
-        try {
-            const { approveUrl } = await beginPkceSignIn(window.location);
-            window.location.assign(approveUrl);
-        } catch (error) {
-            this.status = "signedOut";
-            this.error = describeError(error);
-        }
+    async signIn(email: string, password: string): Promise<void> {
+        await this.authenticate(() => signInRequest(email, password));
     }
 
-    /** Handles the /callback redirect params; returns true on success. */
-    async completeSignIn(search: string): Promise<boolean> {
-        this.status = "signingIn";
+    async signUp(email: string, name: string, password: string): Promise<void> {
+        await this.authenticate(() => signUpRequest(email, name, password));
+    }
+
+    clearError(): void {
         this.error = null;
-        try {
-            const tokens = await completePkceSignIn(
-                new URLSearchParams(search),
-            );
-            this.tokens = tokens;
-            this.status = "signedIn";
-            this.scheduleRefresh();
-            void this.loadProfile();
-            return true;
-        } catch (error) {
-            this.tokens = null;
-            this.status = "signedOut";
-            this.error = describeError(error);
-            return false;
-        }
     }
 
     /** Refresh-due check + single-flight rotation; the returned token is current. */
@@ -80,6 +59,7 @@ class AuthStore {
     markExpired(
         message = "Your session has expired. Please sign in again.",
     ): void {
+        this.authAttempt += 1;
         this.clearRefreshTimer();
         this.tokens = null;
         this.user = null;
@@ -88,6 +68,7 @@ class AuthStore {
     }
 
     signOut(): void {
+        this.authAttempt += 1;
         this.clearRefreshTimer();
         this.tokens = null;
         this.user = null;
@@ -100,6 +81,30 @@ class AuthStore {
         return () => {
             this.rotatedListeners.delete(listener);
         };
+    }
+
+    /** One attempt at a time; a late response from a superseded attempt is dropped. */
+    private async authenticate(
+        request: () => Promise<AuthSession>,
+    ): Promise<void> {
+        if (this.status === "signingIn") return;
+        const attempt = ++this.authAttempt;
+        this.error = null;
+        this.status = "signingIn";
+        try {
+            const session = await request();
+            if (attempt !== this.authAttempt) return;
+            this.tokens = session.tokens;
+            this.user = session.user;
+            this.status = "signedIn";
+            this.scheduleRefresh();
+        } catch (error) {
+            if (attempt !== this.authAttempt) return;
+            this.tokens = null;
+            this.user = null;
+            this.status = "signedOut";
+            this.error = describeError(error);
+        }
     }
 
     private refreshNow(): Promise<SessionTokens> {
@@ -120,7 +125,6 @@ class AuthStore {
                 return fresh;
             } catch (error) {
                 if (error instanceof ApiError && error.status === 401) {
-                    // Rule 2: wipe tokens and re-run PKCE; never fall back to an API key.
                     this.markExpired();
                 } else {
                     this.error = describeError(error);
@@ -161,15 +165,6 @@ class AuthStore {
         if (this.refreshTimer !== null) {
             clearTimeout(this.refreshTimer);
             this.refreshTimer = null;
-        }
-    }
-
-    private async loadProfile(): Promise<void> {
-        try {
-            const token = await this.ensureFreshToken();
-            this.user = await getMe(token);
-        } catch {
-            // profile is optional in the shell
         }
     }
 }

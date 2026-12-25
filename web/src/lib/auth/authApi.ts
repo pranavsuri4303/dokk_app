@@ -1,142 +1,86 @@
 import { ApiError, apiJson } from "../api/http";
 import type {
+    AuthResponse,
+    AuthSession,
     SessionCredentials,
-    SessionRequestPayload,
-    SessionRequestResponse,
     SessionTokens,
     UserProfile,
 } from "../api/types";
-import {
-    clearPendingPkce,
-    generateCodeVerifier,
-    generateState,
-    isValidCodeChallenge,
-    isValidState,
-    loadPendingPkce,
-    loopbackRedirectUri,
-    randomUuidV4,
-    s256Challenge,
-    savePendingPkce,
-    SESSION_REQUEST_NAME,
-} from "./pkce";
+import { randomUuidV4 } from "../util/ids";
 
-export const SESSION_REQUESTS_PATH = "/api/v1/auths/sessions/requests";
-export const SESSION_EXCHANGE_PATH = "/api/v1/auths/sessions/exchange";
+export const SIGNUP_PATH = "/api/v1/auths/signup";
+export const SIGNIN_PATH = "/api/v1/auths/signin";
 export const SESSION_REFRESH_PATH = "/api/v1/auths/sessions/refresh";
 export const ME_PATH = "/api/v1/auths/me";
 
 /** Convert wire credentials (expiry in Unix SECONDS) to SessionTokens (expiry in ms). */
-export function normalizeCredentials(
-    raw: SessionCredentials,
+function tokensFromWire(
+    token: string | null | undefined,
+    expiresAt: number,
+    refreshToken: string | null | undefined,
     previous?: SessionTokens,
-    fallbackSessionId?: string,
 ): SessionTokens {
-    if (typeof raw.token !== "string" || raw.token.length === 0) {
+    if (typeof token !== "string" || token.length === 0) {
         throw new ApiError("The server did not issue an access token.", 0);
     }
-    const expiresAtMs = Number(raw.expires_at) * 1000;
+    const expiresAtMs = Number(expiresAt) * 1000;
     if (!Number.isFinite(expiresAtMs)) {
         throw new ApiError("The server returned an invalid token expiry.", 0);
     }
-    const refreshExpiresAtMs = Number(raw.refresh_expires_at) * 1000;
     return {
-        sessionId:
-            raw.session_id || previous?.sessionId || fallbackSessionId || "",
-        accessToken: raw.token,
+        accessToken: token,
         // Preserve the previous refresh token if a response ever omits one.
-        refreshToken: raw.refresh_token || previous?.refreshToken || null,
+        refreshToken: refreshToken || previous?.refreshToken || null,
         expiresAtMs,
-        refreshExpiresAtMs:
-            Number.isFinite(refreshExpiresAtMs) && refreshExpiresAtMs > 0
-                ? refreshExpiresAtMs
-                : (previous?.refreshExpiresAtMs ?? 0),
     };
 }
 
-export function sessionApproveUrl(sessionId: string): string {
-    const base =
-        typeof __DOKK_APPROVE_BASE__ === "string"
-            ? __DOKK_APPROVE_BASE__.replace(/\/+$/, "")
-            : "";
-    return `${base}/auth/sessions/${encodeURIComponent(sessionId)}`;
-}
-
-export async function beginPkceSignIn(
-    location: Pick<Location, "protocol" | "hostname" | "port">,
-): Promise<{ approveUrl: string }> {
-    const redirectUri = loopbackRedirectUri(location);
-    const verifier = generateCodeVerifier();
-    const state = generateState();
-    const codeChallenge = await s256Challenge(verifier);
-    if (!isValidState(state) || !isValidCodeChallenge(codeChallenge)) {
-        throw new ApiError("Could not build a valid PKCE challenge.", 0);
-    }
-    const payload: SessionRequestPayload = {
-        name: SESSION_REQUEST_NAME,
-        redirect_uri: redirectUri,
-        state,
-        code_challenge: codeChallenge,
-    };
-    const response = await apiJson<SessionRequestResponse>(
-        SESSION_REQUESTS_PATH,
-        {
-            method: "POST",
-            body: payload,
-        },
+export function normalizeCredentials(
+    raw: SessionCredentials,
+    previous?: SessionTokens,
+): SessionTokens {
+    return tokensFromWire(
+        raw.token,
+        raw.expires_at,
+        raw.refresh_token,
+        previous,
     );
-    if (!response.session_id) {
-        throw new ApiError("The server did not return a session id.", 0);
-    }
-    savePendingPkce({
-        state,
-        verifier,
-        sessionId: response.session_id,
-        redirectUri,
-    });
-    return { approveUrl: sessionApproveUrl(response.session_id) };
 }
 
-export async function completePkceSignIn(
-    params: URLSearchParams,
-): Promise<SessionTokens> {
-    const pending = loadPendingPkce();
-    clearPendingPkce(); // single-use regardless of outcome
-    if (!pending) {
-        throw new ApiError(
-            "No pending sign-in request was found. Start sign-in again.",
-            0,
-        );
-    }
-    const error = params.get("error");
-    if (error) {
-        throw new ApiError(
-            error === "access_denied"
-                ? "Sign-in was denied in the browser."
-                : `Sign-in failed: ${error}`,
-            0,
-        );
-    }
-    const code = params.get("code");
-    const state = params.get("state");
-    if (!code || !state) {
-        throw new ApiError(
-            "The sign-in callback was missing its code or state.",
-            0,
-        );
-    }
-    if (state !== pending.state) {
-        throw new ApiError("Sign-in state mismatch. Start sign-in again.", 0);
-    }
-    const raw = await apiJson<SessionCredentials>(SESSION_EXCHANGE_PATH, {
-        method: "POST",
-        body: {
-            session_id: pending.sessionId,
-            code,
-            code_verifier: pending.verifier,
-            redirect_uri: pending.redirectUri,
+export function normalizeAuthResponse(raw: AuthResponse): AuthSession {
+    return {
+        tokens: tokensFromWire(raw.token, raw.expires_at, raw.refresh_token),
+        user: {
+            id: raw.id,
+            email: raw.email,
+            name: raw.name,
+            role: raw.role,
+            profile_image_url: raw.profile_image_url ?? null,
         },
+    };
+}
+
+export async function signIn(
+    email: string,
+    password: string,
+): Promise<AuthSession> {
+    const raw = await apiJson<AuthResponse>(SIGNIN_PATH, {
+        method: "POST",
+        body: { email, password },
     });
-    return normalizeCredentials(raw, undefined, pending.sessionId);
+    return normalizeAuthResponse(raw);
+}
+
+export async function signUp(
+    email: string,
+    name: string,
+    password: string,
+): Promise<AuthSession> {
+    const raw = await apiJson<AuthResponse>(SIGNUP_PATH, {
+        method: "POST",
+        body: { email, name, password },
+    });
+    return normalizeAuthResponse(raw);
 }
 
 /**

@@ -10,7 +10,7 @@ import type {
     CompletionMessage,
     ModelSummary,
 } from "../api/types";
-import { randomUuidV4 } from "../auth/pkce";
+import { randomUuidV4 } from "../util/ids";
 import { auth } from "./auth.svelte";
 import { chatList } from "./chatList.svelte";
 import { realtime } from "./realtime.svelte";

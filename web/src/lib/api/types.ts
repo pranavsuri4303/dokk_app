@@ -14,15 +14,19 @@ export interface SessionCredentials {
     refresh_expires_at: number;
 }
 
-export interface SessionRequestPayload {
+/** `POST /api/v1/auths/signup` and `/signin` response (contract `AuthResponse`). */
+export interface AuthResponse {
+    token: string;
+    token_type: string;
+    /** Dokk-native refresh JWT carried in the body. */
+    refresh_token: string;
+    /** Absolute Unix SECONDS. */
+    expires_at: number;
+    id: string;
+    email: string;
     name: string;
-    redirect_uri: string;
-    state: string;
-    code_challenge: string;
-}
-
-export interface SessionRequestResponse {
-    session_id: string;
+    role: string;
+    profile_image_url: string | null;
 }
 
 export interface UserProfile {
@@ -102,13 +106,16 @@ export interface CompletionChunk {
 
 /** Normalized session tokens held in memory only. */
 export interface SessionTokens {
-    /** PKCE auth-session row id — never used as the completions session_id (that is the socket sid). */
-    sessionId: string;
     accessToken: string;
     refreshToken: string | null;
-    /** Absolute Unix MILLISECONDS, converted explicitly from credentials.expires_at seconds. */
+    /** Absolute Unix MILLISECONDS, converted explicitly from wire expires_at seconds. */
     expiresAtMs: number;
-    refreshExpiresAtMs: number;
+}
+
+/** Normalized sign-in/sign-up result: tokens plus the profile from the AuthResponse. */
+export interface AuthSession {
+    tokens: SessionTokens;
+    user: UserProfile;
 }
 
 export type ChatRole = "user" | "assistant" | "system" | "tool" | "citation";
