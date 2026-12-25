@@ -1,0 +1,568 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Open WebUI v0.14.3 API contract slice: files",
+    "version": "0.14.3-slice.files.1",
+    "description": "HAND-CURATED domain slice mined from the SHA-pinned vendor source (v0.14.3, dd63cdd5). Structure mirrors docs/api/openapi-subset.json. SCOPE: the files domain owns every route mounted at /api/v1/files (backend/open_webui/main.py:844) plus the File* wire models from models/files.py. TIMESTAMPS: created_at/updated_at are Unix SECONDS (int(time.time()) at models/files.py:136-137, :400, :415, :428, :441, :453). STATUS VOCABULARY: the vendor wire uses pending|processing|completed|failed inside File.data.status (routers/files.py:565, :252, :367, :376, :801); the Dokk-owned server persists the machine in files.content_status (pending|processing|ready|error, migration 0001) and maps ready→completed, error→failed at the wire edge (x-dokk-note on FileData). AUTH: every route requires a verified user (routers/files.py get_verified_user, utils/auth.py:620-626); DELETE /all requires an admin (get_admin_user, utils/auth.py:678-684). EXCLUDED: no audio/images/videos routes.",
+    "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
+  },
+  "servers": [
+    {
+      "url": "https://rocket-server.falcon-lydian.ts.net:8443",
+      "description": "Self-hosted Open WebUI v0.14.3, reachable only over the falcon-lydian tailnet. Router mounted at prefix /api/v1/files (backend/open_webui/main.py:844); the collection routes are declared at '/' so the canonical paths end in '/api/v1/files/' and FastAPI answers the slashless form with a 307 redirect."
+    }
+  ],
+  "paths": {
+    "/api/v1/files/": {
+      "post": {
+        "operationId": "uploadFile",
+        "summary": "Upload a file (multipart/form-data); optionally extract/index it",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:393-403 (upload_file; File/Form/Query params :397-400); upload_file_handler :437-446; metadata JSON parse :449-457; basename :460-465; uuid id :509-511; sha256 hash :546-555; insert :557-577 (FileForm models/files.py:105-111); process branches backend/open_webui/routers/files.py:584-619; return_model FileModelResponse models/files.py:77-89",
+        "security": [{ "bearerAuth": [] }],
+        "description": "multipart/form-data: `file` (required binary part) + optional `metadata` text part (JSON object string; a non-JSON string is 400 'Invalid metadata format', :449-456). Query `process` (default true) and `process_in_background` (default true). Filename is reduced to its basename (:461). The SHA-256 of the raw bytes is stored (client may pre-supply metadata.file_hash, :555) in meta.file_hash. Insert stores meta {name, content_type, size, file_hash, data: <client metadata>} (:567-573). process=true schedules process_uploaded_file (:584-599) which walks data.status pending→processing→completed|failed (:252, :367, :376) and the handler returns {'status': true, **file_item} (:599, :611); process=false returns the FileModel as-is with data={} (:612-614). A 413 fires when the configured rag.file.max_size is exceeded (:501-506); a 400 when the extension is outside rag.file.allowed_extensions (:467-475). CONTRACT-NOTE: the declared response_model FileModelResponse does not list `path` or `status`, but both are observed on the wire (pydantic extra='allow', models/files.py:89 + FileModel.model_dump).",
+        "parameters": [
+          { "name": "process", "in": "query", "required": false, "schema": { "type": "boolean", "default": true } },
+          { "name": "process_in_background", "in": "query", "required": false, "schema": { "type": "boolean", "default": true } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" },
+                  "metadata": {
+                    "type": "string",
+                    "description": "JSON-encoded object; honoured keys include knowledge_id, file_hash, directory_id, channel_id (:449-499)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "FileModelResponse plus observed extras `status: true` (when process=true), `path`; data.status is pending|processing|completed|failed. All timestamps Unix SECONDS.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FileModelResponse" }
+              }
+            }
+          },
+          "400": { "description": "Invalid metadata format (:453-456), disallowed extension (:471-475), or generic upload error (:623-632)." },
+          "401": { "description": "Not a verified user (utils/auth.py:620-626)." },
+          "413": { "description": "File exceeds configured rag.file.max_size (:501-506)." }
+        },
+        "x-dokk-note": "Dokk-owned server normalizations (P6): (1) DEDUP — files.hash (ix_files_hash, migration 0001) is populated on upload and an existing (user_id, hash) row is returned instead of inserting a duplicate; vendor inserts a new row every upload (models/files.py:121-151). (2) `hash` is returned non-null on upload; vendor leaves File.hash NULL (only meta.file_hash is written, :567-573). (3) Processing runs INLINE: no background worker exists yet, so process=true returns the record already at completed (process_in_background accepted but has no effect). (4) No blob storage yet: raw bytes are hashed and dropped; `path` stays NULL and is omitted from the response. (5) rag.file.allowed_extensions / rag.file.max_size gates deferred until ConfigStore lands (Wave C configs). (6) upload with process=false also reports data.status (pending) — vendor's data is {} (:565). (7) Empty basename rejected 400. (8) `/api/v1/files` (no slash) is served directly alongside the canonical `/api/v1/files/`. (9) Request bodies are capped at 50 MiB by the router (vendor default rag.file.max_size is unset/unlimited)."
+      },
+      "get": {
+        "operationId": "listFiles",
+        "summary": "List files, newest-updated first, 50 per page",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:638-651 (list_files; PAGE_SIZE=50 :638; page ge=1 :644; content :645; admin bypass :649); Files.get_file_list models/files.py:298-317 (count :311-312; order updated_at DESC, id DESC :314); FileListResponse models/files.py:100-102",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Query `page` (1-indexed, ge=1, default 1) and `content` (default true). skip = (page-1)*50, limit = 50 (:644-651). Non-admins see only their own files; an admin with BYPASS_ADMIN_ACCESS_CONTROL (default true, config.py:2254-2260) sees ALL users' files (:649). content=false omits the data payload (data: null in items). Order: updated_at DESC, id DESC (models/files.py:314). Response is {items, total} where total counts all matching rows.",
+        "parameters": [
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "content", "in": "query", "required": false, "schema": { "type": "boolean", "default": true } }
+        ],
+        "responses": {
+          "200": {
+            "description": "FileListResponse — items are FileModelResponse rows (timestamps Unix SECONDS).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FileListResponse" }
+              }
+            }
+          },
+          "401": { "description": "Not a verified user (utils/auth.py:620-626)." },
+          "422": { "description": "page < 1 (Query ge=1). Dokk answers 400 InvalidRequest." }
+        },
+        "x-dokk-note": "Dokk serves both /api/v1/files/ and /api/v1/files (no slash)."
+      }
+    },
+    "/api/v1/files/search": {
+      "get": {
+        "operationId": "searchFiles",
+        "summary": "Search files by glob filename pattern (404 when nothing matches)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:661-680 (search_files; params :663-669; 404 :675-679); Files.search_files models/files.py:347-381; glob→LIKE models/files.py:325-345; order created_at DESC, id DESC :380",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Query `filename` (required glob: `*` = any sequence, `?` = one char; SQL %, _ and \\ are literal, models/files.py:325-345), `content` (default true), `skip` (ge=0, default 0), `limit` (ge=1 le=1000, default 100). Matching is case-insensitive on filename (ilike, models/files.py:378). Admins with BYPASS_ADMIN_ACCESS_CONTROL search across all users (:673). Order: created_at DESC, id DESC (models/files.py:380). An empty result raises 404 'No files found matching the pattern.' (:675-679).",
+        "parameters": [
+          { "name": "filename", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "content", "in": "query", "required": false, "schema": { "type": "boolean", "default": true } },
+          { "name": "skip", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0, "default": 0 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of matching FileModelResponse rows.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FileModelResponse" } }
+              }
+            }
+          },
+          "404": { "description": "'No files found matching the pattern.' (:675-679)." },
+          "422": { "description": "Missing filename or out-of-range skip/limit. Dokk answers 400 InvalidRequest for range violations." }
+        }
+      }
+    },
+    "/api/v1/files/user/search": {
+      "get": {
+        "operationId": "searchUserFiles",
+        "summary": "Search the caller's own files by glob filename pattern (empty array is OK)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:683-692 (search_user_files; defaults :685-688; delegates to _search_files :657-658)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Same matcher as /search but always scoped to the caller (no admin bypass) and never 404s on an empty result. Query `filename` (default '*'), `content` (default FALSE here), `skip` (ge=0, default 0), `limit` (ge=1 le=1000, default 50).",
+        "parameters": [
+          { "name": "filename", "in": "query", "required": false, "schema": { "type": "string", "default": "*" } },
+          { "name": "content", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } },
+          { "name": "skip", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0, "default": 0 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 50 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array (possibly empty) of FileModelResponse rows.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FileModelResponse" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/count": {
+      "get": {
+        "operationId": "countFiles",
+        "summary": "Count files (all users for admins, own files otherwise)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:698-704 (count_files, response_model=int; admin bypass :703); Files.count_files_by_user_id models/files.py:226-236",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Bare JSON integer. Admin with BYPASS_ADMIN_ACCESS_CONTROL counts EVERY file row; other users count their own (:703).",
+        "responses": {
+          "200": {
+            "description": "Integer count.",
+            "content": { "application/json": { "schema": { "type": "integer" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/files/user/count": {
+      "get": {
+        "operationId": "countUserFiles",
+        "summary": "Count the caller's own files",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:707-712 (count_user_files, response_model=int; user-scoped :712); Files.count_files_by_user_id models/files.py:226-236",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Bare JSON integer, always scoped to the caller (no admin bypass).",
+        "responses": {
+          "200": {
+            "description": "Integer count.",
+            "content": { "application/json": { "schema": { "type": "integer" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/files/all": {
+      "delete": {
+        "operationId": "deleteAllFiles",
+        "summary": "Delete every file (admin only)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:718-740 (delete_all_files; get_admin_user :720; message :735); get_admin_user utils/auth.py:678-684; Files.delete_all_files models/files.py:552-560",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Admin-only global delete. Removes all file rows, storage blobs and vector collections (:725-727) then returns {'message': 'All files deleted successfully'} (:735). Failure returns 400 (:737-740).",
+        "responses": {
+          "200": {
+            "description": "{\"message\": \"All files deleted successfully\"}.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MessageResponse" }
+              }
+            }
+          },
+          "400": { "description": "Delete failed (:737-740)." },
+          "401": { "description": "Non-admin or unauthenticated (vendor get_admin_user raises 401 ACCESS_PROHIBITED, utils/auth.py:678-684). Dokk returns 403 Forbidden for an authenticated non-admin." }
+        },
+        "x-dokk-note": "P6 normalization: vendor get_admin_user raises 401 for an authenticated non-admin (utils/auth.py:678-684) — Dokk returns 403 Forbidden (upstream candidate). Blob and vector cleanup are no-ops until storage/Wave D land; only rows are deleted."
+      }
+    },
+    "/api/v1/files/{id}": {
+      "get": {
+        "operationId": "getFileById",
+        "summary": "One file in full plus full_text flag",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:746-767 (get_file_by_id, response_model=Optional[dict]; 404 :750-754; access :756; full_text :757-761; return :762); is_full_text retrieval/utils.py:1445-1450; Files.get_file_by_id models/files.py:153-171",
+        "security": [{ "bearerAuth": [] }],
+        "description": "No response_model: returns the FileModel dump (id, user_id, hash, filename, path, data, meta, created_at, updated_at) plus `full_text` computed by is_full_text(data.content, config) (retrieval/utils.py:1445-1450). Unknown id or no read access both answer 404 (:750-754, :763-767). Read access = owner, admin, or a file read access grant (:756).",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "FileModel fields + full_text (boolean). Timestamps Unix SECONDS.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FileDetailResponse" }
+              }
+            }
+          },
+          "404": { "description": "File not found or not readable (same 404, :750-754, :763-767)." }
+        },
+        "x-dokk-note": "Dokk resolves access as owner or admin; access_grants read grants are deferred to the groups lane. data.content is empty until knowledge extraction (Wave D) → full_text is false; path is always null (no blob storage yet)."
+      },
+      "delete": {
+        "operationId": "deleteFileById",
+        "summary": "Delete one file (owner/admin/write grant)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:1165-1220 (delete_file_by_id; 404 :1171-1175; write access :1177; kb cleanup :1179-1187; delete :1189; message :1210); Files.delete_file_by_id models/files.py:542-550",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Removes KB links + vectors first (:1179-1188), deletes the row (:1189) and storage blob + file-{id} collection (:1191-1195), then returns {'message': 'File deleted successfully'} (:1210). Unknown id or no write access → 404 (:1171-1175, :1216-1220).",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "{\"message\": \"File deleted successfully\"}.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MessageResponse" }
+              }
+            }
+          },
+          "404": { "description": "File not found or write access denied (:1171-1175, :1216-1220)." }
+        },
+        "x-dokk-note": "Dokk: KB-join/vector/blob cleanup deferred (Wave D + storage); row delete only. Access = owner or admin (write grants deferred)."
+      }
+    },
+    "/api/v1/files/{id}/process/status": {
+      "get": {
+        "operationId": "getFileProcessStatus",
+        "summary": "Extraction status (JSON poll) or SSE stream while processing",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:770-828 (get_file_process_status; stream query :772-774; owner lookup :777-783; access :785; SSE :786-815; terminal statuses :801; not_found :807; poll response :817-823); Files.get_file_status_by_id models/files.py:203-219; statuses written backend/open_webui/routers/files.py:565, :252, :367, :376",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Access = owner, admin, or read grant (:785); unknown/unreadable id → 404 (:779-783, :824-828). stream=false (default) returns {'status': data.status or 'pending', 'error': data.error} (:823). stream=true returns text/event-stream: one `data: {json}` frame per second, each {'status': ...} (plus 'error' when failed, :796-799), until status is completed|failed (:801) or the file disappears ({'status': 'not_found'}, :807); the loop caps at 7200 iterations (:787).",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "stream", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } }
+        ],
+        "responses": {
+          "200": {
+            "description": "FileProcessStatus (stream=false) or an SSE stream of the same JSON frames (stream=true).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FileProcessStatus" }
+              },
+              "text/event-stream": {
+                "schema": { "$ref": "#/components/schemas/FileProcessStatus" }
+              }
+            }
+          },
+          "404": { "description": "File not found or no read access (:779-783, :824-828)." }
+        },
+        "x-dokk-note": "Dokk maps files.content_status to the vendor vocabulary: pending→pending, processing→processing, ready→completed, error→failed; the error text comes from meta.error (vendor data.error)."
+      }
+    },
+    "/api/v1/files/{id}/data/content": {
+      "get": {
+        "operationId": "getFileDataContentById",
+        "summary": "Extracted text content of a file",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:834-852 (get_file_data_content_by_id; access :846; return :847)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Returns {'content': data.content or ''} (:847) for owner, admin, or read grant (:846); else 404.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "{content: string}.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ContentResponse" }
+              }
+            }
+          },
+          "404": { "description": "File not found or unreadable (:838-844, :848-852)." }
+        },
+        "x-dokk-note": "Dokk: R6 NotImplemented stub — extracted content lives outside the row and is owned by Wave D knowledge."
+      }
+    },
+    "/api/v1/files/{id}/data/content/update": {
+      "post": {
+        "operationId": "updateFileDataContentById",
+        "summary": "Replace a file's extracted text and re-index it",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:858-859 (ContentForm); :862-944 (update_file_data_content_by_id; empty content 400 :879-880; max-size 413 :882-887; process_file :889-894; reindex KBs :906-925; return :939)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Body ContentForm {content: string}. Blank content → 400 EMPTY_CONTENT (:879-880); over rag.file.max_size → 413 (:882-887); re-indexes the file and every KB collection referencing it (:889-925) then returns {'content': ...} (:939). Access = owner, admin, or write grant (:878); else 404 (:940-944).",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ContentForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{content: string}.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ContentResponse" }
+              }
+            }
+          },
+          "400": { "description": "Empty content (:879-880)." },
+          "404": { "description": "File not found or no write access (:872-876, :940-944)." },
+          "413": { "description": "Content exceeds rag.file.max_size (:882-887)." }
+        },
+        "x-dokk-note": "Dokk: R6 NotImplemented stub — requires the knowledge extraction/vector pipeline (Wave D)."
+      }
+    },
+    "/api/v1/files/{id}/content": {
+      "get": {
+        "operationId": "getFileContentById",
+        "summary": "Download the stored bytes (inline PDF, text inline, else attachment)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:950-1013 (get_file_content_by_id; attachment query :954; access :965; path-missing 404 :967-968; Content-Disposition rules :983-991; FileResponse :993)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Query `attachment` (default false). Serves the file from storage with RFC5987 Content-Disposition: attachment when attachment=true, inline for PDFs, attachment for non-text/plain, and a charset-resolved content type otherwise (:983-993). Missing path or unreadable → 404 (:967-968, :1009-1013).",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "attachment", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Raw file bytes with Content-Disposition + Content-Type headers.",
+            "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "404": { "description": "File not found, no read access, or the blob is gone (:959-963, :967-968, :1009-1013)." }
+        },
+        "x-dokk-note": "Dokk: R6 NotImplemented stub — no blob storage provider in v1 (files.path stays NULL)."
+      }
+    },
+    "/api/v1/files/{id}/content/html": {
+      "get": {
+        "operationId": "getHtmlFileContentById",
+        "summary": "Serve the stored bytes only when the file's owner is an admin",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:1016-1062 (get_html_file_content_by_id; owner-is-admin gate :1028-1033; access :1035; FileResponse :1043)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Hard gate: the FILE OWNER must have role admin (:1028-1033), then caller must pass the read check (:1035). Returns the raw bytes (:1043). Else 404.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Raw file bytes.",
+            "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "404": { "description": "Owner not admin, no access, blob missing, or unknown id (:1024-1033, :1044-1048, :1058-1062)." }
+        },
+        "x-dokk-note": "Dokk: R6 NotImplemented stub — no blob storage provider in v1."
+      }
+    },
+    "/api/v1/files/{id}/content/{file_name}": {
+      "get": {
+        "operationId": "getFileContentByName",
+        "summary": "Attachment download; falls back to the extracted text as .txt",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:1065-1113 (get_file_content_by_id duplicate name; access :1077; Content-Disposition :1083; FileResponse :1091; text fallback :1093-1108)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "`file_name` is decorative (unused by the handler). Always responds with Content-Disposition: attachment (:1083); serves stored bytes when present (:1090-1091), otherwise streams data.content as text/plain (:1093-1108). No read access → 404 (:1109-1113).",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "file_name", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Raw bytes (attachment) or extracted text as text/plain.",
+            "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "404": { "description": "File not found or no read access (:1071-1075, :1109-1113)." }
+        },
+        "x-dokk-note": "Dokk: R6 NotImplemented stub — no blob storage provider in v1."
+      }
+    },
+    "/api/v1/files/{id}/rename": {
+      "post": {
+        "operationId": "renameFileById",
+        "summary": "Rename a file (updates filename and meta.name)",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:1119-1121 (FileRenameForm); :1123-1159 (rename_file_by_id; access :1139; update :1140; return :1149); Files.update_file_name_by_id models/files.py:446-457 (meta.name :452)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Body FileRenameForm {filename: string}. No response_model declared — returns the updated FileModel. Sets filename and meta.name (:452), bumps updated_at. Access = owner, admin, or write grant (:1139); unknown/unreadable → 404 (:1133-1137, :1155-1159); update failure → 400 (:1151-1154).",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/FileRenameForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated FileModel (data incl. status; timestamps Unix SECONDS).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FileModelResponse" }
+              }
+            }
+          },
+          "400": { "description": "Update failed (:1151-1154). Dokk also rejects an empty filename with 400." },
+          "404": { "description": "File not found or no write access (:1133-1137, :1155-1159)." }
+        },
+        "x-dokk-note": "Dokk: access = owner or admin (write grants deferred); empty/blank filename rejected 400; response omits path (always null)."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "FileModelResponse": {
+        "type": "object",
+        "description": "Timestamps epoch SECONDS per :86-87 comments.",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/files.py:77-89 (FileModelResponse; extra='allow' at :89)",
+        "required": ["id", "user_id", "filename", "created_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "user_id": { "type": "string" },
+          "hash": { "type": ["string", "null"] },
+          "filename": { "type": "string" },
+          "data": {
+            "type": ["object", "null"],
+            "description": "FileData — see the FileData schema.",
+            "x-dokk-note": "undocumented — do not rely: extraction payload; see FileData for the observed keys."
+          },
+          "meta": {
+            "type": ["object", "null"],
+            "description": "FileMeta: {name?, content_type?, size?} + extra='allow' (models/files.py:52-57)."
+          },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "updated_at": { "type": ["integer", "null"], "description": "Unix SECONDS; optional for legacy files (models/files.py:87)." }
+        }
+      },
+      "FileMetadataResponse": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/files.py:92-97",
+        "required": ["id", "created_at", "updated_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "hash": { "type": ["string", "null"] },
+          "meta": {
+            "type": ["object", "null"],
+            "x-dokk-note": "undocumented — do not rely: plain dict here (files.py:95)."
+          },
+          "created_at": { "type": "integer", "description": "Unix SECONDS (files.py:96 'timestamp in epoch')." },
+          "updated_at": { "type": "integer", "description": "Unix SECONDS (files.py:97)." }
+        }
+      },
+      "FileMeta": {
+        "type": "object",
+        "description": "File.meta payload. extra='allow' (:57); upload writes file_hash and data (the client metadata) beyond the declared keys (routers/files.py:567-573).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/files.py:52-57 (FileMeta); sanitize_meta :59-74",
+        "properties": {
+          "name": { "type": ["string", "null"] },
+          "content_type": {
+            "type": ["string", "null"],
+            "description": "Legacy malformed lists collapse to the first string value or null (:66-72)."
+          },
+          "size": { "type": ["integer", "null"] },
+          "file_hash": { "type": ["string", "null"], "description": "Client-supplied metadata.file_hash or the SHA-256 hex of the raw bytes (routers/files.py:555, :571)." },
+          "data": { "type": ["object", "null"], "description": "The client metadata dict verbatim (routers/files.py:572)." }
+        },
+        "additionalProperties": true
+      },
+      "FileData": {
+        "type": "object",
+        "description": "Observed keys of File.data (declared as an untyped dict|None, models/files.py:27, :83). Written by: upload {'status':'pending'} (routers/files.py:565), processing {'status':'processing'} (:252), completed {'status':'completed','error':None} (:367), failed {'status':'failed','error':error} (:376); 'content' is the extracted text (:847 reads data.get('content','')).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:565, :252, :367, :376, :847; backend/open_webui/models/files.py:27",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["pending", "processing", "completed", "failed"],
+            "description": "Vendor status spelling; terminal values are completed and failed (:801)."
+          },
+          "error": { "type": ["string", "null"], "description": "Failure detail; populated only when status is failed (:373-379)." },
+          "content": { "type": "string", "description": "Extracted text (empty until extraction runs)." }
+        },
+        "x-dokk-note": "Dokk-owned server stores the machine in files.content_status (pending|processing|ready|error, migration 0001) and keeps extracted content OUT of the row (Wave D knowledge); the wire data object keeps the vendor shape: status mapped ready→completed, error→failed, error text from files.meta.error, content absent until extraction lands."
+      },
+      "FileListResponse": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/files.py:100-102 (FileListResponse)",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/FileModelResponse" } },
+          "total": { "type": "integer" }
+        }
+      },
+      "FileDetailResponse": {
+        "type": "object",
+        "description": "FileModel dump plus full_text (GET /{id} declares no response_model, routers/files.py:746, :762).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/files.py:34-48 (FileModel); backend/open_webui/routers/files.py:762; is_full_text retrieval/utils.py:1445-1450 (is_full_text)",
+        "required": ["id", "user_id", "filename", "created_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "user_id": { "type": "string" },
+          "hash": { "type": ["string", "null"] },
+          "filename": { "type": "string" },
+          "path": { "type": ["string", "null"], "description": "Storage path; null when the blob is absent. Dokk keeps it null until blob storage lands." },
+          "data": { "type": ["object", "null"], "description": "FileData." },
+          "meta": { "type": ["object", "null"], "description": "FileMeta." },
+          "created_at": { "type": "integer", "description": "Unix SECONDS." },
+          "updated_at": { "type": ["integer", "null"], "description": "Unix SECONDS." },
+          "full_text": { "type": "boolean", "description": "0 < len(data.content) <= rag.full_context_char_threshold (retrieval/utils.py:1445-1450)." }
+        }
+      },
+      "FileProcessStatus": {
+        "type": "object",
+        "description": "Non-stream body {'status': status or 'pending', 'error': error} (routers/files.py:823); the SSE stream emits the same JSON shapes one per frame and adds status 'not_found' (:807).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:817-823; backend/open_webui/models/files.py:203-219 (get_file_status_by_id)",
+        "required": ["status", "error"],
+        "properties": {
+          "status": { "type": "string", "enum": ["pending", "processing", "completed", "failed"] },
+          "error": { "type": ["string", "null"], "description": "Populated only when status is failed (models/files.py:213-216)." }
+        }
+      },
+      "FileRenameForm": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:1119-1121 (FileRenameForm)",
+        "required": ["filename"],
+        "properties": {
+          "filename": { "type": "string" }
+        }
+      },
+      "ContentForm": {
+        "type": "object",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:858-859 (ContentForm)",
+        "required": ["content"],
+        "properties": {
+          "content": { "type": "string" }
+        }
+      },
+      "ContentResponse": {
+        "type": "object",
+        "description": "Plain dict returned by the data/content routes (routers/files.py:847, :939).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:847, :939",
+        "required": ["content"],
+        "properties": {
+          "content": { "type": "string" }
+        }
+      },
+      "MessageResponse": {
+        "type": "object",
+        "description": "Plain dict message returned by delete routes (routers/files.py:735, :1210).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/files.py:735, :1210",
+        "required": ["message"],
+        "properties": {
+          "message": { "type": "string" }
+        }
+      }
+    }
+  }
+}
