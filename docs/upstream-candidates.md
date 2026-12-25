@@ -253,6 +253,13 @@ to open-webui), combinations allowed.
   avatar = real URL or file reference. Status: `upstream-candidate`
   (owned-server fixes, v0 plan S2/S3).
 
+> Wave C findings (2026-12-25): vendor admin guards return 401 for
+> authenticated non-admins (routers/users.py, routers/groups.py) — Dokk
+> normalizes to 403 (authenticated-but-forbidden semantics); vendor
+> `GET /groups/id/{id}/info` leaks any group to any verified user — Dokk
+> 404s non-members; vendor `get_admin_user` raises 401 for admins on
+> non-`/all` file routes — Dokk 403.
+
 > Provenance: head-start J1 mining drafts (2026-12-23; 302/302 draft
 > file:line refs machine-verified). Register citations re-verified against
 > the pinned submodule in lane review. Slices land in `docs/api/domains/`

@@ -122,7 +122,7 @@ db-reset: ## Destroy the dev Postgres volume and recreate (disposable test data)
 server: ## Run the owned Dokk server locally (auto-generates a dev JWT secret)
 	./scripts/dev-server.sh
 
-server-smoke: ## Boot the server and run the end-to-end HTTP smoke flow (needs db-up)
+server-smoke: db-reset ## Boot the server and run the end-to-end HTTP smoke flow (fresh dev DB)
 	./scripts/server-smoke.sh
 
 ffi: ## Build the UniFFI XCFramework for macOS + iOS
