@@ -1,5 +1,6 @@
 //! `POST /api/chat/completions` — server-side agentic completion (rule 3).
-//! REST SSE streaming in Wave B; socket.io broadcast is Wave C.
+//! REST SSE is the primary surface; the turn, text deltas, and completion
+//! also emit over `/ws/socket.io` via the `RealtimeHandle` port.
 //! x-source: vendor/open-webui@dd63cdd5 backend/open_webui/main.py:1098-1104
 
 use axum::extract::State;
@@ -17,7 +18,7 @@ use crate::error::ServerError;
 use crate::store::MessageRecord;
 
 use super::providers::{self, Delta, Provider, ProviderError, ProviderMessage, ProviderRequest};
-use super::sse::{self, SseStream};
+use super::sse::{self, RealtimeEmit, SseStream};
 
 /// Body of `POST /api/chat/completions`.
 #[derive(Debug, Deserialize)]
@@ -43,12 +44,13 @@ pub struct CompletionMessage {
 }
 
 /// Resolved chat context for a completion request.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct ChatContext {
     chat_id: Uuid,
     user_msg_id: Uuid,
     assistant_id: Uuid,
     current_parent: Option<Uuid>,
+    title: Option<String>,
 }
 
 /// # Errors
@@ -62,11 +64,19 @@ pub async fn chat_completions(
 ) -> Result<axum::response::Response, ServerError> {
     let provider = resolve_provider_for_model(&state, &body.model).await?;
     let ctx = create_or_validate_chat(&state, &auth, &body).await?;
-    persist_placeholder_messages(&state, &auth, &body, &ctx).await?;
+    let turn = persist_placeholder_messages(&state, &auth, &body, &ctx).await?;
 
     let request_id = body.id.clone();
     let model_id = body.model.clone();
     let do_stream = body.stream;
+    let emit = RealtimeEmit {
+        handle: state.stores.realtime.clone(),
+        user_id: auth.user_id,
+        chat_id: ctx.chat_id.to_string(),
+        message_id: ctx.assistant_id.to_string(),
+        requester_sid: body.session_id.clone(),
+    };
+    emit.emit_turn(turn).await;
 
     let provider_req = ProviderRequest {
         model: model_id.clone(),
@@ -87,13 +97,22 @@ pub async fn chat_completions(
 
     if do_stream {
         Ok(
-            spawn_sse_stream(state, auth.user_id, request_id, model_id, ctx, deltas)
+            spawn_sse_stream(state, auth.user_id, request_id, model_id, ctx, deltas, emit)
                 .into_response(),
         )
     } else {
         let resp = sse::non_streaming_response(request_id, model_id, deltas)
             .await
             .map_err(|e| provider_error_to_server(&e))?;
+        let content = resp
+            .0
+            .choices
+            .first()
+            .map(|c| c.message.content.as_str())
+            .unwrap_or_default();
+        let output = sse::assistant_output(&emit.message_id, content);
+        emit.emit_done(&output, ctx.title.as_deref().unwrap_or(""), None)
+            .await;
         Ok(resp.into_response())
     }
 }
@@ -148,6 +167,7 @@ async fn create_or_validate_chat(
             user_msg_id,
             assistant_id,
             current_parent: None,
+            title: None,
         })
     } else {
         let chat_id = body
@@ -173,16 +193,19 @@ async fn create_or_validate_chat(
             user_msg_id,
             assistant_id,
             current_parent: chat.current_message_id,
+            title: chat.title,
         })
     }
 }
 
+/// Insert the user + assistant placeholders; returns the `chat:messages` turn
+/// payload for the newly inserted nodes (`main.py:1599-1604`).
 async fn persist_placeholder_messages(
     state: &AppState,
     auth: &AuthUser,
     body: &CompletionRequest,
     ctx: &ChatContext,
-) -> Result<(), ServerError> {
+) -> Result<serde_json::Value, ServerError> {
     let user_content = body
         .messages
         .last()
@@ -199,7 +222,7 @@ async fn persist_placeholder_messages(
             user_id: Some(auth.user_id),
             parent_id: ctx.current_parent,
             role: "user".into(),
-            content: Some(serde_json::Value::String(user_content)),
+            content: Some(serde_json::Value::String(user_content.clone())),
             output: None,
             model_id: Some(body.model.clone()),
             files: None,
@@ -237,7 +260,15 @@ async fn persist_placeholder_messages(
             updated_at: now,
         })
         .await?;
-    Ok(())
+
+    Ok(sse::turn_payload(
+        ctx.user_msg_id,
+        ctx.current_parent,
+        ctx.assistant_id,
+        &user_content,
+        &body.model,
+        now.timestamp(),
+    ))
 }
 
 fn spawn_sse_stream(
@@ -247,12 +278,18 @@ fn spawn_sse_stream(
     model_id: String,
     ctx: ChatContext,
     deltas: futures::stream::BoxStream<'static, Result<Delta, ProviderError>>,
+    emit: RealtimeEmit,
 ) -> SseStream {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
 
     tokio::spawn(async move {
-        let result = sse::collect_deltas(deltas, Some(&tx)).await;
-        let (content, _finish) = result.unwrap_or_default();
+        let (content, _finish) = match sse::collect_deltas(deltas, Some(&tx), Some(&emit)).await {
+            Ok(result) => result,
+            Err(err) => {
+                emit.emit_error(&err.to_string()).await;
+                (String::new(), None)
+            }
+        };
         let _ = state
             .stores
             .messages
@@ -271,7 +308,7 @@ fn spawn_sse_stream(
                 crate::store::ChatRecord {
                     id: ctx.chat_id,
                     user_id: auth_user_id,
-                    title: None,
+                    title: ctx.title.clone(),
                     chat: serde_json::json!({
                         "timestamp": now.timestamp_millis(),
                         "models": [model_id],
@@ -285,6 +322,9 @@ fn spawn_sse_stream(
                     updated_at: now,
                 },
             )
+            .await;
+        let output = sse::assistant_output(&emit.message_id, &content);
+        emit.emit_done(&output, ctx.title.as_deref().unwrap_or(""), None)
             .await;
     });
 

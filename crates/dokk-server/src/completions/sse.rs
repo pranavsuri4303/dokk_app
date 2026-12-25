@@ -3,14 +3,143 @@
 //! (`crates/dokk-owui/src/completions/sse_parser.rs`).
 //! Each frame: `data: <json>\n\n`; terminal frame: `data: [DONE]\n\n`.
 
+use std::sync::Arc;
+
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use futures::stream::BoxStream;
 use futures::StreamExt;
 use serde::Serialize;
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+use crate::realtime::emit::{
+    completion_done_event, emit_message_event, response_completion_event, MessageEventTarget,
+};
+use crate::realtime::envelope::{event_data, EventData, KIND_CHAT_MESSAGE_ERROR};
+use crate::store::RealtimeHandle;
 
 use super::providers::Delta;
+
+/// Realtime broadcast context for one completion reply (`get_event_emitter`
+/// `request_info`: chat, message, user, requester socket).
+pub struct RealtimeEmit {
+    pub handle: Arc<dyn RealtimeHandle>,
+    pub user_id: Uuid,
+    pub chat_id: String,
+    pub message_id: String,
+    pub requester_sid: Option<String>,
+}
+
+impl RealtimeEmit {
+    fn target(&self) -> MessageEventTarget {
+        MessageEventTarget::new(self.user_id, &self.chat_id, &self.message_id)
+    }
+
+    async fn send(&self, data: EventData) {
+        let _ = emit_message_event(
+            self.handle.as_ref(),
+            &self.target(),
+            data,
+            self.requester_sid.as_deref(),
+        )
+        .await;
+    }
+
+    /// `chat:messages`: inserted user + assistant turn (shared room only).
+    pub async fn emit_turn(&self, turn: Value) {
+        self.send(event_data("chat:messages", turn)).await;
+    }
+
+    /// `response:completion` (`response.output_text.delta`) with next sequence.
+    pub async fn emit_delta(&self, text: &str) {
+        let inner = json!({
+            "type": "response.output_text.delta",
+            "item_id": self.message_id,
+            "output_index": 0,
+            "content_index": 0,
+            "delta": text,
+        });
+        let data =
+            response_completion_event(self.handle.as_ref(), &self.chat_id, &self.message_id, inner);
+        self.send(data).await;
+    }
+
+    /// Terminal `chat:completion` (`done: true`); clears the sequence baseline.
+    pub async fn emit_done(&self, output: &Value, title: &str, usage: Option<Value>) {
+        let data = completion_done_event(
+            self.handle.as_ref(),
+            &self.chat_id,
+            &self.message_id,
+            output,
+            title,
+            usage,
+        );
+        self.send(data).await;
+    }
+
+    /// `chat:message:error` for a mid-stream provider failure.
+    pub async fn emit_error(&self, content: &str) {
+        self.send(event_data(
+            KIND_CHAT_MESSAGE_ERROR,
+            json!({"error": {"content": content}}),
+        ))
+        .await;
+    }
+}
+
+/// OR-style assistant output item (`middleware.py:5190-5199`).
+#[must_use]
+pub fn assistant_output(message_id: &str, content: &str) -> Value {
+    json!([{
+        "type": "message",
+        "id": message_id,
+        "status": "completed",
+        "role": "assistant",
+        "content": [{"type": "output_text", "text": content}],
+    }])
+}
+
+/// `chat:messages` turn payload: inserted user + assistant nodes, `currentId`
+/// at the new reply (`main.py:1599-1604`; message timestamps in Unix seconds).
+#[must_use]
+pub fn turn_payload(
+    user_msg_id: Uuid,
+    parent_id: Option<Uuid>,
+    assistant_id: Uuid,
+    user_content: &str,
+    model: &str,
+    timestamp_secs: i64,
+) -> Value {
+    let mut messages = serde_json::Map::new();
+    messages.insert(
+        user_msg_id.to_string(),
+        json!({
+            "id": user_msg_id.to_string(),
+            "parentId": parent_id.map(|p| p.to_string()),
+            "childrenIds": [assistant_id.to_string()],
+            "role": "user",
+            "content": user_content,
+            "timestamp": timestamp_secs,
+            "done": true,
+        }),
+    );
+    messages.insert(
+        assistant_id.to_string(),
+        json!({
+            "id": assistant_id.to_string(),
+            "parentId": user_msg_id.to_string(),
+            "childrenIds": [],
+            "role": "assistant",
+            "content": "",
+            "timestamp": timestamp_secs,
+            "model": model,
+            "done": false,
+        }),
+    );
+    json!({"messages": messages, "currentId": assistant_id.to_string()})
+}
 
 /// A single SSE `data:` frame as a byte sequence.
 pub type SseFrame = bytes::Bytes;
@@ -97,7 +226,8 @@ pub struct NonStreamingMessage {
 }
 
 /// Collect all deltas from a stream and assemble the full content.
-/// If a sender is provided, each delta is forwarded for SSE output.
+/// If a sender is provided, each delta is forwarded for SSE output; if an
+/// emitter is provided, non-empty text deltas also emit `response:completion`.
 ///
 /// # Errors
 ///
@@ -105,21 +235,25 @@ pub struct NonStreamingMessage {
 pub async fn collect_deltas(
     mut deltas: BoxStream<'static, Result<Delta, super::providers::ProviderError>>,
     tx: Option<&tokio::sync::mpsc::UnboundedSender<Delta>>,
+    emit: Option<&RealtimeEmit>,
 ) -> Result<(String, Option<String>), super::providers::ProviderError> {
     let mut content = String::new();
     let mut finish_reason: Option<String> = None;
     while let Some(item) = deltas.next().await {
         match item {
             Ok(delta) => {
-                if let Some(ref c) = delta.content {
-                    content.push_str(c);
-                }
-                let has_finish = delta.finish_reason.is_some();
-                if has_finish {
+                let text = delta.content.clone().unwrap_or_default();
+                content.push_str(&text);
+                if delta.finish_reason.is_some() {
                     finish_reason.clone_from(&delta.finish_reason);
                 }
                 if let Some(tx) = tx {
                     let _ = tx.send(delta);
+                }
+                if let Some(emit) = emit {
+                    if !text.is_empty() {
+                        emit.emit_delta(&text).await;
+                    }
                 }
             }
             Err(e) => return Err(e),
@@ -138,7 +272,7 @@ pub async fn non_streaming_response(
     model: String,
     deltas: BoxStream<'static, Result<Delta, super::providers::ProviderError>>,
 ) -> Result<Json<NonStreamingResponse>, super::providers::ProviderError> {
-    let (content, finish_reason) = collect_deltas(deltas, None).await?;
+    let (content, finish_reason) = collect_deltas(deltas, None, None).await?;
     Ok(Json(NonStreamingResponse {
         id: request_id,
         object: "chat.completion".into(),

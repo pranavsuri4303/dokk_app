@@ -4,6 +4,8 @@
 
 #![allow(clippy::doc_markdown)]
 
+mod realtime_flow;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::Router;
@@ -55,10 +57,15 @@ impl Provider for MockCompletionProvider {
 struct TestApp {
     app: Router,
     models: Arc<MockModelStore>,
+    realtime: Arc<MockRealtimeHandle>,
     signup_enabled: Arc<std::sync::atomic::AtomicBool>,
 }
 
 fn test_app_with_provider(deltas: Vec<Delta>) -> TestApp {
+    test_app_with(Arc::new(MockCompletionProvider { deltas }))
+}
+
+fn test_app_with(provider: Arc<dyn Provider>) -> TestApp {
     let users = Arc::new(MockUserStore::default());
     let credentials = Arc::new(MockCredentialStore::default());
     let sessions = Arc::new(MockSessionStore::default());
@@ -66,8 +73,8 @@ fn test_app_with_provider(deltas: Vec<Delta>) -> TestApp {
     let chats = Arc::new(MockChatStore::default());
     let messages = Arc::new(MockMessageStore::default());
     let models = Arc::new(MockModelStore::default());
+    let realtime = Arc::new(MockRealtimeHandle::default());
     let signup_enabled = Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let provider: Arc<dyn Provider> = Arc::new(MockCompletionProvider { deltas });
 
     let state = AppState {
         stores: Arc::new(StoreSet {
@@ -87,7 +94,7 @@ fn test_app_with_provider(deltas: Vec<Delta>) -> TestApp {
             configs: Arc::new(MockConfigStore::default()),
             groups: Arc::new(MockGroupStore::default()),
             access_grants: Arc::new(MockAccessGrantStore::default()),
-            realtime: Arc::new(MockRealtimeHandle::default()),
+            realtime: realtime.clone(),
         }),
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),
@@ -98,6 +105,7 @@ fn test_app_with_provider(deltas: Vec<Delta>) -> TestApp {
     TestApp {
         app: build_router(state),
         models,
+        realtime,
         signup_enabled,
     }
 }
