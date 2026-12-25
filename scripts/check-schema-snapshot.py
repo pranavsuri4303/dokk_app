@@ -18,11 +18,14 @@ SNAPSHOT = REPO_ROOT / "crates" / "dokk-server" / "schema.sql"
 DEFAULT_DATABASE_URL = "postgres://dokk:dokk_dev_pw@localhost:5433/dokk"
 PG_DUMP_FLAGS = ("--schema-only", "--no-owner", "--no-privileges")
 # pg_dump >= 16.10 emits \restrict/\unrestrict with a random nonce; version and
-# timestamp comment lines vary by client/environment. Strip all non-schema noise.
+# timestamp comment lines vary by client/environment. The SET preamble is client
+# boilerplate, not schema — pg minors add/remove lines (e.g. transaction_timeout),
+# so the whole block is noise. Strip all non-schema lines.
 NOISE = (
     re.compile(r"^\\(?:un)?restrict\b.*$"),
     re.compile(r"^-- Dumped (?:from database|by pg_dump) version\b.*$"),
     re.compile(r"^-- (?:Started|Completed) on\b.*$"),
+    re.compile(r"^SET \w.*;$"),
 )
 
 
