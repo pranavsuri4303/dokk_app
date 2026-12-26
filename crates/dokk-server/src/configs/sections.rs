@@ -192,6 +192,9 @@ pub async fn set_models(
             )));
         }
     }
+    if let Some(params) = form.default_model_params.as_ref() {
+        check_function_calling(params.get("function_calling"))?;
+    }
     state
         .stores
         .configs
@@ -302,4 +305,16 @@ pub async fn set_banners(
         .await?;
     let row = state.stores.configs.get("ui.banners").await?;
     Ok(Json(row.map_or_else(|| json!([]), |r| r.value)))
+}
+
+/// `function_calling` is the mode string `native` or `legacy`, or null when unset
+/// (vendor `AdvancedParams.svelte:629-639`).
+pub(crate) fn check_function_calling(value: Option<&Value>) -> Result<(), ServerError> {
+    match value {
+        None | Some(Value::Null) => Ok(()),
+        Some(Value::String(mode)) if mode == "native" || mode == "legacy" => Ok(()),
+        Some(_) => Err(ServerError::InvalidRequest(
+            "DEFAULT_MODEL_PARAMS.function_calling must be \"native\", \"legacy\", or null".into(),
+        )),
+    }
 }

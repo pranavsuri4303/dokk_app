@@ -224,7 +224,7 @@ async fn config_sections_roundtrip() {
         "DEFAULT_PINNED_MODELS": "m2",
         "MODEL_ORDER_LIST": ["m1", "m2"],
         "DEFAULT_MODEL_METADATA": {"m1": {"description": "one"}},
-        "DEFAULT_MODEL_PARAMS": {"function_calling": true},
+        "DEFAULT_MODEL_PARAMS": {"function_calling": "legacy"},
     });
     let (status, body) = post_json(&h.app, "/api/v1/configs/models", &token, models.clone()).await;
     assert_eq!(status, StatusCode::OK);
@@ -237,7 +237,7 @@ async fn config_sections_roundtrip() {
         get_json(&h.app, "/api/v1/configs/models/defaults", &token).await,
         json!({
             "DEFAULT_MODEL_METADATA": {"m1": {"description": "one"}},
-            "DEFAULT_FUNCTION_CALLING": true,
+            "DEFAULT_FUNCTION_CALLING": "legacy",
         })
     );
 }
@@ -401,4 +401,43 @@ async fn config_models_validation() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn function_calling_accepts_only_vendor_modes() {
+    let h = harness();
+    let token = admin_token(&h, "admin@test.local").await;
+    for bad in [json!(true), json!("auto"), json!(1)] {
+        let (status, _) = post_json(
+            &h.app,
+            "/api/v1/configs/models",
+            &token,
+            json!({"DEFAULT_MODEL_PARAMS": {"function_calling": bad}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, _) = post_json(
+            &h.app,
+            "/api/v1/configs/import",
+            &token,
+            json!({"config": {"models.default_params": {"function_calling": bad}}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    for good in [json!("native"), json!("legacy"), Value::Null] {
+        let (status, _) = post_json(
+            &h.app,
+            "/api/v1/configs/models",
+            &token,
+            json!({"DEFAULT_MODEL_PARAMS": {"function_calling": good}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            get_json(&h.app, "/api/v1/configs/models/defaults", &token).await
+                ["DEFAULT_FUNCTION_CALLING"],
+            good
+        );
+    }
 }

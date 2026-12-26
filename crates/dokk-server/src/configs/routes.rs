@@ -149,6 +149,9 @@ pub async fn import_config(
     Json(body): Json<ImportConfigForm>,
 ) -> Result<Json<Map<String, Value>>, ServerError> {
     require_admin(&state, &auth).await?;
+    if let Some(params) = body.config.get("models.default_params") {
+        crate::configs::sections::check_function_calling(params.get("function_calling"))?;
+    }
     state
         .stores
         .configs
