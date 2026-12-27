@@ -212,11 +212,12 @@ swallows errors; wiring failure is later).
 
 ## Deterministic gates (P7)
 
-`make check` runs the local gate (what the workspace CI job runs): fmt-check, lint, test,
+`make check` runs the local Mac gate: fmt-check, lint, test,
 tokens-check, contract-check, secret-check, citations-check,
 wire-coverage-check, comment-check, realtime-check, file-length-check,
 module-deps-check, ui-atomicity-check, scaffold-check, swift-lint,
-shell-check. UI/FFI lanes additionally run `make ffi` + `swift build` +
+shell-check. Linux CI runs `make check-linux` (same list without
+swift-lint). UI/FFI lanes additionally run `make ffi` + `swift build` +
 `swift test`; owui lanes run the WASM check
 (`cargo check -p dokk-owui --target wasm32-unknown-unknown`).
 

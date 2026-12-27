@@ -206,6 +206,8 @@ bypass actor — enforcement for everyone else, self-enforced bar for the train:
 | P2.4 / P5.3 hard gate | ✅ mechanism: committing `crates/dokk-server/deployed-migration` at first deployment enforces it; marker not committed (nothing deployed) |
 | P2.3 upgrade-path / P3.x / P4.3+ coverage | deferred (release tag / next waves) |
 | GitHub Actions billing | ❌ jobs do not start until the operator fixes Billing & plans |
+| GitHub Actions CI workflow | disabled_manually 2026-12-26; stays off until the self-hosted runner is proven |
+| Self-hosted Linux CI | ⏳ `chore/self-hosted-ci`: `make check-linux`, runner labels, local Postgres; macOS jobs stay on the Mac |
 
 ## Rollout order
 

@@ -62,12 +62,26 @@ schema: landed migrations are never edited, and destructive changes ship as
 expand in one release and contract in a later one. Update the marker after
 each deploy that applies new migrations.
 
+## Linux host (CI, demo, later product)
+
+Operator 2026-12-27: rocket-server hosts the self-hosted Actions runner, local
+Postgres 16 + pgvector, and later the product on Tailscale. Secrets live in
+1Password. Open WebUI data import is out of scope. GitHub Actions stays
+disabled until the runner is proven with `scripts/ci-linux.sh`.
+
+| Runner env | Database |
+|---|---|
+| `DOKK_TEST_DATABASE_URL` | `dokk_ci` — server tests, migrations, schema check |
+| `DOKK_SMOKE_DATABASE_URL` | `dokk_smoke` — HTTP smoke |
+| `DOKK_DRILL_DATABASE_URL` | `dokk_drill` — restore drill admin URL |
+| `DOKK_DATABASE_URL` | `dokk` — demo / product |
+
+CI jobs reset their database with `scripts/ci-pg-reset.sh`. The product
+database is never the CI database.
+
 ## Open operator decisions
 
 | Decision | Why it blocks cutover |
 |---|---|
-| Where Postgres 16 + pgvector runs on the target host | the host inventory (`docs/infra-inventory.md`) shows no Postgres and no Docker |
 | systemd unit, service user, install path, `DOKK_ENV_FILE` location (0600) | unit install needs interactive sudo |
 | Backup schedule, retention, and off-host destination | the host has no `crontab` binary and no existing backup job |
-| Whether existing Open WebUI data is imported | no import path exists in the repo today |
-| Tailscale serve remap from the current service to `dokk-server` | shared node; other services must keep their ports |

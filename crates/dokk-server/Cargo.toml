@@ -22,7 +22,7 @@ tracing.workspace = true
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 tower = "0.5"
-tower-http = { version = "0.6", features = ["trace", "cors"] }
+tower-http = { version = "0.7", features = ["trace", "cors"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 futures.workspace = true
 
@@ -44,7 +44,7 @@ bcrypt = "0.19"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 sha2 = "0.11"
 rand = "0.10"
-base64 = "0.22"
+base64 = "0.23"
 
 # Realtime (Wave C): socket.io server as a tower service, mounted by the integrator.
 socketioxide = "0.19"

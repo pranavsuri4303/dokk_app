@@ -3,7 +3,7 @@ use sha2::Digest as _;
 use sha2::Sha256;
 
 #[cfg(not(target_arch = "wasm32"))]
-use rand::Rng as _;
+use rand::RngExt as _;
 #[cfg(not(target_arch = "wasm32"))]
 use std::fmt::Write as _;
 

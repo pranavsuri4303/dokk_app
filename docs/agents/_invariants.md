@@ -117,7 +117,7 @@ text. Never modify `vendor/`.
   negatives) against mock stores via `tower::ServiceExt::oneshot`, plus PG-gated store
   tests (`require_db!`). **Checkpoint gate: server lanes run `make test-db`** (PG suite
   against db-up) — `make check` alone skips PG tests, so it cannot be the bar for
-  dokk-server changes (P0.3; CI `server-db`/`migrations` jobs are the remote enforcement).
+  dokk-server changes (P0.3; Linux CI `server-db`/`migrations` jobs are the remote enforcement).
   Frozen integrator-only: `app.rs`, `main.rs`, `config.rs`,
   `lib.rs`, all `mod.rs`, `Cargo.toml`, Makefile, ci.yml, `scripts/**`. The Wave A
   foundation lane is an integrator-delegate exception (may wire frozen crate files).
