@@ -22,8 +22,9 @@ pg_run() {
 
 # pg_url_with_db <postgres-url> <database> — same server and credentials, other database.
 pg_url_with_db() {
-  local base="${1%%\?*}"
-  printf '%s/%s\n' "${base%/*}" "$2"
+  local base="${1%%\?*}"      # server + path before any ?query
+  local query="${1#"$base"}"  # "" or "?query"
+  printf '%s/%s%s\n' "${base%/*}" "$2" "$query"
 }
 
 # pg_archive_ok <archive> — true when pg_restore can read the archive's table of contents.

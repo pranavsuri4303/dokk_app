@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Linux gate bundle for the self-hosted runner and host bring-up.
-# macOS jobs (swift-lint, ffi, Xcode) stay on the Mac. Requires local Postgres
-# URLs in the environment; see docs/ops-runbook.md.
+# Swift/Xcode gates (swift-lint, ffi) are local-only on macOS and skipped here.
+# Requires three dedicated Postgres URLs in the environment; see docs/ops-runbook.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,8 +20,8 @@ need jq
 need shellcheck
 need actionlint
 
-if [[ -z "${DOKK_TEST_DATABASE_URL:-}" || -z "${DOKK_DATABASE_URL:-}" ]]; then
-  echo "ci-linux: set DOKK_TEST_DATABASE_URL and DOKK_DATABASE_URL" >&2
+if [[ -z "${DOKK_TEST_DATABASE_URL:-}" || -z "${DOKK_SMOKE_DATABASE_URL:-}" || -z "${DOKK_DRILL_DATABASE_URL:-}" ]]; then
+  echo "ci-linux: set DOKK_TEST_DATABASE_URL, DOKK_SMOKE_DATABASE_URL, and DOKK_DRILL_DATABASE_URL" >&2
   exit 1
 fi
 
@@ -37,9 +37,9 @@ DOKK_TEST_DATABASE_URL="$DOKK_TEST_DATABASE_URL" cargo test -p dokk-server
 make schema-check
 make migration-safety-check
 
-./scripts/ci-pg-reset.sh "$DOKK_DATABASE_URL"
-./scripts/server-smoke.sh
-./scripts/restore-drill.sh
+./scripts/ci-pg-reset.sh "$DOKK_SMOKE_DATABASE_URL"
+DOKK_DATABASE_URL="$DOKK_SMOKE_DATABASE_URL" ./scripts/server-smoke.sh
+DOKK_DATABASE_URL="$DOKK_DRILL_DATABASE_URL" ./scripts/restore-drill.sh
 
 ./scripts/deny-check.sh
 make web-check PLAYWRIGHT_INSTALL_FLAGS="${PLAYWRIGHT_INSTALL_FLAGS-}"
