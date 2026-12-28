@@ -91,10 +91,19 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/auths/signup", post(account::signup))
         .route("/api/v1/auths/signin", post(account::signin))
         .route("/api/v1/auths/me", get(account::me))
-        .route("/api/v1/auths/password/change", post(account::change_password))
+        .route(
+            "/api/v1/auths/password/change",
+            post(account::change_password),
+        )
         // API key CRUD (auth required).
-        .route("/api/v1/auths/api_keys", post(keys::create_api_key).get(keys::list_api_keys))
-        .route("/api/v1/auths/api_keys/{key_id}", delete(keys::revoke_api_key))
+        .route(
+            "/api/v1/auths/api_keys",
+            post(keys::create_api_key).get(keys::list_api_keys),
+        )
+        .route(
+            "/api/v1/auths/api_keys/{key_id}",
+            delete(keys::revoke_api_key),
+        )
         // PKCE session endpoints.
         .route(
             "/api/v1/auths/sessions/requests",
@@ -116,15 +125,14 @@ pub fn build_router(state: AppState) -> Router {
         // Domain routes live in app_routes.rs (file-length ratchet).
         .merge(crate::app_routes::resource_routes())
         .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(|request: &axum::http::Request<_>| {
-                    tracing::span!(
-                        Level::INFO,
-                        "request",
-                        method = %request.method(),
-                        uri = %request.uri(),
-                    )
-                }),
+            TraceLayer::new_for_http().make_span_with(|request: &axum::http::Request<_>| {
+                tracing::span!(
+                    Level::INFO,
+                    "request",
+                    method = %request.method(),
+                    uri = %request.uri(),
+                )
+            }),
         )
         .with_state(state)
 }

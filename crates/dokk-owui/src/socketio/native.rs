@@ -142,22 +142,22 @@ impl SocketIoRealtime {
         let token = self.state.token.clone();
         let mut builder =
             ClientBuilder::new(self.base.clone())
-            .path(SOCKETIO_PATH)
-            .transport_type(TransportType::Websocket)
-            .timeout(self.config.connect_timeout)
-            .reconnection(true)
-            // The 30 s server auth sweep disconnects expired sockets
-            // (socket/main.py:514-545); reconnect picks up the fresh token.
-            .reconnect_on_disconnect(true)
-            .reconnection_delay(self.config.reconnection_delay)
-            .reconnection_delay_max(self.config.reconnection_delay_max)
-            // Re-evaluated before EVERY connect/reconnect (spike §6).
-            .auth_with(move || {
-                let token = token.clone();
-                async move {
-                    super::payloads::connect_auth_payload(&token.get().unwrap_or_default())
-                }
-            });
+                .path(SOCKETIO_PATH)
+                .transport_type(TransportType::Websocket)
+                .timeout(self.config.connect_timeout)
+                .reconnection(true)
+                // The 30 s server auth sweep disconnects expired sockets
+                // (socket/main.py:514-545); reconnect picks up the fresh token.
+                .reconnect_on_disconnect(true)
+                .reconnection_delay(self.config.reconnection_delay)
+                .reconnection_delay_max(self.config.reconnection_delay_max)
+                // Re-evaluated before EVERY connect/reconnect (spike §6).
+                .auth_with(move || {
+                    let token = token.clone();
+                    async move {
+                        super::payloads::connect_auth_payload(&token.get().unwrap_or_default())
+                    }
+                });
         if let Some(attempts) = self.config.reconnection_attempts {
             builder = builder.reconnection_attempts(attempts);
         }

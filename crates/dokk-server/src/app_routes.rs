@@ -24,42 +24,125 @@ pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
         .route("/api/v1/chats/list", get(chat_routes::list_chats))
         .route("/api/v1/chats/pinned", get(chat_routes::list_pinned))
         .route("/api/v1/chats/new", post(chat_routes::create_chat))
-        .route("/api/v1/chats/{id}", get(chat_routes::get_chat).post(chat_routes::update_chat).delete(chat_routes::delete_chat))
-        .route("/api/v1/chats/{id}/pinned", get(routes_extras::get_pin_status))
+        .route(
+            "/api/v1/chats/{id}",
+            get(chat_routes::get_chat)
+                .post(chat_routes::update_chat)
+                .delete(chat_routes::delete_chat),
+        )
+        .route(
+            "/api/v1/chats/{id}/pinned",
+            get(routes_extras::get_pin_status),
+        )
         .route("/api/v1/chats/{id}/pin", post(routes_extras::toggle_pin))
-        .route("/api/v1/chats/{id}/children", get(routes_extras::list_children))
-        .route("/api/v1/chats/{id}/folder", post(routes_extras::move_to_folder))
-        .route("/api/v1/chats/{id}/params", patch(routes_extras::update_params))
-        .route("/api/v1/chats/{id}/tags", patch(routes_extras::update_tag_color))
+        .route(
+            "/api/v1/chats/{id}/children",
+            get(routes_extras::list_children),
+        )
+        .route(
+            "/api/v1/chats/{id}/folder",
+            post(routes_extras::move_to_folder),
+        )
+        .route(
+            "/api/v1/chats/{id}/params",
+            patch(routes_extras::update_params),
+        )
+        .route(
+            "/api/v1/chats/{id}/tags",
+            patch(routes_extras::update_tag_color),
+        )
         // Model endpoints.
         .route("/api/v1/models", get(model_routes::list_available_models))
         .route("/api/v1/models/model", get(model_routes::get_model_by_id))
         .route("/api/v1/models/create", post(model_routes::create_model))
-        .route("/api/v1/models/model/update", post(model_routes::update_model))
-        .route("/api/v1/models/model/delete", post(model_routes::delete_model))
-        .route("/api/v1/models/model/toggle", post(model_routes::toggle_model))
+        .route(
+            "/api/v1/models/model/update",
+            post(model_routes::update_model),
+        )
+        .route(
+            "/api/v1/models/model/delete",
+            post(model_routes::delete_model),
+        )
+        .route(
+            "/api/v1/models/model/toggle",
+            post(model_routes::toggle_model),
+        )
         // Completion endpoints.
-        .route("/api/chat/completions", post(completion_routes::chat_completions))
-        .route("/api/v1/chat/completions", post(completion_routes::chat_completions))
+        .route(
+            "/api/chat/completions",
+            post(completion_routes::chat_completions),
+        )
+        .route(
+            "/api/v1/chat/completions",
+            post(completion_routes::chat_completions),
+        )
         // Model stub endpoints (R6 NotImplemented).
-        .route("/api/v1/models/list", get(model_routes::stub_not_implemented))
-        .route("/api/v1/models/tags", get(model_routes::stub_not_implemented))
-        .route("/api/v1/models/owners", get(model_routes::stub_not_implemented))
-        .route("/api/v1/models/all", get(model_routes::stub_not_implemented))
-        .route("/api/v1/models/base", get(model_routes::stub_not_implemented))
-        .route("/api/v1/models/base/tags", get(model_routes::stub_not_implemented))
-        .route("/api/v1/models/model/access/update", post(model_routes::stub_not_implemented))
-        .route("/api/v1/models/model/history", get(model_routes::stub_not_implemented))
-        .route("/api/v1/models/model/history/{history_id}", get(model_routes::stub_not_implemented))
-        .route("/api/v1/models/model/history/{history_id}", delete(model_routes::stub_not_implemented))
-        .route("/api/v1/models/model/update/version", post(model_routes::stub_not_implemented))
-        .route("/api/v1/models/model/profile/image", get(model_routes::stub_not_implemented))
-        .route("/api/v1/models/export", get(model_routes::stub_not_implemented))
-        .route("/api/v1/models/import", post(model_routes::stub_not_implemented))
-        .route("/api/v1/models/sync", post(model_routes::stub_not_implemented))
+        .route(
+            "/api/v1/models/list",
+            get(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/tags",
+            get(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/owners",
+            get(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/all",
+            get(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/base",
+            get(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/base/tags",
+            get(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/model/access/update",
+            post(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/model/history",
+            get(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/model/history/{history_id}",
+            get(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/model/history/{history_id}",
+            delete(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/model/update/version",
+            post(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/model/profile/image",
+            get(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/export",
+            get(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/import",
+            post(model_routes::stub_not_implemented),
+        )
+        .route(
+            "/api/v1/models/sync",
+            post(model_routes::stub_not_implemented),
+        )
         .route("/api/models", get(model_routes::list_available_models))
         .route("/api/models/base", get(model_routes::stub_not_implemented))
-        .route("/api/models/unload", post(model_routes::stub_not_implemented))
+        .route(
+            "/api/models/unload",
+            post(model_routes::stub_not_implemented),
+        )
         // Folder endpoints.
         .route(
             "/api/v1/folders",
@@ -139,14 +222,8 @@ pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
             delete(pins::routes::delete_pin),
         )
         // Prompt endpoints (vendor paths, prompts.json slice).
-        .route(
-            "/api/v1/prompts",
-            get(prompts::routes::list_prompts),
-        )
-        .route(
-            "/api/v1/prompts/",
-            get(prompts::routes::list_prompts),
-        )
+        .route("/api/v1/prompts", get(prompts::routes::list_prompts))
+        .route("/api/v1/prompts/", get(prompts::routes::list_prompts))
         .route(
             "/api/v1/prompts/create",
             post(prompts::routes::create_prompt),
@@ -234,13 +311,34 @@ pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
         .route("/api/v1/groups/", get(groups::routes::list_groups))
         .route("/api/v1/groups/create", post(groups::routes::create_group))
         .route("/api/v1/groups/id/{id}", get(groups::routes::get_group))
-        .route("/api/v1/groups/id/{id}/info", get(groups::routes::get_group_info))
-        .route("/api/v1/groups/id/{id}/export", get(groups::routes::export_group))
-        .route("/api/v1/groups/id/{id}/update", post(groups::routes::update_group))
-        .route("/api/v1/groups/id/{id}/users/add", post(groups::routes::add_users))
-        .route("/api/v1/groups/id/{id}/users/remove", post(groups::routes::remove_users))
-        .route("/api/v1/groups/id/{id}/delete", delete(groups::routes::delete_group))
-        .route("/api/v1/groups/id/{id}/users", post(groups::routes::list_group_users))
+        .route(
+            "/api/v1/groups/id/{id}/info",
+            get(groups::routes::get_group_info),
+        )
+        .route(
+            "/api/v1/groups/id/{id}/export",
+            get(groups::routes::export_group),
+        )
+        .route(
+            "/api/v1/groups/id/{id}/update",
+            post(groups::routes::update_group),
+        )
+        .route(
+            "/api/v1/groups/id/{id}/users/add",
+            post(groups::routes::add_users),
+        )
+        .route(
+            "/api/v1/groups/id/{id}/users/remove",
+            post(groups::routes::remove_users),
+        )
+        .route(
+            "/api/v1/groups/id/{id}/delete",
+            delete(groups::routes::delete_group),
+        )
+        .route(
+            "/api/v1/groups/id/{id}/users",
+            post(groups::routes::list_group_users),
+        )
         .route(
             "/api/v1/groups/id/{id}/preview",
             get(groups::routes::preview_group_access),
