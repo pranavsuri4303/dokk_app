@@ -15,7 +15,7 @@ edition = "2021"
 rust-version = "1.85"
 license = "MIT"
 authors = ["Pranav Suri"]
-repository = "https://github.com/pranavsuri4303/dokk"
+repository = "https://github.com/pranavsuri4303/dokk_app"
 
 # Shared, long-lived dependency majors only. Crate-specific dependencies
 # (reqwest, gix, clap, uniffi, portable-pty, ...) live in each crate's
