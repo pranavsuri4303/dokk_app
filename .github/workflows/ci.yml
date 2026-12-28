@@ -136,6 +136,14 @@ jobs:
             target
           key: ${{ runner.os }}-server-db-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Load secrets from 1Password
+        uses: 1password/load-secrets-action@v2
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          DOKK_TEST_DATABASE_URL: op://Dokk/rocket-server-ci-runner/DOKK_TEST_DATABASE_URL
+
       - name: Reset CI database
         run: |
           : "${DOKK_TEST_DATABASE_URL:?set DOKK_TEST_DATABASE_URL on the runner}"
@@ -165,6 +173,14 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ runner.os }}-migrations-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Load secrets from 1Password
+        uses: 1password/load-secrets-action@v2
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          DOKK_TEST_DATABASE_URL: op://Dokk/rocket-server-ci-runner/DOKK_TEST_DATABASE_URL
 
       - name: Reset CI database
         run: |
@@ -201,6 +217,15 @@ jobs:
             target
           key: ${{ runner.os }}-server-smoke-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Load secrets from 1Password
+        uses: 1password/load-secrets-action@v2
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          DOKK_SMOKE_DATABASE_URL: op://Dokk/rocket-server-ci-runner/DOKK_SMOKE_DATABASE_URL
+          DOKK_JWT_SECRET: op://Dokk/rocket-server-ci-runner/DOKK_JWT_SECRET
+
       - name: Reset smoke database
         run: |
           : "${DOKK_SMOKE_DATABASE_URL:?set DOKK_SMOKE_DATABASE_URL on the runner}"
@@ -235,6 +260,14 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ runner.os }}-server-smoke-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Load secrets from 1Password
+        uses: 1password/load-secrets-action@v2
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          DOKK_DRILL_DATABASE_URL: op://Dokk/rocket-server-ci-runner/DOKK_DRILL_DATABASE_URL
 
       - name: Run backup/restore drill
         run: |

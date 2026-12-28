@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Linux gate bundle for the self-hosted runner and host bring-up.
 # Swift/Xcode gates (swift-lint, ffi) are local-only on macOS and skipped here.
-# Requires three dedicated Postgres URLs in the environment; see docs/ops-runbook.md.
+# Secrets come from the environment, or are fetched from 1Password when
+# OP_SERVICE_ACCOUNT_TOKEN is set; see docs/ops-runbook.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,6 +20,17 @@ need pg_dump
 need jq
 need shellcheck
 need actionlint
+
+# Fetch secrets from 1Password when the service-account token is present
+# (no plaintext env file). Values are read into env only — never printed.
+if [[ -z "${DOKK_TEST_DATABASE_URL:-}" && -n "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]]; then
+  command -v op >/dev/null 2>&1 || { echo "ci-linux: OP_SERVICE_ACCOUNT_TOKEN set but op CLI missing" >&2; exit 1; }
+  DOKK_TEST_DATABASE_URL="$(op read 'op://Dokk/rocket-server-ci-runner/DOKK_TEST_DATABASE_URL')"
+  DOKK_SMOKE_DATABASE_URL="$(op read 'op://Dokk/rocket-server-ci-runner/DOKK_SMOKE_DATABASE_URL')"
+  DOKK_DRILL_DATABASE_URL="$(op read 'op://Dokk/rocket-server-ci-runner/DOKK_DRILL_DATABASE_URL')"
+  DOKK_JWT_SECRET="$(op read 'op://Dokk/rocket-server-ci-runner/DOKK_JWT_SECRET')"
+  export DOKK_TEST_DATABASE_URL DOKK_SMOKE_DATABASE_URL DOKK_DRILL_DATABASE_URL DOKK_JWT_SECRET
+fi
 
 if [[ -z "${DOKK_TEST_DATABASE_URL:-}" || -z "${DOKK_SMOKE_DATABASE_URL:-}" || -z "${DOKK_DRILL_DATABASE_URL:-}" ]]; then
   echo "ci-linux: set DOKK_TEST_DATABASE_URL, DOKK_SMOKE_DATABASE_URL, and DOKK_DRILL_DATABASE_URL" >&2
