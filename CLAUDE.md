@@ -155,7 +155,7 @@ make lint         # clippy --workspace --all-targets -- -D warnings
 make test         # cargo test --workspace
 make tokens       # regenerate design token outputs
 make tokens-check # fail if generated token outputs are stale
-make check        # Mac gate: fmt-check + lint + test + tokens-check + contract-check + secret-check + swift-lint
+make check        # Mac gate: check-linux + swift-lint (fmt-check, lint, test, tokens-check, icons-check, contract-check, secret-check, citations-check, migration-safety-check, wire-coverage-check, comment-check, realtime-check, file-length-check, module-deps-check, ui-atomicity-check, scaffold-check, contrast-check, ui-tokens-check, shell-check, agents-check)
 make check-linux  # Linux CI gate: make check without swift-lint
 make release      # gate + parallel platform artifacts → build/release/v<version>/ (docs/release.md)
 make cli ARGS="models"             # cargo run -p dokk-cli -- <args>

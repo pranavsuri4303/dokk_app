@@ -8,7 +8,7 @@ Binding history: `docs/plans/phase-r-architecture.md`. Current product:
 |---|---|
 | `dokk-server` | axum + sqlx + pgvector. Auth, chats, completions, realtime, files, knowledge, prompts, tools, users. Email/password for the web SPA; PKCE remains the native-client session path. |
 | `web` | SvelteKit. Zinc is the default dark theme. Gallery is `/gallery`. Search is compact by default (`variant="plain"`); `variant="float"` floats the label. |
-| Apple | SwiftUI atoms + DEBUG gallery. Mac snapshots are a local gate. CI runs `macos-unit` and `ios-unit` (iPhone 17). `macos-snapshot` is not a CI job (TD-11). |
+| Apple | SwiftUI atoms + DEBUG gallery. Mac snapshots are a local gate. Apple tests are local-only (`swift build` + `swift test`); macOS/Swift CI jobs are removed (TD-11). |
 | Design | `design/tokens.json` → `DokkTheme.swift` + `tokens.css`. Themes: graphite, zinc, slate, ember, tide. |
 
 Do not treat the Phase R non-goals below as the current product. Those lines
@@ -213,11 +213,12 @@ swallows errors; wiring failure is later).
 ## Deterministic gates (P7)
 
 `make check` runs the local Mac gate: fmt-check, lint, test,
-tokens-check, contract-check, secret-check, citations-check,
-wire-coverage-check, comment-check, realtime-check, file-length-check,
-module-deps-check, ui-atomicity-check, scaffold-check, swift-lint,
-shell-check. Linux CI runs `make check-linux` (same list without
-swift-lint). UI/FFI lanes additionally run `make ffi` + `swift build` +
+tokens-check, icons-check, contract-check, secret-check, citations-check,
+migration-safety-check, wire-coverage-check, comment-check, realtime-check,
+file-length-check, module-deps-check, ui-atomicity-check, scaffold-check,
+contrast-check, ui-tokens-check, shell-check, agents-check, swift-lint.
+Linux CI runs `make check-linux` (the same list without swift-lint).
+UI/FFI lanes additionally run `make ffi` + `swift build` +
 `swift test`; owui lanes run the WASM check
 (`cargo check -p dokk-owui --target wasm32-unknown-unknown`).
 

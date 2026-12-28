@@ -20,7 +20,7 @@ Goals:
 
 ## Current state (morning snapshot 2026-12-25 — superseded by the progress log)
 
-### Gates in `make check` (18 targets, all local ≡ CI)
+### Gates in `make check` (21 targets on Mac = 20 `check-linux` gates + swift-lint)
 
 | Gate | Enforces | In CI? |
 |---|---|---|
@@ -28,9 +28,11 @@ Goals:
 | lint | clippy pedantic, `-D warnings`, unsafe deny | ✅ |
 | test | workspace unit + integration (nextest) | ✅ |
 | tokens-check | design-token output drift | ✅ |
+| icons-check | Lucide icon catalog drift | ✅ |
 | contract-check / contract-aggregate-check | slice validity / aggregate freshness (main-only) | ✅ / ✅ |
 | secret-check | credential-shaped strings (R9) | ✅ |
 | citations-check | x-source vs vendor | ✅ dedicated `citations` job (vendor depth-1) |
+| migration-safety-check | migration DROP/ALTER TYPE/RENAME safety (P2.4) | ✅ |
 | wire-coverage-check | every implemented endpoint has a wire test (R4) | ✅ |
 | comment-check | comment-density ratchet | ✅ |
 | realtime-check | rules 2/3 greps | ✅ |
@@ -39,7 +41,8 @@ Goals:
 | ui-atomicity-check | one public component per Swift UI file | ✅ |
 | scaffold-check | domain scaffolder self-test | ✅ |
 | contrast-check / ui-tokens-check | WCAG pairs / no hardcoded styling | ✅ / ✅ |
-| swift-lint / shell-check | swift-format / shellcheck | ✅ / ✅ |
+| swift-lint / shell-check | swift-format / shellcheck | local only / ✅ |
+| agents-check | AGENTS.md card + link freshness | ✅ |
 | ci-lint | actionlint | ✅ |
 | web-check | web build + svelte-check + axe + style audit | ✅ (own job) |
 
@@ -47,13 +50,12 @@ Goals:
 
 | Job | Runner | Verifies | State |
 |---|---|---|---|
-| branch-name | ubuntu | PR branch-name policy | ✅ |
-| workspace | macos | `make check` | ✅ |
-| wasm | ubuntu | `dokk-owui` compiles on wasm32 | ✅ |
-| swift | macos | XCFramework + swift build/test/lint + ui-tokens | ✅ |
-| server-db | ubuntu + pgvector | `cargo test -p dokk-server` (PG-gated stores) | ✅ after P0.1 |
-| server-smoke | ubuntu + pgvector | boots binary: signup/signin/PKCE/replay/keys | ✅ |
-| web-check | ubuntu | web gates | ✅ |
+| branch-name | self-hosted linux | PR branch-name policy | ✅ |
+| workspace | self-hosted linux | `make check-linux` | ✅ |
+| wasm | self-hosted linux | `dokk-owui` compiles on wasm32 | ✅ |
+| server-db | self-hosted linux + postgres | `cargo test -p dokk-server` (PG-gated stores) | ✅ after P0.1 |
+| server-smoke | self-hosted linux + postgres | boots binary: signup/signin/PKCE/replay/keys | ✅ |
+| web-check | self-hosted linux | web gates | ✅ |
 
 ### Test suites
 
@@ -96,7 +98,7 @@ Goals:
 
 | ID | What | Kind |
 |---|---|---|
-| P1.1 | **Branch protection on main** (operator flips via UI/gh — I print exact steps): required status checks (workspace, wasm, swift, server-db, server-smoke, web-check, + jobs as they land), no direct pushes, PRs required | repo setting |
+| P1.1 | **Branch protection on main** (operator flips via UI/gh — I print exact steps): required status checks (workspace, wasm, server-db, migrations, server-smoke, restore-drill, web-check, citations, ci-lint, supply-chain), no direct pushes, PRs required | repo setting |
 | P1.2 | CODEOWNERS: frozen files → integrator; crates/apple/web → lane owners per `docs/agents/` | repo file |
 | P1.3 | Pre-commit hook (repo-local `scripts/hooks/pre-commit.sh` + `git config core.hooksPath` — no new tool, P7): block main commits, branch-name check, secret-scan staged files, `rustfmt --check` + `shellcheck` on staged | repo hook |
 | P1.4 | CI: add `ci-lint` (actionlint) job + `workflow_dispatch` | ci |
@@ -170,8 +172,8 @@ bypass actor — enforcement for everyone else, self-enforced bar for the train:
 
 1. Repo → Settings → Rules → Rulesets → New ruleset, name `main-protect`,
    Enforcement: Active, target branches: `main`.
-2. **Require status checks to pass**: workspace, wasm, swift, server-db,
-   server-smoke, web-check, citations, ci-lint, migrations, supply-chain.
+2. **Require status checks to pass**: workspace, wasm, server-db, migrations,
+   server-smoke, restore-drill, web-check, citations, ci-lint, supply-chain.
 3. **Bypass list**: add the operator account (push allowed, checks trusted —
    the checkpoint gate remains the real bar).
 4. **Restrict deletions** + **block force pushes**.
@@ -206,8 +208,8 @@ bypass actor — enforcement for everyone else, self-enforced bar for the train:
 | P2.4 / P5.3 hard gate | ✅ mechanism: committing `crates/dokk-server/deployed-migration` at first deployment enforces it; marker not committed (nothing deployed) |
 | P2.3 upgrade-path / P3.x / P4.3+ coverage | deferred (release tag / next waves) |
 | GitHub Actions billing | ❌ jobs do not start until the operator fixes Billing & plans |
-| GitHub Actions CI workflow | disabled_manually 2026-12-26; stays off until the self-hosted runner is proven |
-| Self-hosted Linux CI | ⏳ `chore/self-hosted-ci`: `make check-linux`, runner labels, local Postgres; macOS jobs stay on the Mac |
+| GitHub Actions CI workflow | rewritten to the self-hosted Linux runner; macOS/Swift jobs removed; snapshot landed main `25b821c` |
+| Self-hosted Linux CI | ✅ landed main `25b821c`: `make check-linux`, runner labels, local Postgres; macOS jobs local-only |
 
 ## Rollout order
 

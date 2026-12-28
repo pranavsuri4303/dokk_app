@@ -93,10 +93,10 @@ land here instead of inflating code comments or review prose (user directive
 
 ## TD-11 — Snapshot CI
 
-- **What:** Swift Testing, naming, `.xctestplan`s, Mac snapshots, and CI
-  jobs `macos-unit` / `ios-unit` (iPhone 17) landed. `macos-snapshot` is
-  not a CI job: references are environment-specific (macOS 26.5 vs
-  macos-latest). Snapshots stay a local gate (`swift test --package-path apple`).
+- **What:** Swift Testing, naming, and `.xctestplan`s landed; macOS/iOS unit
+  tests are local-only (`swift test`). macOS/Swift CI jobs (`macos-unit` /
+  `ios-unit`) were removed in the self-hosted Linux CI cutover; snapshot CI
+  stays deferred (references are environment-specific).
 - **Trigger:** CI-generated references or deterministic rendering.
 - **Owner:** swift-apple lane.
 

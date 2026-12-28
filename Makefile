@@ -1,5 +1,5 @@
 # Dokk — top-level developer entry points.
-# Mac CI/local: make check. Linux self-hosted CI: make check-linux.
+# Local Mac gate: make check (adds swift-lint). Linux self-hosted CI: make check-linux.
 
 CARGO ?= cargo
 PYTHON ?= python3

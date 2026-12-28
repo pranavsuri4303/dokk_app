@@ -76,6 +76,10 @@ disabled until the runner is proven with `scripts/ci-linux.sh`.
 | `DOKK_DRILL_DATABASE_URL` | `dokk_drill` — restore drill admin URL |
 | `DOKK_DATABASE_URL` | `dokk` — demo / product |
 
+Non-DB runner env (scripts default them; CI sets them explicitly):
+`DOKK_JWT_SECRET` (dev JWT), `DOKK_BIND` / `DOKK_SMOKE_BASE` (smoke host + URL),
+`DOKK_DRILL_BIND` (restore-drill host).
+
 CI jobs reset their database with `scripts/ci-pg-reset.sh`. The product
 database is never the CI database.
 

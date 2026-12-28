@@ -87,9 +87,9 @@ scripts/         deterministic gates + generators + dev-server.sh + server-smoke
 
 ## How work lands
 
-Deterministic checks are the merge bar: `make check` on the Mac (fmt, clippy, tests, contract +
-citation validators, wire-coverage, comment-density, file-length, module-deps, contrast,
-token-usage, secret-scan, shellcheck, actionlint, swift-lint) and `make check-linux` on the
+Deterministic checks are the merge bar: `make check` on the Mac (fmt, clippy, tests, icons, contract +
+citation validators, migration-safety, wire-coverage, comment-density, file-length, module-deps, contrast,
+token-usage, secret-scan, shellcheck, agents, swift-lint) and `make check-linux` on the
 Linux runner, **plus** flow integration tests and an HTTP smoke test. No mandatory per-lane LLM review. Lanes swarm in isolated worktrees with
 disjoint file ownership; the integrator ff-merges in dependency order at a wave-level
 checkpoint. Server port waves: foundation → chat loop → realtime + resources → knowledge
