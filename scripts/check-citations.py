@@ -33,6 +33,10 @@ TOKEN = re.compile(
     r"|(?<![A-Za-z0-9_.]):(?P<bspec>\d+(?:[-,]\d+)*)(?![0-9])"
 )
 IDENT_PAREN = re.compile(r"^\s*\(([A-Za-z_][A-Za-z0-9_]*)(?:\)|,)")
+# DeepSeek Harness design references for the Dokk-native agentic surface. DSH is a
+# design reference (not vendored), so these citations are validated for shape at
+# authoring time and skipped here — vendor immutability cannot vouch for them.
+DSH_RE = re.compile(r"dsh@[0-9A-Za-z._-]+\s+[^;\n]*")
 RANGE_TOLERANCE = 3
 
 
@@ -79,10 +83,12 @@ def check_spec(where: str, label: str, spec: str, lines: list[str], problems: li
 
 
 def check_value(where: str, value: str, lines_cache: dict[Path, list[str]], problems: list[str]) -> None:
+    dsh_present = bool(DSH_RE.search(value))
+    value = DSH_RE.sub("", value)
     tokens = list(TOKEN.finditer(value))
     if not any(m.group("file") for m in tokens):
-        if re.search(r"live[- ]observ|Lane[- ]1\.6|recorded live", value, re.I):
-            return  # R3 permits recorded live observations in lieu of vendor lines
+        if dsh_present or re.search(r"live[- ]observ|Lane[- ]1\.6|recorded live", value, re.I):
+            return  # R3 permits DSH design references and recorded live observations in lieu of vendor lines
         problems.append(f"{where}: no vendor file:line citation and no live-observation marker: {value[:90]!r}")
         return
     cur_file: Path | None = None
@@ -122,13 +128,17 @@ def scan_docs(lines_cache: dict[Path, list[str]], problems: list[str]) -> int:
     records (audits, analyses, retros) are excluded — their refs were
     verified against the tree at writing time. Repo-tree citations drift
     with refactors and stay with the lane gates."""
-    historical = re.compile(r"docs/plans/(audit|architecture-analysis)-|docs/process/retro-|docs/spikes/")
+    historical = re.compile(
+        r"docs/plans/(audit|architecture-analysis|dsh-port-research|dsh-tokens-mapping|smart-subagents)(\.|-)"
+        r"|docs/process/retro-|docs/spikes/"
+    )
     total = 0
     for p in sorted((REPO_ROOT / "docs").rglob("*.md")):
         rel = p.relative_to(REPO_ROOT).as_posix()
         if historical.search(rel):
             continue
         text = p.read_text(encoding="utf-8", errors="replace")
+        text = DSH_RE.sub("", text)
         for m in TOKEN.finditer(text):
             if not m.group("file"):
                 continue  # bare continuation refs in prose are ambiguous; skip
