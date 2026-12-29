@@ -1,6 +1,6 @@
-# CLAUDE.md — Dokk engineering playbook
+# Dokk engineering playbook (harness-agnostic)
 
-Harness-agnostic entry: [`AGENTS.md`](AGENTS.md). Nested crate cards live next to the code they own. This file stays the Claude Code playbook and the home of the five API contract rules.
+Canonical entry: [`AGENTS.md`](../../AGENTS.md). Nested crate cards live next to the code they own. This file is the harness-agnostic engineering playbook and the home of the five API contract rules.
 
 Dokk is an open-source (MIT) AI workspace. Binding scope:
 `docs/plans/scope-2026-12-23-full-stack.md` as amended by
@@ -8,7 +8,8 @@ Dokk is an open-source (MIT) AI workspace. Binding scope:
 Postgres database (Supabase-connectable), own web app, existing macOS/iOS
 apps + Rust client core + CLI as first-class clients; Android/Linux/Windows
 native apps follow on the same core. Open WebUI v0.14.3
-(`vendor/open-webui`, SHA `dd63cdd5`) is the behavioral reference; copying
+(`vendor/open-webui`, SHA `dd63cdd5`) is the **wire-compat floor** (behavioral
+parity reference only — Dokk's own server runs the agentic loop, see rule 3); copying
 material where it saves time is authorized with notices (`docs/legal.md`);
 `vendor/` stays unmodified and unshipped. Phase R (architecture refactor)
 is complete — live reference: `docs/architecture.md`. The owned server and
@@ -56,16 +57,14 @@ orchestrate them. Dokk owns the server; Path A is historical only.
 > `POST /api/v1/auths/sessions/requests` → loopback `127.0.0.1` callback → access token
 > auto-refreshed every 15 minutes. Never point an API key at the socket.io transport.
 >
-> **3. The agentic loop is server-side.** `POST /api/chat/completions` MUST include
-> `chat_id`, `id`, and `stream: true` so Open WebUI runs its own
-> MCP / RAG / open-terminal / subagent loop and streams deltas over `/ws/socket.io`
-> (`events:chat` join). New conversations use the vendor-native new-chat path:
-> `parent_id: null` with `chat_id` omitted; the server assigns and persists the
-> chat (vendor `main.py:1238`, `1329-1330`, `1407+`). Existing chats always carry
-> `chat_id`. `session_id` is the **socket.io connection id (sid)** —
-> required whenever a realtime connection exists, omitted when no socket is
-> connected, and NEVER fabricated (vendor ground truth: audit §2.1).
-> Dokk never orchestrates tools, RAG, or agents client-side.
+> **3. The agentic loop is server-side and Dokk-owned.** `POST /api/chat/completions`
+> stays the frozen OWUI wire-compat surface: it MUST include `chat_id`, `id`, and
+> `stream: true` (new chats use `parent_id: null` with `chat_id` omitted; `session_id`
+> is the socket.io connection id — real-or-omitted, never fabricated — vendor
+> `main.py:1238`, `1329-1330`, `1407+`, audit §2.1). Dokk's server now runs the
+> MCP / RAG / tool / approval / subagent loop itself (the DeepSeek-Harness-inspired
+> agentic surface — see below); clients never orchestrate tools, RAG, or agents
+> client-side (R8). The OWUI loop is a wire-compat floor, never a runtime dependency.
 >
 > **4. `/openapi.json` is disabled in prod** (`ENV=prod`) on rocket-server.
 > The versioned contract moves to per-domain slices at `docs/api/domains/` in
@@ -75,11 +74,37 @@ orchestrate them. Dokk owns the server; Path A is historical only.
 > fields; anything not in the contract is treated as absent. **Ground truth:** every
 > contract field must cite the vendored server source
 > (`vendor/open-webui`, SHA-pinned to v0.14.3) via `x-source`, or a recorded live
-> observation. The vendor source outranks any hand-written contract text.
+> observation. The vendor source outranks any hand-written contract text. For the
+> Dokk-native agentic surface (fields with no OWUI counterpart), fields cite DeepSeek
+> Harness as a design reference (`dsh@0.4.0-rc.1 <path>:<lines>`) — a recorded design
+> observation whose shape is validated by `check-citations.py`, not by vendor immutability.
 >
-> **5. Subagents are Open WebUI Workspace Models on rocket-server.** Dokk selects them by
-> model id and renders their tool / citation events natively. There is no client-side
+> **5. Subagents are server-owned sessions, not client-registered models.** Dokk runs
+> subagents as server-side subagent sessions with per-agent scopes. The OWUI "Workspace
+> Model id" remains only a wire-compat mapping for OWUI clients; there is no client-side
 > agent loop and no Dokk-side subagent registry.
+
+## Dokk-native agentic surface (DeepSeek Harness reference)
+
+Dokk's server owns the turn loop and an append-only session event log (plan:
+`docs/plans/dsh-port-research-2026-12-28.md`; dispatch: `docs/plans/smart-subagents.md`).
+New domains, each with a contract slice at `docs/api/domains/<domain>.json`:
+
+| Domain | Owns |
+|---|---|
+| `agent` | turn → step → tool loop, session events, stream frames vs durable settlements |
+| `approvals` | durable pending approvals: request/decide/audit, exact-call + state token, single-use |
+| `mcp` | managed MCP fleet (stdio + streamable-HTTP), reconnect, `mcp__<server>__<tool>` naming |
+| `workspaces` | project → environment → ordered dirs; session-environment |
+| `search` | session full-text (trigram) + pgvector semantic; `hasMore`/`complete` stream |
+| `compaction` | non-destructive shadow replacement + summary route |
+| `aux-models` | per-task model/effort routing (titles, compaction, translation) |
+| `forge` | git remotes/upstream/ahead-behind + GitHub URL recognition + worktree |
+
+`forge`/git is Mac-local (`crates/dokk-local`); the rest are server domains. CUA
+(`ComputerUse`) is a reserved capability seam, deferred; its loop/approval invariants
+follow NOCA's five controls (separation of authority, observation-bound actions,
+reconciliation-not-replay, exact-call approvals, evidence-gated completion).
 
 ## Full-client port — binding execution plan
 

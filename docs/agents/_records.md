@@ -46,6 +46,21 @@ Rust-side helpers (`AuthReaction`, `classify_auth_detail`, `DETAIL_*`) are
 | `DokkLoginPrompt` | record | Lane 1.4 (auths) | What `login()` surfaces to the UI: approval URL + flow state. PKCE primitives stay in `dokk-owui::auth`. |
 | `DokkSessionStore` | callback interface | Lane 1.4 (auths) | Swift-Keychain-backed persistence seam (load/save/clear of one versioned JSON blob); Rust owns refresh/single-flight. |
 
+## Pre-declared Dokk-native agentic records (DSH port — names reserved; fields finalized by the lane)
+
+| Name | Kind | Owning lane | Concept / unit notes |
+|---|---|---|---|
+| `DokkMcpServer` | record | `mcp` domain (Wave 2) | Managed MCP server row: id, name, transport (`stdio` or streamable-HTTP), command/args or URL, enabled, status. No secrets (R9): env/header values never ride in records. Timestamps `_unix_ms`. |
+| `DokkMcpTool` | record | `mcp` domain (Wave 2) | One discovered tool: server id, tool name, namespaced `mcp__<server>__<tool>`, description, flat JSON-string input schema (no nested maps/generics across FFI). |
+| `DokkWorkspace` | record | `workspaces` domain (Wave 2) | Workspace project row: id, name, timestamps `_unix_ms`. |
+| `DokkWorkspaceFolder` | record | `workspaces` domain (Wave 2) | Ordered directory entry in a workspace environment: workspace id, path, sort index, `is_primary`. |
+| `DokkSessionSearchMatch` | record | `search` domain (Wave 2) | One session-search hit: session id, message id, snippet, score. Hit timestamp is unit-explicit: message rows carry `timestamp_unix_s` (DAG message unit), title-only hits carry session `updated_at_unix_ms` — never a bare `timestamp`. |
+| `DokkApproval` | record | `approvals` domain (Wave 1) | Durable pending approval: id, session id, exact-call identity (server/tool + call digest), state token, status, `requested_at_unix_ms`, optional `decided_at_unix_ms`. Single-use; tokens never logged (R9). |
+| `DokkAuxModelTask` | record | `aux-models` domain (Wave 2) | Per-task route: task kind (title / compaction / translation), model id, reasoning effort, `updated_at_unix_ms`. |
+| `DokkGitRemote` | record | `forge` lane (Mac-local `crates/dokk-local/src/git/`, Wave 3) | Git remote row: name, fetch/push URL (credentials stripped — R9), upstream branch, ahead/behind commit counts (counts, not time). |
+| `DokkGitBranch` | record | `forge` lane (Mac-local `crates/dokk-local/src/git/`, Wave 3) | Branch row: name, `is_current`, upstream remote/branch, ahead/behind commit counts, head commit id; no timestamps. |
+| `DokkGitWorktree` | record | `forge` lane (Mac-local `crates/dokk-local/src/git/`, Wave 3) | Worktree row: path, branch name, `is_main`, head commit id, `created_at_unix_ms`. |
+
 ## Timestamp unit ground truth (vendor `dd63cdd5`, v0.14.3)
 
 | Wire value | Unit | Evidence | FFI convention |

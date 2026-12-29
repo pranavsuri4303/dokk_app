@@ -16,7 +16,7 @@
     "protocol": "Socket.IO protocol v5 (EIO4)",
     "transport": "websocket only",
     "path": "/ws/socket.io",
-    "auth_split_rule": "sk-... API keys work for REST but are REJECTED by /ws/socket.io. Realtime requires native-client PKCE session tokens (CLAUDE.md rule 2). Dokk enforces this structurally: RealtimeTransport::connect takes SessionTokens, not AuthSource (realtime.rs:226-237).",
+    "auth_split_rule": "sk-... API keys work for REST but are REJECTED by /ws/socket.io. Realtime requires native-client PKCE session tokens (rule 2). Dokk enforces this structurally: RealtimeTransport::connect takes SessionTokens, not AuthSource (realtime.rs:226-237).",
     "token_rotation": "In-place via user-join event (socket/main.py:801-805). NEVER use session:refresh — it is browser-cookie-only (socket/main.py:808-819, requires via_cookie=True)."
   },
   "x-dokk-events": {
@@ -257,7 +257,7 @@
         }
       },
       "user-join": {
-        "description": "Client→server in-place token rotation. Emit 'user-join' with {auth: {token: <new>}}; server returns object ack {id, name}. Dokk rotates 15 min before expiry (CLAUDE.md rule 2).",
+        "description": "Client→server in-place token rotation. Emit 'user-join' with {auth: {token: <new>}}; server returns object ack {id, name}. Dokk rotates 15 min before expiry (rule 2).",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/socket/main.py:801-805 (@sio.on('user-join'): extracts token from data.auth.token :803; _join_user :803; returns {id, name} :805)",
         "payload": {
           "type": "object",

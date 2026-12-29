@@ -2,7 +2,7 @@
 """Realtime contract checks as a script (retro 2026-12-23: the realtime J7 was
 completed as integrator grep-checks — this encodes them, P7).
 
-Covers CLAUDE.md rules 2/3 for the realtime path: no browser markers, no API
+Covers docs/agents/_playbook.md rules 2/3 for the realtime path: no browser markers, no API
 key on socket.io, CONNECT auth / user-join rotation / events:chat join shapes,
 sequence gap→resync machinery, redacted Debug, and session_id = caller-supplied
 sid (never fabricated). Judgment beyond these greps stays with /lane-review.

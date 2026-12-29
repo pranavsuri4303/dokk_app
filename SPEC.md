@@ -129,7 +129,7 @@ Exit criteria:
   `apple/**`; `make tokens-check` in CI guarantees drift-free).
 - `dokk repo-context` ships (compact repo summary for prompt injection, gix-backed).
 - Full CI: workspace job green on every PR to main; branch policy enforced.
-- Documentation complete: CLAUDE.md, SPEC.md, README.md, API contract current.
+- Documentation complete: docs/agents/_playbook.md, SPEC.md, README.md, API contract current.
 
 ## Non-goals and scope (v1)
 

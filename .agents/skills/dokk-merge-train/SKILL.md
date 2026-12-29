@@ -1,15 +1,16 @@
 ---
-description: Integrator procedure — rebase, gate, ff-merge at a wave-level checkpoint (deterministic-only merge bar)
+name: dokk-merge-train
+description: Integrator procedure — rebase, gate, and ff-merge lanes in dependency order at a wave-level checkpoint under the deterministic-only merge bar.
 ---
 
-# /merge-train
+# Merge train
 
 Lanes merge in dependency order at a wave-level checkpoint. Deterministic-only
 merge bar (operator directive 2026-12-24); no mandatory LLM review.
 
 0. **Restart recovery first:** `python3 scripts/wave-journal.py list <wave>` —
-   recorded impl/gates/verify verdicts survive session restarts (the harness
-   workflow journal does NOT). Salvage verdicts before re-running anything; a
+   recorded impl/gates/verify verdicts survive session restarts (session history
+   does NOT). Salvage verdicts before re-running anything; a
    recorded green gate-bar at the current branch head is valid. Head moved →
    verdict void UNLESS **pure replay**: `git show <prior-head> | git patch-id
    --stable` equals the new head's patch-id AND gates green at the new head →
@@ -30,8 +31,8 @@ merge bar (operator directive 2026-12-24); no mandatory LLM review.
    `scripts/check-refactor-preservation.py --base <base> --pairs <old=new,…>`
    proves code identity. Re-run gates after ANY conflict resolution or content
    delta (pure-replay exception per step 0). LLM review only on explicit operator
-   request (`/lane-review`); if run, verify lane tier via the LIVE alias map in
-   `~/.claude/settings.json` (`ANTHROPIC_DEFAULT_*_MODEL`).
+   request (`dokk-lane-review`); if run, use the review model tier the operator
+   names for that request.
 5. Merge at a **wave-level checkpoint**: one operator approval naming every lane
    merge + push for the wave. Then `git checkout main && git merge --ff-only
    <lane-branch> && git push origin main` per lane in dependency order. Never

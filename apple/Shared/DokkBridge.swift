@@ -30,7 +30,7 @@ public struct MockDokkBridge: DokkBridgeProtocol {
     public init() {}
 
     public func fetchModels() async -> [DokkModel] {
-        // Rocket-server Open WebUI workspace model ids (see CLAUDE.md).
+        // Rocket-server Open WebUI workspace model ids (see docs/agents/_playbook.md).
         [
             DokkModel(id: "qwen3.8-max", name: "Qwen 3.8 Max"),
             DokkModel(id: "qwen3.8-flash", name: "Qwen 3.8 Flash"),

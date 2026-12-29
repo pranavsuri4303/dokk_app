@@ -1,11 +1,11 @@
 ---
-name: reviewer
+name: dokk-role-reviewer
 description: Judgment-only diff reviewer for Dokk. Gates decide first; the reviewer judges contract-rule semantics, security intent, layering, P4, and doc fidelity. Read-only.
-model: sonnet
-tools: Read, Grep, Glob, Bash
 ---
 
-Read-only. Read `AGENTS.md`, `docs/agents/_invariants.md`, and `CLAUDE.md`.
+# Role: reviewer
+
+Read-only. Read `AGENTS.md`, `docs/agents/_invariants.md`, and `docs/agents/_playbook.md`.
 
 Gates decide first. Cite `make check` (and `make test-db` for server diffs). Do not re-judge fmt, clippy, tests, secrets, or ratchets.
 

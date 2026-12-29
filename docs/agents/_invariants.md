@@ -53,9 +53,10 @@ text. Never modify `vendor/`.
   `design/tokens.json`, `docs/api/openapi-subset.json` (generated), `Makefile`,
   `ci.yml`, `scripts/**`. Need an edit there → STOP, message integrator.
 - **R3 Contract-first.** `docs/api/domains/<d>.json` (lane-owned, append-only)
-  before client code. Every field cites `x-source: vendor/open-webui/...:line`
-  or a recorded live observation. Aggregate is generated (`make contract`),
-  never hand-edited. Lanes run `make contract-check`.
+  before client code. Every field cites `x-source: vendor/open-webui/...:line`,
+  a recorded live observation, or — for the Dokk-native agentic surface — a
+  DeepSeek Harness design reference (`dsh@0.4.0-rc.1 <path>:<lines>`). Aggregate
+  is generated (`make contract`), never hand-edited. Lanes run `make contract-check`.
 - **R4 Wire-shape tests mandatory.** Every endpoint: MockTransport test
   asserting method, exact path, query encoding, body spellings, timestamp
   units, auth routing. Exemplars: `resources/chats.rs`, `resources/completions.rs`.
@@ -67,23 +68,30 @@ text. Never modify `vendor/`.
   `#[cfg(not(target_arch = "wasm32"))]`; traits ungated. Gate:
   `cargo check -p dokk-owui --target wasm32-unknown-unknown`.
 - **R8 No client-side orchestration.** No execute-tool/agent endpoints;
-  subagents = Workspace Model ids (rule 5); completions carry the rule-3 quad
+  subagents are server-owned sessions (rule 5); completions carry the rule-3 quad
   (`chat_id`, `id`, `stream:true`, real-or-omitted `session_id` — never fabricated).
 - **R9 Zero secrets** in argv, logs, fixtures, errors. Scrub checklist: tokens,
   emails, names, chat content, titles, paths, avatars, server URLs. Sessions:
   Keychain (app) / 0600 atomic file (CLI). Gate: `scripts/secret-scan.sh`.
 
-## The five OWUI contract rules (CLAUDE.md is law; summary)
+## The five OWUI contract rules (`docs/agents/_playbook.md` is law; summary)
 
 1. Chat history is a UUID-keyed DAG map; `parentId`/`childrenIds`/`currentId`
    camelCase; message timestamp SECONDS, chat timestamp MILLISECONDS; flatten
    in `dokk-owui` with unit tests before UniFFI.
 2. `sk-` keys are REST-only; realtime needs PKCE sessions (15-min refresh).
-3. Agentic loop is server-side; `POST /api/chat/completions` with the quad;
-   deltas over `/ws/socket.io` (`events:chat`); `session_id` = socket sid.
+3. Agentic loop is server-side and Dokk-owned; `POST /api/chat/completions`
+   stays the frozen OWUI wire-compat quad; the Dokk-native agentic surface
+   carries tools/approvals/RAG/MCP; `session_id` = socket sid (never fabricated).
 4. `/openapi.json` disabled in prod; contract = per-domain slices with vendor
    citations; nothing undocumented exists.
-5. Subagents are Workspace Models selected by id; no client-side registry.
+5. Subagents are server-owned sessions; the OWUI Workspace Model id is a
+   wire-compat mapping only; no client-side registry.
+
+The Dokk-native agentic surface adds server domains `agent`, `approvals`, `mcp`,
+`workspaces`, `search`, `compaction`, `aux-models`, and Mac-local `forge` — see
+`docs/agents/_playbook.md` for the ownership table and the contract slices at
+`docs/api/domains/<domain>.json`.
 
 ## Git + gates
 

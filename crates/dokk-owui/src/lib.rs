@@ -1,6 +1,6 @@
 //! dokk-owui — pure-Rust client for the self-hosted `Open WebUI` `v0.14.3` server.
 //!
-//! Crate-level rules (see CLAUDE.md):
+//! Crate-level rules (see docs/agents/_playbook.md):
 //! - `#![forbid(unsafe_code)]`
 //! - No macOS-only crates: the transport is an async trait so a WASM
 //!   implementation can drop in later.

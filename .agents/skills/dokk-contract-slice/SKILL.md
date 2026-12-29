@@ -1,8 +1,9 @@
 ---
-description: J1 contract-miner job card — mine a vendor router into a per-domain contract slice
+name: dokk-contract-slice
+description: Mine a vendor router into a per-domain contract slice at docs/api/domains/<domain>.json with x-source citations. Use when adding or updating a domain contract slice (J1).
 ---
 
-# /contract-slice <domain>
+# Contract slice <domain>
 
 Mine `docs/api/domains/<domain>.json` from the vendored server (J1, plan §5.2).
 

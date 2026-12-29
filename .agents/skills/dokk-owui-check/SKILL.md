@@ -1,11 +1,14 @@
 ---
-description: Audit crates/dokk-owui (and callers) against the five mandatory Open WebUI v0.14.3 contract rules in CLAUDE.md; emit a pass/fail table with file:line evidence. Read-only.
+name: dokk-owui-check
+description: Audit crates/dokk-owui (and callers) against the five mandatory Open WebUI v0.14.3 contract rules in docs/agents/_playbook.md; emit a pass/fail table with file:line evidence. Read-only.
 ---
 
-Audit the Open WebUI client against the five contract rules in CLAUDE.md. Read-only:
-do not edit code. Scope: `crates/dokk-owui/`, `crates/dokk-core/`, `crates/dokk-cli/`,
-checked against `docs/api/domains/*.json` (query with jq — never Read the
-aggregate whole).
+# OWUI check
+
+Audit the Open WebUI client against the five contract rules in
+`docs/agents/_playbook.md`. Read-only: do not edit code. Scope: `crates/dokk-owui/`,
+`crates/dokk-core/`, `crates/dokk-cli/`, checked against `docs/api/domains/*.json`
+(query with jq — never Read the aggregate whole).
 
 **Scripts decide first (P7):** run `python3 scripts/check-realtime.py` (rule 2/3
 realtime greps: browser markers, API-key-on-socket, auth payloads, sid

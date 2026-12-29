@@ -1,6 +1,6 @@
 //! Auth-route guard for [`super::transport::MockTransport`].
 //!
-//! Rule 2 (CLAUDE.md): `sk-...` API keys must never be presented to
+//! Rule 2 (docs/agents/_playbook.md): `sk-...` API keys must never be presented to
 //! socket.io or native-session endpoints. This module enforces that
 //! invariant on every mock request.
 

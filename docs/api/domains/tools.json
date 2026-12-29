@@ -166,7 +166,7 @@
           },
           "401": { "description": "get_verified_user rejects the credential (routers/tools.py:109)." }
         },
-        "x-dokk-note": "NOT YET IMPLEMENTED on the owned server — deferred to the server-side MCP agentic-loop lane (CLAUDE.md rule 3). Vendor Python-tool rows (routers/tools.py:121-143) are never ported (recorded divergence); OpenAPI tool-server rows (:162-205) are superseded by the MCP-native tool_servers table."
+        "x-dokk-note": "NOT YET IMPLEMENTED on the owned server — deferred to the server-side MCP agentic-loop lane (rule 3). Vendor Python-tool rows (routers/tools.py:121-143) are never ported (recorded divergence); OpenAPI tool-server rows (:162-205) are superseded by the MCP-native tool_servers table."
       }
     },
     "/api/v1/tools/id/{id}/specs": {
@@ -199,7 +199,7 @@
           "502": { "description": "Tool discovery failed ('Unable to load tools')." },
           "504": { "description": "Tool discovery timed out (15s)." }
         },
-        "x-dokk-note": "NOT YET IMPLEMENTED on the owned server — deferred to the server-side MCP agentic-loop lane (CLAUDE.md rule 3)."
+        "x-dokk-note": "NOT YET IMPLEMENTED on the owned server — deferred to the server-side MCP agentic-loop lane (rule 3)."
       }
     }
   },

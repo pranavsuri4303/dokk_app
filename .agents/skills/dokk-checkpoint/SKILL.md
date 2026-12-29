@@ -1,14 +1,17 @@
 ---
-description: Run the full pre-commit gate (fmt, clippy, tests, token check) and prepare an atomic Conventional Commit on the current feature branch. Refuses to commit to main after bootstrap.
+name: dokk-checkpoint
+description: Run the full pre-commit gate and prepare an atomic Conventional Commit on the current feature branch; refuses to commit to main. Use before checkpointing work.
 ---
 
-Create a checkpoint commit following the CLAUDE.md git rules. Work through these steps
-in order and stop at the first failure — never commit on a red gate.
+# Checkpoint
+
+Create a checkpoint commit following the `docs/agents/_playbook.md` git rules. Work
+through these steps in order and stop at the first failure — never commit on a red gate.
 
 1. **Branch guard.** Run `git branch --show-current`.
    - If the branch is `main`: refuse to commit. The only exception is the initial
-     bootstrap commits of a freshly initialized repo. Tell the user to run
-     `/new-branch <type>/<slug>` first.
+     bootstrap commits of a freshly initialized repo. Tell the user to create a branch
+     with `dokk-new-branch <type>/<slug>` first.
    - Otherwise continue on the current branch.
 
 2. **Gate** (from the repo root; `source "$HOME/.cargo/env"` if cargo is missing):
@@ -31,7 +34,7 @@ in order and stop at the first failure — never commit on a red gate.
 4. **Compose the commit.** Inspect `git status` and `git diff`.
    - Propose how to split changes into atomic commits; stage accordingly
      (explicit paths, never `git add -A` blindly).
-   - Message: Conventional Commits — `feat|fix|chore|docs|refactor|test(scope):
+   - Message: Conventional Commits — `feat|fix|chore|docs|refactor|test|build(scope):
      imperative summary` plus a short body only if the "what" is not obvious.
    - Show the proposed message, then create the commit. No `Co-Authored-By` unless the
      repo's existing commits use one.
@@ -39,5 +42,3 @@ in order and stop at the first failure — never commit on a red gate.
 5. **Report.** Summarize: branch, gate results per step, commit hash and message, and
    anything left uncommitted. Do not push; pushing is the user's call (and `gh`
    commands are never run non-interactively — print them instead).
-
-User arguments (optional, may refine scope or message): $ARGUMENTS

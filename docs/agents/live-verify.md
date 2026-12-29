@@ -44,7 +44,7 @@ streaming in parallel — consume owui directly, do NOT touch dokk-core).
 ## Read first
 
 - `docs/agents/_invariants.md`, `crates/dokk-cli/AGENTS.md`,
-  `.claude/commands/port-domain.md` (cli layer).
+  `.agents/skills/dokk-port-domain/SKILL.md` (cli layer).
 - Exemplars: `cmd/ask.rs` (new-chat path + SSE), `cmd/status.rs` (client
   construction), `owui/tests/realtime_fixture.rs` (env-gated fixture pattern),
   `docs/api/domains/realtime.json` (events envelope variants).

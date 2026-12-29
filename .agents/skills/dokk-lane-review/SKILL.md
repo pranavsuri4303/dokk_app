@@ -1,8 +1,9 @@
 ---
-description: On-demand lane review (operator-requested only) — judgment-only after the deterministic gate bundle; APPROVE or REQUEST_CHANGES
+name: dokk-lane-review
+description: On-demand, operator-requested judgment review of a lane diff after the deterministic gates are green. Use only when the operator explicitly asks for LLM review; returns APPROVE or REQUEST_CHANGES.
 ---
 
-# /lane-review <lane-branch>
+# Lane review <lane-branch>
 
 > **Not mandatory (operator directive 2026-12-24).** The deterministic gate bundle
 > + flow tests + HTTP smoke are the merge bar. Run this only when the operator
@@ -18,7 +19,7 @@ rule-2/3 checks, swift-format lint, shellcheck. Additionally run
 (R2 freeze + R1 ownership). Refactor lanes:
 `python3 scripts/check-refactor-preservation.py --base <base> --pairs <old=new,…>`
 (code identity is a gate). Pure-replay rebases (patch-id equality + green
-gates) carry the prior APPROVE — no re-review (merge-train step 0). Cite
+gates) carry the prior APPROVE — no re-review (`dokk-merge-train` step 0). Cite
 gate output; **never re-judge by eye what a gate already decided**. If a
 gate is red, the verdict is REQUEST_CHANGES with the gate output — no LLM
 re-derivation.

@@ -35,7 +35,7 @@ flowchart TD
 `dokk-local` adds macOS-only power tools (gix git browsing, an embedded PTY, a local
 Ollama fallback). The agentic loop, RAG, MCP, and subagents run **server-side**; clients
 never orchestrate them. Architecture detail: [`docs/architecture.md`](docs/architecture.md).
-Agent entry: [`AGENTS.md`](AGENTS.md). Engineering playbook + the five API contract rules: [`CLAUDE.md`](CLAUDE.md).
+Agent entry: [`AGENTS.md`](AGENTS.md). Engineering playbook + the five API contract rules: [`docs/agents/_playbook.md`](docs/agents/_playbook.md).
 
 ## Quickstart — run the server locally
 

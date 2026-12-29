@@ -451,7 +451,7 @@
             }
           }
         ],
-        "description": "Supports rendering subagent (Workspace Model) activity natively (CLAUDE.md rule 5). due_at is EPOCH SECONDS — the server converts from ns-stored timer_at: `meta['timer_at'] // 1_000_000_000` (:1559). created_at is the child chat row timestamp (SECONDS). Non-owner callers simply do not see process entries (:1562).",
+        "description": "Supports rendering subagent (Workspace Model) activity natively (rule 5). due_at is EPOCH SECONDS — the server converts from ns-stored timer_at: `meta['timer_at'] // 1_000_000_000` (:1559). created_at is the child chat row timestamp (SECONDS). Non-owner callers simply do not see process entries (:1562).",
         "responses": {
           "200": {
             "description": "Array of child activity rows.",
@@ -738,7 +738,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Pointer to the active leaf message. camelCase — NOT current_id. Flatten currentId → root via parentId to build the visible thread (CLAUDE.md rule 1).",
+            "description": "Pointer to the active leaf message. camelCase — NOT current_id. Flatten currentId → root via parentId to build the visible thread (rule 1).",
             "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/chats.py:516,950,1145-1151"
           },
           "messages": {

@@ -50,7 +50,7 @@ seam needs a change, propose the exact diff in escalations), `Package.swift`,
 ## Read first (context is pulled, not pushed)
 
 - `docs/agents/_invariants.md`, `crates/dokk-core/AGENTS.md`,
-  `.claude/commands/port-domain.md` (ffi layer).
+  `.agents/skills/dokk-port-domain/SKILL.md` (ffi layer).
 - Contracts: `docs/api/domains/{auths,completions,realtime}.json` (jq, never
   the aggregate whole).
 - Exemplars: `ffi/completions.rs` (dispatch + mapping), `ffi/controller.rs`

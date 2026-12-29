@@ -1,13 +1,13 @@
 # Dokk
 
-Open-source AI workspace: owned Rust server, Postgres, web, Apple apps, CLI, shared Rust core. Open WebUI v0.14.3 is the behavioral reference, not a runtime dependency.
+Open-source AI workspace: owned Rust server, Postgres, web, Apple apps, CLI, shared Rust core. Open WebUI v0.14.3 is the wire-compat floor, not a runtime dependency — Dokk's own server runs the agentic loop.
 
-This file is the harness-agnostic entry. Closest nested `AGENTS.md` wins for local ownership. Explicit user instructions override both.
+This file is the single harness-agnostic instruction source. Closest nested `AGENTS.md` wins for local ownership; `docs/agents/_playbook.md` + `docs/agents/_invariants.md` + `.agents/skills/` complete it. No harness-specific files (no `CLAUDE.md`, `.claude/`, `.cursorrules`, `copilot-instructions.md`, etc.). Explicit user instructions override all.
 
 ## Read first
 
 1. [`docs/agents/_invariants.md`](docs/agents/_invariants.md) — P1–P7, R1–R9, contract summary, git, gates
-2. [`CLAUDE.md`](CLAUDE.md) — five API contract rules and operator git/checkpoint rules
+2. [`docs/agents/_playbook.md`](docs/agents/_playbook.md) — five API contract rules and operator git/checkpoint rules
 3. Nearest crate/app `AGENTS.md`
 4. [`docs/architecture.md`](docs/architecture.md) when the change crosses crates
 
@@ -42,7 +42,7 @@ make icons                  # regenerate Lucide icon catalogs
 | [`web/AGENTS.md`](web/AGENTS.md) | Svelte web app |
 | [`design/AGENTS.md`](design/AGENTS.md) | design tokens |
 
-Lane packs in `docs/agents/*.md` are historical unless a wave names them. Procedures that used to live only in `.claude/commands/` are still there as Claude adapters; the binding rules are `_invariants.md`.
+Lane packs in `docs/agents/*.md` are historical unless a wave names them. Procedures live as skills in `.agents/skills/`; the binding rules are `_invariants.md`.
 
 Project skills live in [`.agents/skills/`](.agents/skills/). Load them for Svelte, SwiftUI, UI chrome, and card freshness. If a seam, path, or gate changes, update the nearest `AGENTS.md` in the same commit. `make agents-check` fails on missing cards or broken links.
 
@@ -50,7 +50,7 @@ Project skills live in [`.agents/skills/`](.agents/skills/). Load them for Svelt
 
 - Always: branch `feat|fix|chore|docs|refactor|test|build/<slug>`; run the gates for the tree you touched; keep comments on the keep-list (legal, foreign constraint, public API contract, issue/RFC link).
 - Ask first: frozen files (R2), contract field additions, new seams, architecture changes.
-- Never: commit to `main`; invent undocumented API fields; orchestrate tools/RAG/agents in a client; commit secrets; modify `vendor/`.
+- Never: commit to `main`; invent undocumented API fields; orchestrate tools/RAG/agents in a client; commit secrets; modify `vendor/`; add harness-specific agent files (`CLAUDE.md`, `.claude/`, `.cursorrules`, etc.).
 
 ## Comments
 

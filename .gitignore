@@ -30,5 +30,5 @@ build/
 .idea/
 .cursor/
 
-# Claude Code agent worktrees (per-lane isolation; removed after merge)
-.claude/worktrees/
+# Agent worktrees (per-lane isolation; removed after merge)
+.worktrees/

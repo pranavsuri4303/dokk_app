@@ -1,6 +1,9 @@
 ---
-description: Rebuild the UniFFI XCFramework — cargo builds for aarch64-apple-darwin and the iOS targets per scripts/build-xcframework.sh, then regenerate Swift bindings into apple/Shared/Bindings.
+name: dokk-build-ffi
+description: Rebuild the UniFFI XCFramework and regenerate Swift bindings into apple/Shared/Bindings. Use when the dokk-core FFI surface changes and the Apple apps need fresh bindings.
 ---
+
+# Build FFI
 
 Rebuild the Dokk FFI artifact. Follow `scripts/build-xcframework.sh` as the source of
 truth; the steps below are the expected shape.
@@ -16,10 +19,11 @@ truth; the steps below are the expected shape.
    cargo clippy -p dokk-core --all-targets -- -D warnings
    ```
    If `dokk-core` exposes anything that is not a flat, Swift-friendly type (async
-   traits, generics, macOS-only types outside cfg gates — CLAUDE.md / SPEC.md crate
-   table), stop and report; do not paper over it.
-3. **Build + package:** run `./scripts/build-xcframework.sh` (equivalently `make ffi`).
-   It builds staticlibs for `aarch64-apple-darwin`, `aarch64-apple-ios`, and
+   traits, generics, macOS-only types outside cfg gates — `docs/agents/_playbook.md` /
+   SPEC.md crate table), stop and report; do not paper over it.
+3. **Build + package:** run `./scripts/build-xcframework.sh` (equivalently `make ffi`),
+   appending any extra targets or flags supplied with the invocation. It builds
+   staticlibs for `aarch64-apple-darwin`, `aarch64-apple-ios`, and
    `aarch64-apple-ios-sim` and produces the XCFramework. Use generous timeouts; these
    are cold Rust builds.
 4. **Regenerate Swift UniFFI bindings into `apple/Shared/Bindings`** exactly as the
@@ -30,6 +34,5 @@ truth; the steps below are the expected shape.
    resolves the new bindings. Report failures verbatim.
 6. **Report:** targets built, XCFramework path, bindings regenerated, and whether the
    Swift side compiles. Do not commit generated binaries (they are gitignored); commit
-   only tracked binding changes if the repo tracks them and `/checkpoint` is invoked.
-
-User arguments (optional extra targets or flags): $ARGUMENTS
+   only tracked binding changes if the repo tracks them and a checkpoint
+   (`dokk-checkpoint`) is invoked.

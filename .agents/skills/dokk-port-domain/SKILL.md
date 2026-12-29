@@ -1,8 +1,9 @@
 ---
-description: J2–J5 lane-runner — port one domain layer (owui|ffi|cli|ui) behind existing seams
+name: dokk-port-domain
+description: Run one domain lane (owui|ffi|cli|ui|server) behind existing seams — contract slice first, R6 stubs, tests, and deterministic gates. Use to port or fill in a domain layer.
 ---
 
-# /port-domain <domain> <layer>
+# Port domain <domain> <layer>
 
 Run one domain lane (plan §5.2 pipeline: J9→J1→J2→J6→J3→[J4‖J5]→J7).
 
@@ -11,7 +12,7 @@ Run one domain lane (plan §5.2 pipeline: J9→J1→J2→J6→J3→[J4‖J5]→J
 (absolute paths; cd back every Bash call). Read `docs/agents/_invariants.md` +
 your crate's `AGENTS.md` + the pre-cut pack `docs/agents/<domain>.md` + contract
 slice `docs/api/domains/<domain>.json`. Context is pulled, not pushed — no repo
-tours. **Read a file before Write/Edit** (harness precondition).
+tours. **Read a file before Write/Edit.**
 
 **Layer jobs:**
 - `owui` (J2): contract slice first (R3), then `resources/<domain>.rs` +
@@ -56,8 +57,8 @@ Builds via `scripts/gate.sh <cmd>` when other lanes are active.
 switch root off main, never push (incl. empty branches). If you touched root,
 disclose it. Checkpoint: atomic Conventional Commits after `make check` green;
 commit/merge/push approval stays with the operator via the integrator
-(CLAUDE.md checkpoint rule). No merge, no push — hand to integrator with a
-summary: files, gates, findings.
+(`docs/agents/_playbook.md` checkpoint rule). No merge, no push — hand to
+integrator with a summary: files, gates, findings.
 
 **Under a wave workflow:** record your result durably before returning —
 `python3 scripts/wave-journal.py put <wave> '<lane>:impl' --file <json>`

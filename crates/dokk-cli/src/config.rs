@@ -14,7 +14,7 @@ use dokk_owui::auth::SessionTokens;
 use dokk_owui::AuthSource;
 use serde::{Deserialize, Serialize};
 
-/// Default rocket-server URL (CLAUDE.md environment facts).
+/// Default rocket-server URL (docs/agents/_playbook.md environment facts).
 pub const DEFAULT_SERVER: &str = "https://rocket-server.falcon-lydian.ts.net:8443";
 
 /// On-disk credential state.
