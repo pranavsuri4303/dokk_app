@@ -1,0 +1,364 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Dokk-native agentic surface: agent (observed session events)",
+    "version": "0.14.3-slice.agent.1",
+    "description": "Schemas-first contract slice for the Dokk-native agentic surface's OBSERVED session-event shapes. The turn -> step -> tool loop runs server-side (R8); clients render these durable events, they never drive them. The loop's REST entry stays the frozen OWUI-wire-compat POST /api/chat/completions, so this slice declares no paths (\"paths\": {}). These events map to the owned server's parallel `session_events` table; the DAG `messages` table remains the chat-threading source. Modeled on DeepSeek Harness's append-only session event log (dsh@0.4.0-rc.1): turn/*, step/*, assistant/message, tool/call, and tool/result are durable settlements; Dokk-native additions (SourceEvent, CitationEvent) and flattening of the DSH `data` envelope are marked with x-dokk-note."
+  },
+  "servers": [],
+  "paths": {},
+  "components": {
+    "schemas": {
+      "SessionEvent": {
+        "type": "object",
+        "description": "One durable, observed event in a Dokk session's append-only event log. A proper discriminated union over `type`, mirroring DeepSeek Harness's SessionEvent: every variant carries the monotonic `seq` and `time` envelope and flattens the DSH `data` payload into the top level for client rendering.",
+        "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow); dsh@0.4.0-rc.1 docs/architecture.md:125-133 (session log); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)",
+        "x-dokk-note": "These observed events map 1:1 to rows in the owned server's `session_events` table, while the DAG `messages` table stays the chat-threading source and the turn loop itself is server-side (R8).",
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "turn/start": "#/components/schemas/TurnEvent",
+            "turn/end": "#/components/schemas/TurnEvent",
+            "step/start": "#/components/schemas/StepEvent",
+            "step/end": "#/components/schemas/StepEvent",
+            "assistant/message": "#/components/schemas/AssistantMessageEvent",
+            "tool/call": "#/components/schemas/ToolCallEvent",
+            "tool/result": "#/components/schemas/ToolResultEvent",
+            "source": "#/components/schemas/SourceEvent",
+            "citation": "#/components/schemas/CitationEvent"
+          }
+        },
+        "oneOf": [
+          { "$ref": "#/components/schemas/TurnEvent" },
+          { "$ref": "#/components/schemas/StepEvent" },
+          { "$ref": "#/components/schemas/AssistantMessageEvent" },
+          { "$ref": "#/components/schemas/ToolCallEvent" },
+          { "$ref": "#/components/schemas/ToolResultEvent" },
+          { "$ref": "#/components/schemas/SourceEvent" },
+          { "$ref": "#/components/schemas/CitationEvent" }
+        ]
+      },
+      "TurnEvent": {
+        "type": "object",
+        "description": "A turn boundary. turn/start opens a turn before the loop claims queued input or runs pre-step; turn/end closes it with the reason it ended. A turn with no entered step has no step/start or step/end.",
+        "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:290-299 (turn/start); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:200-234 (TurnEndReasonMap)",
+        "required": ["type", "seq", "time", "turn"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["turn/start", "turn/end"],
+            "description": "Discriminator value for the turn boundary.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:290-299 (turn/start)"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "Monotonic sequence number within the session log.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix epoch milliseconds.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "turn": {
+            "type": "integer",
+            "description": "Turn index.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:290-299 (turn/start)"
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["completed", "aborted", "blocked", "error", "max-tokens", "interrupted", "forked"],
+            "description": "Why the turn ended (present on turn/end only).",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:200-234 (TurnEndReasonMap)"
+          }
+        }
+      },
+      "StepEvent": {
+        "type": "object",
+        "description": "A step boundary within a turn: one model request plus the tool executions it requested. step/start opens the step; step/end closes it.",
+        "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:300-303 (step/start); dsh@0.4.0-rc.1 packages/core/tools/src/step.ts:1-44 (ToolStep)",
+        "required": ["type", "seq", "time", "turn", "step"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["step/start", "step/end"],
+            "description": "Discriminator value for the step boundary.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:300-303 (step/start)"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "Monotonic sequence number within the session log.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix epoch milliseconds.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "turn": {
+            "type": "integer",
+            "description": "Turn index this step belongs to.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:300-303 (step/start)"
+          },
+          "step": {
+            "type": "integer",
+            "description": "Step index within the turn.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:300-303 (step/start)"
+          }
+        }
+      },
+      "AssistantMessageEvent": {
+        "type": "object",
+        "description": "The assembled assistant message for one step (derived chat history uses this). Carries the step's token `usage` when the adapter reported accounting; `interrupted: true` marks a delivered prefix finalized by mid-stream cancellation. The companion assistant/attempt (a settled attempt that committed no surface message) is folded into the session_events table but not rendered as an assistant message.",
+        "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:342-350 (assistant/message); dsh@0.4.0-rc.1 packages/core/agent-loop/src/agent.ts:580-586 (assistant/message append)",
+        "required": ["type", "seq", "time", "turn", "step", "message"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["assistant/message"],
+            "description": "Discriminator value for an assembled assistant message.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:342-350 (assistant/message)"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "Monotonic sequence number within the session log.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix epoch milliseconds.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "turn": {
+            "type": "integer",
+            "description": "Turn index.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:342-350 (assistant/message)"
+          },
+          "step": {
+            "type": "integer",
+            "description": "Step index within the turn.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:342-350 (assistant/message)"
+          },
+          "message": {
+            "type": "object",
+            "description": "Assembled assistant content (text and/or reasoning blocks) that entered the model-visible surface.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:342-350 (assistant/message)"
+          },
+          "usage": {
+            "type": ["object", "null"],
+            "description": "Token usage for the step, present only when the adapter reported accounting.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:348"
+          },
+          "interrupted": {
+            "type": "boolean",
+            "description": "Present and true when a mid-stream cancellation finalized the delivered text/reasoning prefix.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:349"
+          }
+        }
+      },
+      "ToolCallEvent": {
+        "type": "object",
+        "description": "The model requested one tool invocation: `name` with the raw `arguments` JSON string exactly as the model produced it (unparsed). `callId` pairs the call with its tool/result.",
+        "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:357-362 (tool/call); dsh@0.4.0-rc.1 packages/core/agent-loop/src/agent.ts:590-596 (tool batch); dsh@0.4.0-rc.1 packages/core/tools/src/pipeline.ts:305-358 (prepare)",
+        "required": ["type", "seq", "time", "turn", "step", "callId", "name", "arguments"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["tool/call"],
+            "description": "Discriminator value for a requested tool invocation.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:357-362 (tool/call)"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "Monotonic sequence number within the session log.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix epoch milliseconds.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "turn": {
+            "type": "integer",
+            "description": "Turn index.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:357-362 (tool/call)"
+          },
+          "step": {
+            "type": "integer",
+            "description": "Step index within the turn.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:357-362 (tool/call)"
+          },
+          "callId": {
+            "type": "string",
+            "description": "Correlation id pairing the call with its tool/result.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:362"
+          },
+          "name": {
+            "type": "string",
+            "description": "Tool name.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:362"
+          },
+          "arguments": {
+            "type": "string",
+            "description": "Raw JSON string exactly as the model produced it (unparsed).",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:362"
+          }
+        }
+      },
+      "ToolResultEvent": {
+        "type": "object",
+        "description": "A completed tool call's model-facing result, optional failure identity and user-facing reason, and optional tool-private `meta` presentation payload.",
+        "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:363-386 (tool/result); dsh@0.4.0-rc.1 packages/core/tools/src/contracts.ts:487-497 (decision)",
+        "required": ["type", "seq", "time", "turn", "step", "message"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["tool/result"],
+            "description": "Discriminator value for a completed tool result.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:363-386 (tool/result)"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "Monotonic sequence number within the session log.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix epoch milliseconds.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "turn": {
+            "type": "integer",
+            "description": "Turn index.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:363-386 (tool/result)"
+          },
+          "step": {
+            "type": "integer",
+            "description": "Step index within the turn.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:363-386 (tool/result)"
+          },
+          "message": {
+            "type": "object",
+            "description": "Model-facing tool result content.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:363-386 (tool/result)"
+          },
+          "error": {
+            "type": ["object", "null"],
+            "description": "Optional failure identity (name, code, reason) outside model content; allowed only when the message has isError: true.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:384"
+          },
+          "meta": {
+            "type": ["object", "null"],
+            "description": "Optional tool-private, JSON-serializable presentation payload; absent unless the tool attaches one.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:385"
+          }
+        }
+      },
+      "SourceEvent": {
+        "type": "object",
+        "description": "A retrieved grounding source (RAG document) the assistant referenced during a turn. Dokk-native: DeepSeek Harness's session log has no dedicated source/* event, so this is a render-only projection of the `search` domain's retrieval rows into the agent event stream.",
+        "x-dokk-note": "Dokk-native decision: SourceEvent surfaces the `search` domain's retrieval rows as a render-only agent event so clients show grounding independently of the model transcript.",
+        "required": ["type", "seq", "time", "turn", "step", "sourceId", "title"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["source"],
+            "description": "Discriminator value for a retrieved source.",
+            "x-dokk-note": "Dokk-native event type; no DeepSeek Harness counterpart exists in the durable session log."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "Monotonic sequence number within the session log.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix epoch milliseconds.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "turn": {
+            "type": "integer",
+            "description": "Turn index.",
+            "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow)"
+          },
+          "step": {
+            "type": "integer",
+            "description": "Step index within the turn.",
+            "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow)"
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "Retrieval row id in the `search` domain.",
+            "x-dokk-note": "Dokk-native id pointing at the `search` domain's retrieval rows."
+          },
+          "title": {
+            "type": "string",
+            "description": "Document title or display label.",
+            "x-dokk-note": "Dokk-native display field derived from the retrieved document."
+          },
+          "uri": {
+            "type": ["string", "null"],
+            "description": "Optional locator for the source.",
+            "x-dokk-note": "Dokk-native optional locator field."
+          },
+          "snippet": {
+            "type": ["string", "null"],
+            "description": "Optional matched excerpt.",
+            "x-dokk-note": "Dokk-native optional excerpt field."
+          }
+        }
+      },
+      "CitationEvent": {
+        "type": "object",
+        "description": "An in-message citation that anchors an assistant message to one SourceEvent by sourceId. Dokk-native: DeepSeek Harness has no citation/* event, so citations are derived from the assistant message and rendered as anchored references.",
+        "x-dokk-note": "Dokk-native decision: CitationEvent links one assistant message (by messageSeq) to one SourceEvent (sourceId) so clients render anchored grounding without parsing model text.",
+        "required": ["type", "seq", "time", "turn", "step", "sourceId", "messageSeq"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["citation"],
+            "description": "Discriminator value for a citation.",
+            "x-dokk-note": "Dokk-native event type; no DeepSeek Harness counterpart exists in the durable session log."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "Monotonic sequence number within the session log.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix epoch milliseconds.",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+          },
+          "turn": {
+            "type": "integer",
+            "description": "Turn index.",
+            "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow)"
+          },
+          "step": {
+            "type": "integer",
+            "description": "Step index within the turn.",
+            "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow)"
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "The cited SourceEvent id.",
+            "x-dokk-note": "Dokk-native reference to a SourceEvent.sourceId."
+          },
+          "messageSeq": {
+            "type": "integer",
+            "description": "Sequence number of the assistant message carrying the citation.",
+            "x-dokk-note": "Dokk-native link to the citing assistant message's seq."
+          }
+        }
+      }
+    }
+  }
+}

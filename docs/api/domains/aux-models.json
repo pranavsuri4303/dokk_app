@@ -1,0 +1,192 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — agentic surface contract slice: aux-models (per-task auxiliary model routing)",
+    "version": "0.14.3-slice.aux-models.1",
+    "description": "HAND-CURATED Dokk-native domain slice for the DeepSeek Harness–inspired agentic surface. Design reference: `dsh@0.4.0-rc.1` (a recorded design observation, not a vendored runtime dependency; shape validated by scripts/check-citations.py). Structure mirrors docs/api/domains/tools.json and regenerates into docs/api/openapi-subset.json via scripts/gen-contract.py. SCOPE: per-task auxiliary model/effort routing for session titles (`session-title`), timeline reports (`timeline-report`), translation (`translation`), auto-review (`auto-review`), and compaction (`compaction`). DSH models this as an `AuxiliaryModel` service with independent `auxiliary-model-<task>` preference rows: a task declares a default source (`primary` follows the current conversation's provider/model; `auxiliary` follows the shared auxiliary default) and a default effort (`lowest` uses the least effort the selected model supports; `inherit` permits the shared auxiliary effort). A per-task override selects `auxiliary`, `primary`, or an exact `{provider, model}` route plus an optional effort. DSH's shared default is `model: 'automatic'` over ordered `candidates` (default `deepseek-account/deepseek-flash`, then `deepseek-official/deepseek-flash`), falling back to the caller's primary model when no candidate is listed. `compaction` is a Dokk task id, but per DSH the compaction backend uses its own summarizer route (`summarizationProvider`/`summarizationModel`), not the generic auxiliary slot. AUTH: every route requires a verified user (bearer PKCE session token or sk- API key, REST only — rule 2).",
+    "x-dokk-server": "owned Dokk server (crates/dokk-server); local dev at http://localhost:18080 (make server)"
+  },
+  "servers": [],
+  "paths": {
+    "/api/v1/aux-models": {
+      "x-dokk-note": "Dokk-native read route on the owned server; DSH exposes the same task metadata through its settings controller and `AuxiliaryModel.list()`.",
+      "get": {
+        "operationId": "listAuxModels",
+        "summary": "List every auxiliary task's current model/effort route",
+        "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:95-268 (AuxiliaryModel); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:36-45 (Config); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:165 (list); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:132 (bindSlot); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:46-93 (AuxiliarySelection / capture); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/slot.ts:17-28 (Config); dsh@0.4.0-rc.1 packages/session/session-title-llm/src/index.ts:167-170 (bindSessionTitleModel)",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Returns every declared auxiliary task and its current route in declaration order. DSH `list()` returns the active task descriptors (`id`, `defaultModel`, `defaultEffort`), declared via `AuxiliaryModel.bindSlot`; current per-task preferences live in independent `auxiliary-model-<task>` rows (`model` = `auxiliary` | `primary` | exact `{provider, model}`, optional `reasoningEffort`), and the shared default (`model: 'automatic'`, `reasoningEffort`, ordered `candidates`) applies when a task follows `auxiliary`. `compaction` is listed as a Dokk task, but its route is backed by the compaction summarizer route, not the generic auxiliary slot.",
+        "x-dokk-note": "Dokk-native read route over the server's task-route table; DSH has no REST endpoint for this (its settings controller publishes auxiliary slots to the models settings UI).",
+        "responses": {
+          "200": {
+            "description": "Array of task routes in declaration order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/AuxModelRoute" }
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid bearer credential." }
+        }
+      }
+    },
+    "/api/v1/aux-models/{task}": {
+      "x-dokk-note": "Dokk-native per-task settings route on the owned server; DSH persists the same override in the task's `auxiliary-model-<task>` preference row.",
+      "put": {
+        "operationId": "setAuxModelRoute",
+        "summary": "Set one auxiliary task's model/effort route",
+        "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:46-93 (AuxiliarySelection / capture); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:132 (bindSlot); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:190-194 (registerPreference); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:224-245 (select); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/slot.ts:17-39 (Config / apply); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:36-45 (Config)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": { "$ref": "#/components/schemas/AuxModelTask" },
+            "description": "Auxiliary task id.",
+            "x-dokk-note": "Dokk exposes the five declared auxiliary tasks as path ids; an id outside the AuxModelTask enum is rejected (400)."
+          }
+        ],
+        "description": "Sets the route override for one task (`model` and/or `reasoningEffort`; omitted fields follow the task's declared policy). DSH's independent preference row registers a live `{model, reasoningEffort}` pair for the task, and the next operation samples it once per call through the task's slot; `resolve()` returns the captured route plus an effort policy, and an unsupported effort for the selected model is rejected before dispatch (`UNSUPPORTED_REASONING_EFFORT`). `compaction` routes the compaction summarizer; per DSH it uses its own summarizer route, not the generic auxiliary slot.",
+        "x-dokk-note": "Dokk-native PUT mapping of DSH's independent `auxiliary-model-<task>` preference row; the response is the effective route after applying the override.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AuxModelSelection" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Effective route for the task after applying the override.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuxModelRoute" }
+              }
+            }
+          },
+          "400": { "description": "Task id is not one of AuxModelTask, or the requested reasoning effort is not supported by the selected model (DSH rejects an unsupported effort before dispatch, `UNSUPPORTED_REASONING_EFFORT`, auxiliary-model/src/index.ts:79-89)." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Task id is not registered as an auxiliary task on this server." },
+          "422": { "description": "Malformed JSON body or wrong value type (axum Json rejection)." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "AuxModelTask": {
+        "type": "string",
+        "description": "Stable auxiliary task id declared by the plugin that owns the task.",
+        "enum": ["session-title", "timeline-report", "translation", "auto-review", "compaction"],
+        "x-source": "dsh@0.4.0-rc.1 packages/session/session-title-llm/src/index.ts:167-170 (bindSessionTitleModel); dsh@0.4.0-rc.1 packages/experimental/translator/src/index.ts:107-108 (translation); dsh@0.4.0-rc.1 packages/experimental/auto-review/src/index.ts:741-742 (auto-review); dsh@0.4.0-rc.1 packages/experimental/timeline/src/reports.ts:74-75 (timeline-report); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/types.ts:44-47 (summarizationModel)",
+        "x-dokk-note": "`compaction` is a Dokk task id, but per DSH the compaction backend uses its own summarizer route (`summarizationProvider`/`summarizationModel`), not the generic auxiliary slot."
+      },
+      "AuxModelRoute": {
+        "type": "object",
+        "description": "One task's effective auxiliary route: the task id plus the model source and effort preference currently in force. DSH resolves the preference from the task's independent row, then its declared default.",
+        "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:46-65 (AuxiliarySelection / AuxiliarySlot); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:224-245 (select); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:15-33 (AuxiliarySlotDescriptor / AuxiliaryTaskPreference); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:132 (bindSlot)",
+        "x-dokk-note": "Dokk flattens DSH's resolved selection (`AuxiliarySelection.route` + `requestedEffort`) onto one record keyed by task; `automatic` is a shared-service selection mode (`index.ts:36-43`), not a per-task route.",
+        "required": ["task", "model", "reasoningEffort"],
+        "properties": {
+          "task": {
+            "description": "Task this route applies to.",
+            "allOf": [{ "$ref": "#/components/schemas/AuxModelTask" }],
+            "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:22 (id); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:165 (list)"
+          },
+          "model": {
+            "description": "Model source for the task: `primary` follows the current conversation's provider/model, `auxiliary` follows the shared auxiliary default, or an exact `{provider, model}` route.",
+            "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:24-25 (defaultModel); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:31-32 (AuxiliaryTaskPreference.model); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:224-245 (select)",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": ["primary", "auxiliary"],
+                "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:31-32 (AuxiliaryTaskPreference.model)"
+              },
+              {
+                "type": "object",
+                "required": ["provider", "model"],
+                "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/preference.ts:7-8 (exact)",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Provider id.",
+                    "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/preference.ts:7-8 (exact)"
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Model id.",
+                    "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/preference.ts:7-8 (exact)"
+                  }
+                }
+              }
+            ]
+          },
+          "reasoningEffort": {
+            "type": "string",
+            "description": "Effort policy or override: `lowest` uses the least effort the selected model supports, `inherit` permits the shared auxiliary effort, and any other value is a model-advertised effort id (adapter `info.reasoning.efforts`) rejected before dispatch when unsupported.",
+            "examples": ["lowest", "inherit"],
+            "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:26-27 (defaultEffort); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:71-92 (capture); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/preference.ts:10-11 (reasoningEffort)"
+          }
+        }
+      },
+      "AuxModelSelection": {
+        "type": "object",
+        "description": "Per-task route override (PUT request body). Omitted fields follow the task's declared model/effort policy; both fields are optional.",
+        "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:30-33 (AuxiliaryTaskPreference); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/slot.ts:17-28 (Config); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:36-45 (Config defaults)",
+        "x-dokk-note": "Dokk-native HTTP body mirroring DSH's independent `auxiliary-model-<task>` preference row (`model` + `reasoningEffort`).",
+        "properties": {
+          "model": {
+            "description": "Override the task's model source: `primary` follows the conversation's model, `auxiliary` follows the shared auxiliary default, or an exact `{provider, model}` route. Omitted = follow the task's declared `defaultModel`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:31-32 (AuxiliaryTaskPreference.model); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/slot.ts:18-27 (Config.model); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:227-232 (select)",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": ["primary", "auxiliary"],
+                "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:31-32 (AuxiliaryTaskPreference.model)"
+              },
+              {
+                "type": "object",
+                "required": ["provider", "model"],
+                "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/preference.ts:7-8 (exact)",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Provider id.",
+                    "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/preference.ts:7-8 (exact)"
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Model id.",
+                    "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/preference.ts:7-8 (exact)"
+                  }
+                }
+              }
+            ]
+          },
+          "reasoningEffort": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Override the effort for this task only; omitted inherits the task's declared policy.",
+            "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:33 (reasoningEffort); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/slot.ts:21-27 (Config.reasoningEffort); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/preference.ts:10-11 (reasoningEffort)"
+          }
+        }
+      }
+    }
+  }
+}

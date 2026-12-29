@@ -1,0 +1,240 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Dokk-native agentic surface: approvals (durable, client-answerable)",
+    "version": "0.14.3-slice.approvals.1",
+    "description": "Durable, client-answerable approval surface. A tool call that requires approval opens a pending request; a client answers exactly one call with allowed-once or rejected, or withdraws it. Modeled on DeepSeek Harness's user-approval seam (dsh@0.4.0-rc.1): the ask/decide pair and the closed outcome vocabulary, re-hosted behind Dokk's owned server. Dokk diverges in one essential way: DSH's approvals are process-local (an ask lives only until its in-process answerer settles it), while Dokk persists each ask in a `pending_approvals` table so clients can answer across restarts and multi-device sessions; decisions are exact-call + state-token + single-use (NOCA's five controls)."
+  },
+  "servers": [],
+  "paths": {
+    "/api/v1/approvals/pending": {
+      "get": {
+        "operationId": "listPendingApprovals",
+        "summary": "List the caller's pending approvals",
+        "description": "Owned-server endpoint. Returns the caller's durable pending approvals from the `pending_approvals` table, oldest first: asks that have not yet been decided or withdrawn. Requires an authenticated Dokk session. DSH creates the pending question via `approval.request()` (an `approval/asked` audit event enclosing an open turn); Dokk persists that ask instead of keeping it process-local.",
+        "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/index.ts:243-262 (request)",
+        "x-dokk-note": "Dokk-native read path over the durable `pending_approvals` table; DSH has no list endpoint because its asks are process-local.",
+        "responses": {
+          "200": {
+            "description": "Array of the caller's pending approvals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ApprovalRequest" }
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid Dokk session credential." }
+        }
+      }
+    },
+    "/api/v1/approvals/{id}/decide": {
+      "post": {
+        "operationId": "decideApproval",
+        "summary": "Answer one approval (allowed-once or rejected)",
+        "description": "Owned-server endpoint. Answers exactly one pending approval. The only grant is `allowed-once`; `rejected` denies the call. Decisions are exact-call (the id names one tool call), state-token (the request's current revision must match, so a stale answer fails), and single-use (a second answer to the same id is a 409). Requires an authenticated Dokk session. DSH resolves the same question in-process via `approval.decide()` and maps the outcome to the tool pipeline's pre-dispatch decision (allowed-once -> allow, otherwise deny).",
+        "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/index.ts:294-345 (decide); dsh@0.4.0-rc.1 packages/core/tools/src/pipeline.ts:573-598 (ask→deny)",
+        "x-dokk-note": "Dokk-native durable decide: exact-call + state-token + single-use per NOCA's five controls, unlike DSH's process-local, at-most-once in-memory settle.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ApprovalDecision" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The decided audit record.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApprovalAuditEvent" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid Dokk session credential." },
+          "404": { "description": "Unknown id, or the approval belongs to another session/user." },
+          "409": { "description": "The approval was already decided or withdrawn (single-use), or the state token does not match." },
+          "410": { "description": "The approval expired (expiresAt passed)." }
+        }
+      }
+    },
+    "/api/v1/approvals/{id}": {
+      "delete": {
+        "operationId": "cancelApproval",
+        "summary": "Cancel/withdraw a pending approval",
+        "description": "Owned-server endpoint. Withdraws a pending approval before it is answered; a late answer is discarded. Maps to DSH's abort path: an aborted signal settles the ask as `cancelled` before any answerer can claim it. Requires an authenticated Dokk session.",
+        "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/index.ts:294-345 (decide)",
+        "x-dokk-note": "Dokk-native durable cancel: withdraws the row in `pending_approvals`; the durable audit outcome is `cancelled`.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cancelled audit record.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApprovalAuditEvent" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid Dokk session credential." },
+          "404": { "description": "Unknown id, or the approval belongs to another session/user." },
+          "409": { "description": "The approval was already decided or withdrawn." }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApprovalOutcome": {
+        "type": "string",
+        "enum": ["allowed-once", "rejected"],
+        "description": "The two client-answerable approval outcomes: a one-shot grant, or an explicit rejection.",
+        "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:28-32 (outcomes)",
+        "x-dokk-note": "Dokk narrows DSH's four-value ApprovalOutcome (allowed-once | rejected | cancelled | unavailable) to the two client-answerable values; cancelled and unavailable are server-side settlements, not client decisions."
+      },
+      "ApprovalDecision": {
+        "type": "object",
+        "description": "A client's answer to one pending approval.",
+        "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/index.ts:294-345 (decide); dsh@0.4.0-rc.1 packages/core/tools/src/pipeline.ts:573-598 (ask→deny)",
+        "required": ["outcome"],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/ApprovalOutcome",
+            "description": "The decision; allowed-once is the only grant.",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:28-32 (outcomes)"
+          }
+        }
+      },
+      "ApprovalRequest": {
+        "type": "object",
+        "description": "One durable pending approval. DSH's same-process ApprovalRequest carries agent, toolName, callId, reason, and signal; Dokk persists the ask as a row keyed by id and owned by sessionId/turnId with durable createdAt/expiresAt. Under a `never` session policy the ask never materializes as a pending approval — it resolves `rejected` before any answerer is consulted (index.ts:302).",
+        "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/index.ts:243-262 (request); dsh@0.4.0-rc.1 packages/interaction/user-approval/src/index.ts:59-82 (policy); dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:62-76 (request fields); dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:34-60 (audit events)",
+        "x-dokk-note": "Dokk makes approvals durable in a `pending_approvals` table (DSH's are process-local), and decisions are exact-call + state-token + single-use per NOCA's five controls.",
+        "required": ["id", "sessionId", "turnId", "toolName", "createdAt", "expiresAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Service-issued approval request id (DSH brands a fresh randomUUID per request).",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:45"
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Owning Dokk session.",
+            "x-dokk-note": "Dokk-native durable owner column; DSH binds the ask to its Agent/session in-process instead."
+          },
+          "turnId": {
+            "type": "integer",
+            "description": "Turn the ask is enclosed in.",
+            "x-dokk-note": "Dokk-native durable turn link; DSH only requires an open turn at ask time (index.ts:245) and does not persist a turn id on the request."
+          },
+          "callId": {
+            "type": ["string", "null"],
+            "description": "The exact tool call being decided, when the asker has one.",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:47"
+          },
+          "toolName": {
+            "type": "string",
+            "description": "The tool the question is about.",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:46"
+          },
+          "subject": {
+            "type": "string",
+            "description": "Human-readable subject line for the prompt.",
+            "x-dokk-note": "Dokk-native presentation field; DSH carries only a reason and an optional localized displayReason (types.ts:72-73)."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "The asker's human-readable explanation of why it is asking.",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:48"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC3339 timestamptz when the ask was persisted.",
+            "x-dokk-note": "Dokk-native durable timestamp; DSH's process-local ask has no persisted creation time."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC3339 timestamptz after which the approval is expired and a decide returns 410.",
+            "x-dokk-note": "Dokk-native durable expiry; DSH's ask has only an in-memory AbortSignal (types.ts:75)."
+          }
+        }
+      },
+      "ApprovalAuditEvent": {
+        "type": "object",
+        "description": "One durable audit record for an ask/decide pair. DSH appends an `approval/asked` event (id, toolName, callId, reason) and an always-following `approval/decided` event (id, outcome) to the session log; Dokk persists the same pair in the `pending_approvals` audit trail.",
+        "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:34-60 (audit events); dsh@0.4.0-rc.1 packages/core/tools/src/error-codes.ts:9-25 (error codes)",
+        "required": ["id", "kind", "sessionId", "turnId", "toolName", "decidedAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Approval request id pairing the asked and decided records.",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:45"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["asked", "decided"],
+            "description": "Which half of the audit pair this record is.",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:44-58 (audit events)"
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Owning Dokk session.",
+            "x-dokk-note": "Dokk-native durable owner column; DSH writes the audit pair onto the requesting session's log."
+          },
+          "turnId": {
+            "type": "integer",
+            "description": "Turn enclosing the audit pair.",
+            "x-dokk-note": "Dokk-native durable turn link; DSH requires the audit pair to be turn-enclosed (index.ts:247-250)."
+          },
+          "toolName": {
+            "type": "string",
+            "description": "The tool the question is about.",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:46"
+          },
+          "callId": {
+            "type": ["string", "null"],
+            "description": "The exact tool call, when the asker had one.",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:47"
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "The asker's human-readable explanation.",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:48"
+          },
+          "outcome": {
+            "type": ["string", "null"],
+            "enum": ["allowed-once", "rejected", "cancelled", "unavailable"],
+            "description": "The closed outcome (present on the decided record). allowed-once is the only grant; rejected is an explicit refusal; cancelled is a withdrawal; unavailable is fail-closed with no answerer.",
+            "x-source": "dsh@0.4.0-rc.1 packages/interaction/user-approval/src/types.ts:57"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC3339 timestamptz when the outcome was recorded.",
+            "x-dokk-note": "Dokk-native durable timestamp; DSH's in-process settle has no persisted decision time."
+          },
+          "decidedBy": {
+            "type": ["string", "null"],
+            "description": "Identity of the answering client, when recorded.",
+            "x-dokk-note": "Dokk-native audit attribution field; DSH's answerer chain does not persist an actor."
+          }
+        }
+      }
+    }
+  }
+}

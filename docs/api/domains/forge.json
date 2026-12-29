@@ -1,0 +1,164 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — Mac-local forge contract slice: git checkout/remotes/upstream, GitHub recognition, worktrees",
+    "version": "0.14.3-slice.forge.1",
+    "description": "HAND-CURATED Dokk-native domain slice for the Mac-local forge/git surface. Design reference: `dsh@0.4.0-rc.1` (a recorded design observation, not a vendored runtime dependency; shape validated by scripts/check-citations.py). Structure mirrors docs/api/domains/tools.json. `paths` is intentionally empty: this domain has NO server REST routes. The record schemas below become flat FFI records (R5: scalar fields only, no maps/generics) implemented in `crates/dokk-local/src/git/` and exposed through UniFFI and the `dokk` CLI. SCOPE: checkout facts (root, shared common Git dir, per-checkout Git dir, linked-worktree flag, current branch, abbreviated HEAD commit); remotes (name, fetch URL, push URLs); upstream (remote/branch split plus ahead/behind counts); GitHub repository recognition from remote URLs (provider-served hosts, default `github.com`); and session worktrees (name, path, branch, base commit). SAFETY AND RULES: git reads are non-mutating ref/config queries run with a scrubbed environment (GIT_DIR/GIT_WORK_TREE/GIT_COMMON_DIR/GIT_CONFIG_* and other selectors cleared, prompts disabled, optional locks off, GIT_NO_LAZY_FETCH, LC_ALL=C) and without index refresh writes, hooks, or filesystem monitors (dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:73-96); remote URLs are accepted in http(s), ssh, git, and scp-like form, with owner/repo segments validated before inlining into requests (dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:54-90); remotes are ordered upstream-first, then origin, then listed order for code-host recognition (dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:135-146); worktree creation checks out a new branch from a local commit, branch, or tag, refusing existing branches/paths and generation on an execution host (dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:245-261)."
+  },
+  "servers": [],
+  "paths": {},
+  "components": {
+    "schemas": {
+      "GitCheckout": {
+        "type": "object",
+        "description": "Git facts for the checkout containing a session's current directory. DSH's `inspectCheckout` resolves the top-level and shared Git directories to canonical paths, reads the checked-out branch and abbreviated HEAD commit, and treats a directory outside a checkout as absent.",
+        "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:111-166 (inspectCheckout); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:78-96 (GIT_ENV scrubbed env); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:27-37 (Inspection); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/types.ts:12-22 (ForgeCheckout); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:19-23 (parseTopLevel)",
+        "x-dokk-note": "Dokk-native flat record (R5: all scalar fields) implemented in `crates/dokk-local/src/git/` (Mac-local) and exposed via UniFFI/CLI, not server REST.",
+        "required": ["root", "commonGitDir", "gitDir", "linked", "currentBranch", "headCommit"],
+        "properties": {
+          "root": {
+            "type": "string",
+            "description": "Top-level directory of the checkout, resolved to a canonical process path.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/types.ts:13-15 (ForgeCheckout.root); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:128 (root); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:19-23 (parseTopLevel)"
+          },
+          "commonGitDir": {
+            "type": "string",
+            "description": "Canonical Git directory shared by every checkout of the repository (`git rev-parse --git-common-dir`).",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:31-32 (Inspection.commonDir); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:129 (git-common-dir)"
+          },
+          "gitDir": {
+            "type": "string",
+            "description": "Canonical Git directory of this checkout (`git rev-parse --git-dir`); differs from `commonGitDir` for a linked worktree.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:130 (git-dir); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:138-139 (linked)"
+          },
+          "linked": {
+            "type": "boolean",
+            "description": "Whether the checkout is a linked worktree of another checkout's repository (`gitDir !== commonDir`).",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/types.ts:18-19 (ForgeCheckout.linked); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:138-139 (linked)"
+          },
+          "currentBranch": {
+            "type": ["string", "null"],
+            "description": "Checked-out local branch, including an unborn branch; null when HEAD is detached or names a ref outside `refs/heads/`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/types.ts:16-17 (ForgeCheckout.branch); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:195-203 (currentBranch)"
+          },
+          "headCommit": {
+            "type": ["string", "null"],
+            "description": "Abbreviated commit HEAD names (`git rev-parse --short HEAD`); null while the checked-out branch has no commit.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/types.ts:20-21 (ForgeCheckout.commit); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:205-209 (headCommit)"
+          }
+        }
+      },
+      "GitRemote": {
+        "type": "object",
+        "description": "One configured Git remote with its fetch URL and distinct push URLs, in listed order.",
+        "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:134 (remote -v); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:142 (parseRemotes); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:6-11 (GitRemote); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:96-111 (parseRemotes)",
+        "x-dokk-note": "Dokk-native flat record splitting DSH's ordered `urls` into `fetchUrl` + `pushUrls`; implemented in `crates/dokk-local/src/git/` (Mac-local) and exposed via UniFFI/CLI, not server REST.",
+        "required": ["name", "fetchUrl", "pushUrls"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Remote name such as `origin`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:7-8 (GitRemote.name); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:99-110 (parseRemotes)"
+          },
+          "fetchUrl": {
+            "type": "string",
+            "description": "Fetch URL reported for the remote (`git remote -v` fetch line).",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:9-10 (GitRemote.urls); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:107 (fetch)",
+            "x-dokk-note": "Dokk normalizes the fetch URL to one field; DSH keeps it as the first entry of the distinct `urls` list."
+          },
+          "pushUrls": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Distinct push URLs for the remote, in listed order.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:9-10 (GitRemote.urls); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:108 (push)",
+            "x-dokk-note": "Dokk splits push URLs into their own list; DSH keeps them in `urls` after the fetch URL, deduplicated."
+          }
+        }
+      },
+      "GitUpstream": {
+        "type": "object",
+        "description": "Upstream tracking facts for a checkout: the remote and branch split out of DSH's `origin/main`-style upstream string, plus ahead/behind commit counts against that upstream. DSH's `Inspection.upstream` is null when no upstream is configured or HEAD is detached, so this record exists only when an upstream is configured.",
+        "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:113-133 (upstreamBranch); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/git.ts:133-141 (upstream); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/local-diff.ts:506-520 (aheadOf); dsh@0.4.0-rc.1 packages/experimental/forge/src/types.ts:163-168 (branchUpdates)",
+        "x-dokk-note": "Dokk-native flat record: remote/branch split from DSH's upstream string, ahead generalized from DSH `aheadOf`, and behind computed symmetrically; implemented in `crates/dokk-local/src/git/` (Mac-local) and exposed via UniFFI/CLI, not server REST.",
+        "required": ["remote", "branch", "ahead", "behind"],
+        "properties": {
+          "remote": {
+            "type": "string",
+            "description": "Remote name: the longest configured remote name followed by `/` at the start of the upstream branch.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:125-132 (upstreamBranch)"
+          },
+          "branch": {
+            "type": "string",
+            "description": "Branch name on that remote (the upstream string minus the remote name and `/`).",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:132 (upstreamBranch)"
+          },
+          "ahead": {
+            "type": "integer",
+            "description": "Number of commits on the local branch not on the upstream; DSH's `aheadOf` counts with `git rev-list --count <commit>..HEAD`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/local-diff.ts:514-519 (aheadOf)",
+            "x-dokk-note": "Dokk applies the ahead count to the configured upstream; DSH's `aheadOf` compares HEAD with a change request's head commit."
+          },
+          "behind": {
+            "type": "integer",
+            "description": "Number of commits on the upstream not on the local branch.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/forge/src/types.ts:163-168 (branchUpdates)",
+            "x-dokk-note": "Dokk-native numeric behind count against the upstream; DSH computes only ahead (`aheadOf`) and models `behind` as a change-request branch-update state."
+          }
+        }
+      },
+      "GitHubRepo": {
+        "type": "object",
+        "description": "GitHub repository recognized from a git remote URL. Recognition orders remotes upstream-first, then `origin`, then listed order, parses http(s), ssh, git, and scp-like remote URLs, and accepts a parsed location only when its host is one the provider serves (default hosts: `github.com`).",
+        "x-source": "dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:54-90 (parseRemoteUrl / parsePullRequestUrl); dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:12-20 (GitHubLocation); dsh@0.4.0-rc.1 packages/experimental/forge-github/src/provider.ts:50-54 (repositoryFromRemote); dsh@0.4.0-rc.1 packages/experimental/client-ui-forge/src/parse.ts:135-146 (remoteOrder)",
+        "x-dokk-note": "Dokk-native flat record matching DSH `GitHubLocation`; implemented in `crates/dokk-local/src/git/` (Mac-local) and exposed via UniFFI/CLI, not server REST.",
+        "required": ["host", "owner", "name"],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Lowercase host name; HTTP(S) ports belong to the host identity while SSH and Git transport ports do not.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:13-15 (GitHubLocation.host); dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:57-59; dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:75"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Owner as the URL spells it; validated as a GitHub-permitted segment (no dot paths).",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:16-17 (GitHubLocation.owner); dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:27-29 (isSegment); dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:70-75"
+          },
+          "name": {
+            "type": "string",
+            "description": "Repository name with any `.git` suffix removed; validated as a GitHub-permitted segment.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:18-19 (GitHubLocation.name); dsh@0.4.0-rc.1 packages/experimental/forge-github/src/urls.ts:71-75"
+          }
+        }
+      },
+      "GitWorktree": {
+        "type": "object",
+        "description": "One session worktree created from a local revision: the new branch (also the worktree name and relative checkout directory), its canonical checkout path, and the resolved base commit.",
+        "x-source": "dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:132-144 (Config); dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:245-261 (create); dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:739-791 (resolve / createCheckout); dsh@0.4.0-rc.1 packages/experimental/worktree/src/types.ts:6-29 (CreateWorktreeRequest / CreatedWorktree)",
+        "x-dokk-note": "Dokk-native flat record combining DSH `CreateWorktreeRequest.name` with `CreatedWorktree`; implemented in `crates/dokk-local/src/git/` (Mac-local) and exposed via UniFFI/CLI, not server REST.",
+        "required": ["name", "path", "branch", "baseCommit"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Worktree name: the new branch name, also used as the relative checkout directory; generated from the configured namePrefix when omitted.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/worktree/src/types.ts:7-9 (CreateWorktreeRequest.name); dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:134-135 (directory / namePrefix); dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:739-741 (resolve); dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:775 (destination)"
+          },
+          "path": {
+            "type": "string",
+            "description": "Canonical absolute checkout directory in the filesystem provider's execution world.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/worktree/src/types.ts:20-22 (CreatedWorktree.path); dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:775-785 (canonicalPath)"
+          },
+          "branch": {
+            "type": "string",
+            "description": "Newly created branch name checked out in the worktree.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/worktree/src/types.ts:23-24 (CreatedWorktree.branch); dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:780 (worktree add -b)"
+          },
+          "baseCommit": {
+            "type": "string",
+            "description": "Resolved commit object name the branch started from.",
+            "x-source": "dsh@0.4.0-rc.1 packages/experimental/worktree/src/types.ts:25-26 (CreatedWorktree.baseCommit); dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:769-770 (baseCommit); dsh@0.4.0-rc.1 packages/experimental/worktree/src/index.ts:785 (CreatedWorktree)"
+          }
+        }
+      }
+    }
+  }
+}

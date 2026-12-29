@@ -1,0 +1,245 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — DeepSeek Harness v0.4.0-rc.1 design reference: search (session full-text + semantic)",
+    "version": "0.4.0-rc.1-slice.search.1",
+    "description": "Hand-curated Dokk-native domain slice for session search, using DeepSeek Harness v0.4.0-rc.1 (`session-search` + `session-search-sqlite`) as the design reference — a recorded design observation, not a vendored or linked dependency. SCOPE (playbook domain table): session full-text (trigram) + pgvector semantic search behind one read endpoint, `POST /api/v1/search/sessions`. DSH's lexical half is a derived SQLite FTS5 index — a trigram table (`docs_fts`, `tokenize = 'trigram case_sensitive 1'`) plus a CJK bigram table (`cjk_fts`) — filled incrementally from stored sessions through `ctx.sessionPersistence`; queries match folded substrings, so CJK text, word fragments, numbers and punctuation all match. DOKK ADDS pgvector SEMANTIC SEARCH on top of DSH's trigram FTS (Dokk already has pgvector + embeddings), so a result set may mix `kind: \"lexical\"` field matches and `kind: \"semantic\"` embedding matches, ordered by one comparable `score`. INDEXED FIELDS: `title` (session/title); `prompt` (user-sent `user/message` only, not harness-injected context); `response` and `thinking` (assistant/message text; thinking only when indexed); `tool-call` (tool name plus arguments); `tool-result` (tool result text, plus error code/reason; only when indexed). DSH's per-field ranking weights are title 4, prompt 3, response 2, thinking 1, tool-call 1.5, tool-result 0.5; defaults are limit 20, max limit 100, excerpt 160 code points. RESULT STATE: `hasMore` reports result truncation beyond `limit`; `complete` reports whether the index held the whole stored history of every stored session when it answered, with `progress` describing index build state (`indexing` | `settled` | `failed`, optional `{indexed, total}` counts) so a client retries only while indexing. STREAM: DSH's `stream()` emits incremental `matches` frames and one terminal `done` frame; Dokk v1 returns the collected batch from the single POST. AUTH: every route requires a verified bearer credential (JWT session or sk- API key, REST only — rule 2). All DSH citations name `dsh@0.4.0-rc.1` and its `packages/...` source lines.",
+    "x-dokk-server": "http://localhost:18080 (Dokk owned server, crates/dokk-server, local dev default via `make server`)"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:18080",
+      "description": "Dokk owned server (crates/dokk-server). Local development default; the owned server owns the search index (trigram FTS + pgvector semantic) and its query path."
+    }
+  ],
+  "paths": {
+    "/api/v1/search/sessions": {
+      "post": {
+        "operationId": "searchSessions",
+        "summary": "Search sessions (trigram full-text + pgvector semantic)",
+        "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:96-132 (SessionSearchQuery); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:157-185 (SessionSearchStreamFrame); dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/src/index.ts:310-340 (stream); dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/resources/sql/schema.sql:12-78 (docs_fts); dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/resources/sql/schema.sql:61-67 (cjk_fts)",
+        "x-dokk-note": "Dokk adds pgvector SEMANTIC search on top of DSH's trigram FTS (Dokk already has pgvector + embeddings), and returns the collected batch from one POST instead of DSH's incremental `matches`/`done` stream.",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Search sessions server-side. The request body is `{q, scope?, fields?, limit?}`; the response is one `SearchResult` batch. DSH's `stream()` yields `matches` batches, best first within a batch, followed by one `done` frame carrying `hasMore`, `complete`, and (when coverage is incomplete) `progress`; Dokk v1 collects the batches into `matches` and carries the terminal frame's flags. `hasMore` is result truncation beyond `limit`; `complete` is index readiness — an incomplete index answers from the part it holds and reports `complete: false` with `progress.state: indexing`, and the client should retry only while indexing. `scope` narrows to everything (`global`), selected workspaces (`workspaces`), or one session (`session`): DSH's cross-session scope is `{kind: 'global'}` or `{kind: 'workspace', paths}`, and its single-session search is a separate `searchSession()` call. `score` merges DSH's weighted lexical rank (title 4, prompt 3, response 2, thinking 1, tool-call 1.5, tool-result 0.5) with pgvector semantic similarity. v1 exposes only `q`/`scope`/`fields`/`limit`; DSH's `requireCwd`, `includeSessionIds`, `excludeSessionIds`, `origins`, `parentSessions`, `createdAt`/`eventTime`/`eventSeq` filters are deferred.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SearchQuery" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Collected matches plus truncation (`hasMore`) and index-coverage (`complete`/`progress`) state.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SearchResult" }
+              }
+            }
+          },
+          "400": { "description": "Empty, NUL-containing, or non-string `q`; a `limit` outside `1..maxLimit`; an empty `fields` list; or an invalid scope/filter." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "`scope.kind` is `session` and the named session is not stored (DSH `SESSION_SEARCH_SESSION_NOT_FOUND`)." },
+          "422": { "description": "Malformed JSON body or wrong value type (axum Json rejection)." },
+          "503": { "description": "Session search is disabled, or its source store/index is unavailable (DSH `SESSION_SEARCH_DISABLED` / `SESSION_SEARCH_SOURCE_UNAVAILABLE`)." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "SearchQuery": {
+        "type": "object",
+        "description": "Search request body. `q` is required; `scope` defaults to global; `fields` defaults to the provider's indexed default field set (title, prompt, response, thinking, tool-call); `limit` defaults to 20. DSH's additional filters (`requireCwd`, `includeSessionIds`, `excludeSessionIds`, `origins`, `parentSessions`, `createdAt`, `eventTime`, `eventSeq`) are not exposed in v1.",
+        "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:96-132 (SessionSearchQuery); dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/src/index.ts:176-196 (Config)",
+        "required": ["q"],
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Caller search text; surrounding whitespace is ignored and empty queries are rejected. DSH rejects empty, NUL-containing, or non-string text with `SESSION_SEARCH_INVALID_QUERY`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:98-99 (query); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:34-35 (SESSION_SEARCH_INVALID_QUERY)"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SearchScope",
+            "description": "Search scope; defaults to `{kind: 'global'}`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:100-101 (scope)"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["title", "prompt", "response", "thinking", "tool-call", "tool-result"],
+              "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:9-16 (SessionSearchField)"
+            },
+            "description": "Semantic fields to search. Omission uses the provider's configured default field set; an empty list is rejected with `SESSION_SEARCH_INVALID_FILTER`; fields the provider does not index are ignored, so a request for only unindexed fields matches nothing. DSH indexes `thinking` only when `indexThinking` is on (default true) and `tool-result` only when `indexToolResults` is on (default false).",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:107-112 (fields); dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/src/index.ts:184 (defaultFields); dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/src/index.ts:594-596 (indexedFields)"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20,
+            "description": "Maximum ranked session hits to emit; DSH defaults to 20 with a default `maxLimit` of 100, and rejects a limit that is not a positive integer within `capabilities().maxLimit` (`SESSION_SEARCH_INVALID_LIMIT`).",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:130-131 (limit); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:32-33 (SESSION_SEARCH_INVALID_LIMIT); dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/src/index.ts:193-194 (defaultLimit)",
+            "x-dokk-note": "Dokk v1 fixes the effective maximum at DSH's default maxLimit (100); a deployment may configure a lower cap."
+          }
+        }
+      },
+      "SearchScope": {
+        "type": "object",
+        "description": "Scope of a session search: `global` searches every session; `workspaces` restricts to sessions under the selected workspaces; `session` searches one session's history. DSH's cross-session scope is `{kind: 'global'}` or `{kind: 'workspace', paths}`; DSH's single-session search is a separate `searchSession()` call taking a `sessionId`.",
+        "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:49-56 (SessionSearchScope); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:134-155 (SessionSearchWithinQuery)",
+        "required": ["kind"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["global", "workspaces", "session"],
+            "description": "Scope discriminant. DSH's `SessionSearchScope` defines `global` and `workspace`; Dokk names the multi-workspace selection `workspaces` and folds DSH's separate within-session search in as `session`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:49-56 (SessionSearchScope); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:134-155 (SessionSearchWithinQuery)"
+          },
+          "workspaceIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "description": "Required when `kind` is `workspaces`: the workspaces whose sessions are searched. DSH's workspace scope instead takes canonical absolute workspace directory paths matched against session `cwd`; an empty list matches no session there, and Dokk keeps that empty-list rule.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:52-56 (SessionSearchScope); dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:13-17 (WorkspaceId)"
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Required when `kind` is `session`: the target session to search within. DSH's `searchSession()` likewise requires the session to be stored, otherwise it fails with `SESSION_SEARCH_SESSION_NOT_FOUND` (404 here).",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:134-137 (SessionSearchWithinQuery); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:36-37 (SESSION_SEARCH_SESSION_NOT_FOUND)"
+          }
+        },
+        "x-dokk-note": "Dokk takes workspace ids (not DSH's canonical directory paths) for the `workspaces` scope and folds DSH's `searchSession()` into the `session` scope."
+      },
+      "SearchMatch": {
+        "type": "object",
+        "description": "One ranked session hit with its best excerpt. DSH's `SessionSearchSessionHit` carries `sessionId`, optional `title`, `cwd`, `createdAt`, `parentSession`, and a representative `match` (`field`, `seq`, `time`, `snippet`, `highlights`); Dokk flattens the hit and its representative match, drops `cwd`/`createdAt`/`parentSession`/`seq`/`time`, and adds `score` and `kind`.",
+        "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:66-94 (SessionSearchSessionHit); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:58-64 (SessionSearchHighlightSpan)",
+        "required": ["sessionId", "excerpt", "highlights", "score", "kind"],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Matched session identity.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:80-83 (SessionSearchSessionHit)"
+          },
+          "title": {
+            "type": "string",
+            "description": "Latest known session title when available; omitted when the session has none (DSH optional `title`).",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:84-85 (title)"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "Bounded plain-text excerpt containing the matched terms (DSH `snippet`; default 160 Unicode code points).",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:74-75 (snippet); dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/src/index.ts:77-78 (snippetChars)"
+          },
+          "highlights": {
+            "type": "array",
+            "description": "Non-overlapping, ascending highlight intervals within `excerpt` (DSH `highlights`). Offsets are UTF-16 code-unit indices into `excerpt` and half-open `[start, end)`; may be empty for a purely semantic match.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:58-64 (SessionSearchHighlightSpan); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:76-77 (highlights)",
+            "items": {
+              "type": "object",
+              "required": ["start", "end"],
+              "properties": {
+                "start": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Inclusive UTF-16 code-unit start offset (`0 <= start < end <= excerpt.length`).",
+                  "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:60-61 (start)"
+                },
+                "end": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Exclusive UTF-16 code-unit end offset.",
+                  "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:62-63 (end)"
+                }
+              }
+            }
+          },
+          "score": {
+            "type": "number",
+            "description": "Relevance score, higher is better, merged across lexical and semantic hits. DSH ranks by per-field weights internally (title 4, prompt 3, response 2, thinking 1, tool-call 1.5, tool-result 0.5) but exposes no numeric score; Dokk surfaces a comparable score so lexical and semantic matches can be ordered together (semantic scores are cosine similarity normalized to [0,1]).",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/src/index.ts:185-192 (weights)",
+            "x-dokk-note": "Dokk adds a numeric `score` merging DSH's weighted lexical rank with pgvector cosine similarity; DSH's public hit type exposes no score."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["title", "prompt", "response", "thinking", "tool-call", "tool-result", "semantic"],
+            "description": "What produced this excerpt: the DSH semantic field that matched (`title`, `prompt`, `response`, `thinking`, `tool-call`, `tool-result`) or `semantic` for a Dokk pgvector embedding-similarity hit.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:9-16 (SessionSearchField); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:68-69 (field); dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/src/extract.ts:27-117 (extractEventFields)",
+            "x-dokk-note": "Dokk adds the `semantic` kind for pgvector embedding matches; DSH's six field kinds describe trigram FTS excerpts only."
+          }
+        },
+        "x-dokk-note": "Dokk flattens DSH's session hit plus its representative field match into one row and adds `score` and the retrieval-aware `kind`; the excerpt and highlight fields come from the lexical index."
+      },
+      "SearchResult": {
+        "type": "object",
+        "description": "Collected response of `POST /api/v1/search/sessions`: the matches from every DSH `matches` frame plus the flags of the terminal `done` frame. `hasMore` is result truncation; `complete` and `progress` describe index coverage. `progress` is present only when `complete` is false, and a client should retry only while `progress.state` is `indexing`.",
+        "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:157-185 (SessionSearchStreamFrame); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:187-195 (SessionSearchResult); dsh@0.4.0-rc.1 packages/session-search/session-search-sqlite/src/index.ts:310-340 (stream)",
+        "required": ["matches", "hasMore", "complete"],
+        "properties": {
+          "matches": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SearchMatch" },
+            "description": "Session hits in best-first arrival order, bounded by `limit`. DSH's stream yields them in `matches` frames; a provider that scans newest first may emit a later batch that ranks above an earlier one, so callers keep arrival order or re-sort by `score`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:158-166 (SessionSearchStreamFrame); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:187-190 (SessionSearchResult)"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether the provider found matching sessions beyond the requested `limit` (result truncation).",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:167-173 (done); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:191-192 (hasMore)"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Whether the index held the whole stored history of every stored session when it answered; false while the index is still building or waits to restore archived history.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:167-179 (done); dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:193-194 (complete)"
+          },
+          "progress": {
+            "type": "object",
+            "description": "Incomplete coverage, present only when `complete` is false: retry only while indexing; counts describe the whole store when known.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:180-184 (progress)",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["indexing", "settled", "failed"],
+                "description": "Index build state of the provider when it answered.",
+                "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:181-182 (progress)"
+              },
+              "counts": {
+                "type": "object",
+                "description": "Indexed and total counts for the whole store, when known.",
+                "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:183 (counts)",
+                "required": ["indexed", "total"],
+                "properties": {
+                  "indexed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Sessions indexed so far.",
+                    "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:183 (counts)"
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Sessions known to the store.",
+                    "x-source": "dsh@0.4.0-rc.1 packages/session-search/session-search/src/types.ts:183 (counts)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-dokk-note": "Dokk returns the collected batch from one POST instead of DSH's incremental `matches`/`done` stream; the flags and `progress` are exactly DSH's terminal `done` frame, and a streaming variant may later expose the same frame shapes."
+      }
+    }
+  }
+}

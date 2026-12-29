@@ -1,0 +1,589 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — DeepSeek Harness v0.4.0-rc.1 design reference: mcp (managed MCP fleet)",
+    "version": "0.4.0-rc.1-slice.mcp.1",
+    "description": "Hand-curated Dokk-native domain slice for the managed MCP fleet, using DeepSeek Harness v0.4.0-rc.1 (`packages/mcp/...`) as the design reference — a recorded design observation, not a vendored or linked dependency. SCOPE (playbook domain table): one server-owned managed fleet over two transports (stdio and streamable-HTTP) with CRUD, explicit connect/disconnect/restart lifecycle, runtime status read, and tool discovery. This consolidates Dokk's old `tool_servers` rows and `connections.mcp` kinds into one domain. EXECUTION IS SERVER-OWNED (rule 3, R8): Dokk's agent loop calls MCP tools server-side; this slice exposes NO tool-execution, JSON-RPC proxy, or client-side orchestration endpoint, and tools discovery is read-only. NAMING: a discovered tool's stable model-facing name is `mcp__<server>__<tool>`, derived deterministically from `(serverName, rawName)`; a 12-hex-char SHA-256 identity suffix is appended when lossy character replacement or 64-char truncation changes the name, so distinct MCP identities never collapse. TRANSPORTS: stdio entries carry command/args/env/cwd; streamable-HTTP entries carry url; write-time validation rejects cross-transport fields, and remaining DSH entry options (headers, oauth, reconnect, toolLoading, timeouts) live in the verbatim `config` blob. STATUS: the runtime status mirrors DSH's connection-status union (`closed`, `waiting-credentials`, `waiting-authorization`, `connecting`, `connected`, `reconnecting`, `failed`) plus manager-owned `disabled` and `failed(load|cleanup)`; `connectedAt` and `nextRetryAtMs` are Unix epoch MILLISECONDS. AUTH: every route requires a verified bearer credential (JWT session or sk- API key, REST only — rule 2). All DSH citations name `dsh@0.4.0-rc.1` and its `packages/...` source lines.",
+    "x-dokk-server": "http://localhost:18080 (Dokk owned server, crates/dokk-server, local dev default via `make server`)"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:18080",
+      "description": "Dokk owned server (crates/dokk-server). Local development default; the owned server owns the MCP fleet, its transports, reconnect and tool naming."
+    }
+  ],
+  "paths": {
+    "/api/v1/mcp/servers": {
+      "get": {
+        "operationId": "listMcpServers",
+        "summary": "List the managed MCP fleet",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:68-102 (McpServerManager); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:143-158 (list); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:23-33 (McpManagedServerView)",
+        "x-dokk-note": "Dokk returns a plain array of persisted rows instead of DSH's host-only `watch` stream, so management surfaces poll or re-read after mutations.",
+        "security": [{ "bearerAuth": [] }],
+        "description": "List the managed MCP fleet in durable display order, each row carrying its current runtime status. DSH's `list()` emits configured entries in document order, then plugin-registered entries, then retained runtime records for removed entries that failed cleanup; Dokk v1 has no plugin registrations, so rows are the persisted fleet. DSH's `watch()` stream (initial list then coalesced lists after each status or entry change) is not part of v1.",
+        "responses": {
+          "200": {
+            "description": "Managed MCP servers with current runtime status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/McpServer" }
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid bearer credential." }
+        }
+      },
+      "post": {
+        "operationId": "createMcpServer",
+        "summary": "Register a managed MCP server",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:19-48 (McpManagedServerEntry); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:569-609 (validateEntries); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:467-493 (mount); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/transport.ts:33-49 (createTransport)",
+        "x-dokk-note": "Dokk persists one row per server (replacing DSH's `servers` config-map entry) and reconciles it server-side: an enabled row is mounted and its tools registered by the server, never by the client (R8).",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Create a managed MCP server row. Field rules mirror DSH's write-time validation: a stdio server requires a non-empty `command` and must not set `url` or `headers`; a streamable-HTTP server requires a non-empty `url` and must not set `command`, `args`, `env`, or `cwd`. `name` is the fleet key and tool namespace (`mcp__<name>__<tool>`) and must be unique across the fleet (DSH refuses a name already configured or registered by a plugin). `enabled` defaults to true; an enabled row is mounted asynchronously after the row is written, starting in status `connecting` with `attempt: 0`. Connection outcome is read from `GET /api/v1/mcp/servers/{id}/status`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateMcpServerRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created server row; runtime status may still be `connecting` while the initial mount proceeds.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/McpServer" }
+              }
+            }
+          },
+          "400": { "description": "Blank or invalid name, or an invalid transport field combination (e.g. stdio without command, url on stdio, command/args/env/cwd on streamable-http)." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "409": { "description": "A server with this name is already configured or registered." },
+          "422": { "description": "Malformed JSON body, missing required field (name/transport), or wrong value type (axum Json rejection)." }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{id}": {
+      "get": {
+        "operationId": "getMcpServer",
+        "summary": "One managed MCP server",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:143-158 (list); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:23-33 (McpManagedServerView); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:19-48 (McpManagedServerEntry)",
+        "x-dokk-note": "Dokk addresses a server by a stable row id; DSH addresses it by the configured `name` key, which is also its tool namespace.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Fetch one managed server row with its current runtime status. Unknown id → 404.",
+        "responses": {
+          "200": {
+            "description": "Managed server row.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/McpServer" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown server id." }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMcpServer",
+        "summary": "Delete a managed MCP server",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:390-398 (entriesChanged); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:426-447 (reconcileOnce); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:495-520 (closeRecord)",
+        "x-dokk-note": "Deleting a row removes the entry, so DSH's reconcile retires and unmounts the live instance and withdraws every `mcp__<name>__*` tool it registered; Dokk answers a bare JSON true.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Delete one managed server row. On an entry change DSH retires the live instance (cancelling probes) and reconcile unmounts it, withdrawing every tool it registered; an incomplete cleanup is retained as `failed(cleanup)` status while a record remains. Dokk removes the row, unmounts its instance, and returns a bare JSON true; unknown id → 404.",
+        "responses": {
+          "200": {
+            "description": "Bare JSON true.",
+            "content": { "application/json": { "schema": { "type": "boolean" } } }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown server id." }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{id}/update": {
+      "post": {
+        "operationId": "updateMcpServer",
+        "summary": "Update a managed MCP server (partial)",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:19-48 (McpManagedServerEntry); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:569-609 (validateEntries); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:390-398 (entriesChanged); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:426-447 (reconcileOnce)",
+        "x-dokk-note": "Dokk applies only fields present in the body; any changed connection field retires the live instance and a fresh one mounts on reconcile, matching DSH's config-entry change semantics.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Partial update of one managed server. Only fields present in the body are applied; omitted fields keep their stored value. The merged row is validated with the same per-transport rules as create. In DSH a changed config entry retires the live instance and reconciliation mounts a fresh one with a fresh reconnect budget; an unchanged entry keeps its live instance. Changing `name` changes the fleet key and the `mcp__<name>__` tool namespace. Unknown id → 404.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateMcpServerRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated server row.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/McpServer" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID, blank/invalid name, or an invalid transport field combination for the merged row." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown server id." },
+          "409": { "description": "The new name is already used by another configured or registered server." },
+          "422": { "description": "Malformed JSON body or wrong value type (axum Json rejection)." }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{id}/connect": {
+      "post": {
+        "operationId": "connectMcpServer",
+        "summary": "Connect (enable) a managed MCP server",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:36-37 (enabled); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:426-447 (reconcileOnce); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:467-493 (mount); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/transport.ts:33-49 (createTransport)",
+        "x-dokk-note": "DSH has no standalone connect call (an enabled entry is mounted by `reconcileOnce`), so Dokk's explicit connect sets `enabled=true` and remounts an unmounted server.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Explicitly connect (enable) a server: writes durable intent `enabled=true`. When the record is already mounted, reconcile skips it; otherwise the manager mounts a fresh instance asynchronously and reports `connecting` with `attempt: 0` until the first attempt settles. A server that was `failed(cleanup)` stays blocked until the retained cleanup failure is resolved (DSH: restart the Host). The response returns the row immediately; poll `GET /api/v1/mcp/servers/{id}/status` until `connected` or `failed`.",
+        "responses": {
+          "200": {
+            "description": "Server row with its current status (may be `connecting`).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/McpServer" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown server id." }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{id}/disconnect": {
+      "post": {
+        "operationId": "disconnectMcpServer",
+        "summary": "Disconnect (disable) a managed MCP server",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:36-37 (enabled); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:426-447 (reconcileOnce); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:495-520 (closeRecord)",
+        "x-dokk-note": "DSH disables a server through durable intent (`enabled=false`), which retires the live instance and publishes `disabled`; Dokk's disconnect is that same durable write and returns the row.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Disconnect (disable) a server: writes durable intent `enabled=false`. The live instance is unmounted (probes cancelled, tools withdrawn) and status becomes the manager-owned `disabled` state. Unlike delete, the row and its configuration remain, so a later connect mounts again with a fresh reconnect budget. The response returns the row immediately; poll status if a live instance was being torn down.",
+        "responses": {
+          "200": {
+            "description": "Server row with `enabled: false` and status `disabled`.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/McpServer" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown server id." }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{id}/restart": {
+      "post": {
+        "operationId": "restartMcpServer",
+        "summary": "Restart (remount) a managed MCP server",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:240-255 (restart); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:449-465 (remount); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/connection.ts:41-46 (RECONNECT_DEFAULTS)",
+        "x-dokk-note": "Dokk maps restart onto DSH's `restart`: dispose the live instance (if any) and mount a fresh one with a fresh reconnect budget.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Rebuild one server from its stored configuration: dispose the live instance (if any) and mount a fresh one with a fresh reconnect budget. DSH serializes lifecycle operations and blocks replacement while cleanup is incomplete; when a retained cleanup failure makes replacement impossible Dokk answers 409 and keeps reporting `failed(cleanup)` in status. A disabled row restarts as `disabled`. The response returns the row immediately; poll status for the new connection generation.",
+        "responses": {
+          "200": {
+            "description": "Server row with its current status (may be `connecting`).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/McpServer" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown server id." },
+          "409": { "description": "Instance replacement is blocked by an incomplete cleanup (DSH: 'cleanup is incomplete; restart the Host')." }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{id}/status": {
+      "get": {
+        "operationId": "getMcpServerStatus",
+        "summary": "Runtime status of one managed MCP server",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:544-547 (currentStatus); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:17-21 (McpManagedServerStatus); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:28-83 (McpConnectionStatus)",
+        "x-dokk-note": "Dokk exposes a polling read of DSH's live status cell; DSH pushes the same value through its host-only `watch` stream and the `mcp-manager/status` event.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Current runtime status of one server. `state` is DSH's connection-status union plus manager-owned conditions: `closed` (with a cleanup result), `waiting-credentials`, `waiting-authorization` (with an authorization reason), `connecting`, `connected` (tool count + completion instant), `reconnecting` (attempt/maxAttempts/next retry), `failed` (reasons `gave-up`, `reconnect-disabled`, `unclosed-generation`, plus manager-owned `load` and `cleanup`), or `disabled`. DSH's `currentStatus` falls back to `connecting` with `attempt: 0` for an enabled row with no published status and to `disabled` otherwise. Timestamps `connectedAt` and `nextRetryAtMs` are Unix epoch MILLISECONDS.",
+        "responses": {
+          "200": {
+            "description": "Current runtime status.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/McpServerStatus" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown server id." }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{id}/tools": {
+      "get": {
+        "operationId": "listMcpServerTools",
+        "summary": "Discover the tools advertised by a connected managed MCP server",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:136-156 (publicToolName); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:186-293 (syncTools); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:186-206 (syncTools); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:186-265 (syncTools); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:268-295 (probe)",
+        "x-dokk-note": "Discovery only — Dokk exposes no tool execution or MCP JSON-RPC proxy over this route (R8); the server-side agent loop sends `tools/call` with the raw tool name.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "List the tools a connected server advertises (MCP `tools/list`), read from the live tool generation. Each entry carries the upstream raw `name` (kept for `tools/call`, because public-name normalization is not reversible), the deterministic model-facing `publicName` `mcp__<server>__<tool>`, the description, and the input/output JSON schemas. DSH fetches and builds the next generation before swapping and registering it atomically (rolling back partial registrations on a namespace conflict); a server configured `on-demand` (`toolLoading`) keeps its tools out of every tool list until an agent loads them. DSH also offers a management `probe` that resolves templates, connects, lists tools, and closes without touching the live instance (how a disabled entry is tested before enabling); v1 discovery instead reads the live tool generation of a connected server, so a server with no live connection → 409 and a discovery failure → 502.",
+        "responses": {
+          "200": {
+            "description": "Discovered tools of the live generation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/McpTool" }
+                }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown server id." },
+          "409": { "description": "The server has no live connection/tool generation; connect it first." },
+          "502": { "description": "MCP tool discovery failed (e.g. `tools/list` error or an invalid duplicate tool name)." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "McpServerTransport": {
+        "type": "string",
+        "enum": ["stdio", "streamable-http"],
+        "description": "Which transport the managed server instance uses. The two transports have disjoint config fields, enforced at write time.",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:23 (transport); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/transport.ts:33-49 (createTransport)"
+      },
+      "McpServer": {
+        "type": "object",
+        "description": "One managed MCP server row plus its current runtime status. Transport fields are flat like DSH's `McpManagedServerEntry`: stdio uses command/args/env/cwd; streamable-HTTP uses url; write-time validation rejects cross-transport fields.",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:19-48 (McpManagedServerEntry); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:23-33 (McpManagedServerView)",
+        "required": ["id", "name", "transport", "enabled", "config", "status"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable row id. DSH keys a managed server by its name and has no separate id.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:27-28 (name)",
+            "x-dokk-note": "Dokk mints a stable uuid row id; DSH addresses the server by its configured `servers` key `name`."
+          },
+          "name": {
+            "type": "string",
+            "description": "Fleet key and tool namespace: DSH uses the configured `servers` key or registered name as the server's `serverName`, which namespaces its tools as `mcp__<server>__<rawName>`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:27-28 (name); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:29-31 (servers)"
+          },
+          "transport": {
+            "$ref": "#/components/schemas/McpServerTransport",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:23 (transport)"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Durable intent: whether the entry asks for a running instance (default true). A disabled row reports status `disabled` and has no live instance.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:36-37 (enabled); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:426-447 (reconcileOnce)"
+          },
+          "url": {
+            "type": "string",
+            "description": "streamable-HTTP MCP endpoint URL. Absent/empty for stdio; DSH rejects a non-empty `url` on a stdio entry.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:32-33 (url); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:569-607 (validateEntries)"
+          },
+          "command": {
+            "type": "string",
+            "description": "stdio executable used to start the server; required non-empty for stdio and absent for streamable-HTTP.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:24-25 (command); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:569-607 (validateEntries)"
+          },
+          "args": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "stdio arguments passed without shell interpolation.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:26-27 (args)"
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "stdio extra child environment; values may use `${credential:…}` templates.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:28-29 (env)"
+          },
+          "cwd": {
+            "type": "string",
+            "description": "stdio working directory for the child process.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:30-31 (cwd)"
+          },
+          "config": {
+            "type": ["object", "null"],
+            "description": "Dokk-native extension blob holding the DSH entry options not promoted to top-level Dokk fields: streamable-HTTP `headers`, `oauth`, `reconnect`, `toolLoading`, and the `toolCallTimeoutMs`/`startupTimeoutMs`/`closeTimeoutMs` budgets. Null when only the flat fields are set.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:19-48 (McpManagedServerEntry)",
+            "x-dokk-note": "Dokk stores the remaining DSH entry options verbatim as jsonb instead of promoting them to top-level fields."
+          },
+          "status": {
+            "$ref": "#/components/schemas/McpServerStatus",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:23-33 (McpManagedServerView)",
+            "x-dokk-note": "Dokk folds DSH's separate `McpManagedServerView.status` into the row on list/detail reads; the status endpoint remains the canonical polling read."
+          }
+        },
+        "x-dokk-note": "The stable model-facing name is `mcp__<server>__<tool>`, and this managed fleet consolidates Dokk's old `tool_servers` rows and `connections.mcp` kinds into one server-owned domain."
+      },
+      "McpServerStatus": {
+        "type": "object",
+        "description": "Runtime status of one managed MCP server: DSH's connection-status union plus manager-owned conditions. `state` selects which optional fields are present; timestamps are Unix epoch MILLISECONDS.",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:17-21 (McpManagedServerStatus); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:28-83 (McpConnectionStatus)",
+        "required": ["state"],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["closed", "waiting-credentials", "waiting-authorization", "connecting", "connected", "reconnecting", "failed", "disabled"],
+            "description": "Connection/managed state. `disabled` is manager-owned (entry asks for no running instance); all other states extend the mcp-client connection status union, with manager-owned `failed(load)` and `failed(cleanup)` variants.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:28-83 (McpConnectionStatus); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:17-21 (McpManagedServerStatus)"
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["gave-up", "reconnect-disabled", "unclosed-generation", "load", "cleanup", "missing", "expired", "binding", "rejected", "scope"],
+            "description": "State-specific discriminant: for connection `failed` — `gave-up` | `reconnect-disabled` | `unclosed-generation`; for manager `failed` — `load` | `cleanup`; for `waiting-authorization` — `missing` | `expired` | `binding` | `rejected` | `scope`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:10-17 (McpAuthorizationReason); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:70-83 (failed); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:20-21 (failed)"
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "While `connecting`: consecutive failed attempts in the current outage before this one (`0` on the first-ever attempt). While `reconnecting`: consecutive failed attempts in the current outage.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:44-49 (connecting); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:58-69 (reconnecting)"
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "While `reconnecting`: attempt budget per outage from the resolved reconnect policy (DSH default 10).",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:63-64 (maxAttempts); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/connection.ts:41-46 (RECONNECT_DEFAULTS)"
+          },
+          "nextRetryAtMs": {
+            "type": "integer",
+            "description": "While `reconnecting`: Unix epoch MILLISECONDS when the next reconnect attempt fires.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:65-66 (nextRetryAtMs)"
+          },
+          "lastError": {
+            "type": "string",
+            "description": "Most recent failure as diagnostic text, when one was observed: present for `waiting-credentials`, `waiting-authorization`, `reconnecting`, manager `failed(load)`, and optional on connection `failed`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:30-35 (waiting-credentials); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:36-43 (waiting-authorization); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:58-69 (reconnecting); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:20 (load)"
+          },
+          "toolCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "While `connected`: registered tools in the live generation.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:50-57 (connected)"
+          },
+          "connectedAt": {
+            "type": "integer",
+            "description": "While `connected`: Unix epoch MILLISECONDS when connect plus initial tool sync completed.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:55-56 (connected)"
+          },
+          "result": {
+            "type": "object",
+            "description": "Cleanup result, present for `closed` and manager `failed(cleanup)`: whether transport closure was confirmed and any cleanup diagnostic.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:19-25 (McpCloseResult); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:21 (cleanup)",
+            "properties": {
+              "closeConfirmed": {
+                "type": "boolean",
+                "description": "Transport closure is confirmed, or no transport was created; unfinished negotiation remains unconfirmed.",
+                "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:20-22 (McpCloseResult)"
+              },
+              "cleanupError": {
+                "type": "string",
+                "description": "Cleanup failed or exceeded its budget, including after confirmed transport closure.",
+                "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/types.ts:23-24 (McpCloseResult)"
+              }
+            }
+          }
+        },
+        "x-dokk-note": "Dokk serializes DSH's live status union verbatim (including manager-owned `disabled` and `failed(load|cleanup)`); an enabled row with no published status reads as `connecting` with `attempt: 0`."
+      },
+      "McpTool": {
+        "type": "object",
+        "description": "One discovered MCP tool from the server's advertised `tools/list` generation. `name` is the upstream raw name used for `tools/call`; `publicName` is the deterministic model-facing name.",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:186-293 (syncTools); dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:136-156 (publicToolName)",
+        "required": ["name", "publicName", "description", "inputSchema"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Upstream MCP tool name exactly as listed by the server; kept for `tools/call` because public-name normalization is not reversible.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:186-206 (syncTools)"
+          },
+          "publicName": {
+            "type": "string",
+            "description": "Stable model-facing name: `mcp__<server>__<rawName>` verbatim in the clean case; when character replacement or 64-char truncation changes it, a 12-hex-char SHA-256 identity hash is appended so distinct MCP identities never collapse.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:136-156 (publicToolName)"
+          },
+          "description": {
+            "type": "string",
+            "description": "Upstream tool description; empty string when the server omits it.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:250-253 (createMcpToolDefinition)"
+          },
+          "inputSchema": {
+            "type": "object",
+            "description": "Upstream JSON input schema, passed to the model as the tool parameters.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:250-254 (createMcpToolDefinition)"
+          },
+          "outputSchema": {
+            "type": "object",
+            "description": "Upstream structured-output schema when the server advertises one; omitted otherwise.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-client/src/tools.ts:250-255 (createMcpToolDefinition)"
+          }
+        },
+        "x-dokk-note": "The stable model-facing name is `mcp__<server>__<tool>`, and this domain consolidates Dokk's old `tool_servers` rows and `connections.mcp` kinds."
+      },
+      "CreateMcpServerRequest": {
+        "type": "object",
+        "description": "One managed server to register. Flat like DSH's `McpManagedServerEntry`; per-transport field rules are enforced at write time.",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:19-48 (McpManagedServerEntry); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:569-609 (validateEntries)",
+        "required": ["name", "transport"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Fleet key and `mcp__<name>__` tool namespace; must be unique across configured servers.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:27-28 (name); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:173-175 (register)"
+          },
+          "transport": {
+            "$ref": "#/components/schemas/McpServerTransport",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:23 (transport)"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Durable intent to run; defaults to true in DSH's entry schema.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:36-37 (enabled); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:62-77 (ServerEntrySchema)"
+          },
+          "url": {
+            "type": "string",
+            "description": "streamable-HTTP MCP endpoint URL.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:32-33 (url)"
+          },
+          "command": {
+            "type": "string",
+            "description": "stdio executable used to start the server.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:24-25 (command)"
+          },
+          "args": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "stdio arguments passed without shell interpolation.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:26-27 (args)"
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "stdio extra child environment; values may use `${credential:…}` templates.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:28-29 (env)"
+          },
+          "cwd": {
+            "type": "string",
+            "description": "stdio working directory for the child process.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:30-31 (cwd)"
+          },
+          "config": {
+            "type": ["object", "null"],
+            "description": "Optional extension blob for DSH entry knobs not promoted to top-level fields: streamable-HTTP `headers`, `oauth`, `reconnect`, `toolLoading`, and timeout budgets.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:19-48 (McpManagedServerEntry)",
+            "x-dokk-note": "Dokk stores these remaining DSH entry options verbatim in jsonb; omitted or null stores null."
+          }
+        }
+      },
+      "UpdateMcpServerRequest": {
+        "type": "object",
+        "description": "Partial update body: only fields present are applied; omitted fields keep their stored value. The merged row is validated with the same per-transport rules as create.",
+        "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:19-48 (McpManagedServerEntry); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:569-609 (validateEntries); dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/index.ts:390-398 (entriesChanged)",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "New fleet key and `mcp__<name>__` tool namespace; must remain unique.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/types.ts:27-28 (name)"
+          },
+          "transport": {
+            "$ref": "#/components/schemas/McpServerTransport",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:23 (transport)"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Durable intent to run.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:36-37 (enabled)"
+          },
+          "url": {
+            "type": "string",
+            "description": "streamable-HTTP MCP endpoint URL.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:32-33 (url)"
+          },
+          "command": {
+            "type": "string",
+            "description": "stdio executable used to start the server.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:24-25 (command)"
+          },
+          "args": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "stdio arguments passed without shell interpolation.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:26-27 (args)"
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "stdio extra child environment; values may use `${credential:…}` templates.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:28-29 (env)"
+          },
+          "cwd": {
+            "type": "string",
+            "description": "stdio working directory for the child process.",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:30-31 (cwd)"
+          },
+          "config": {
+            "type": ["object", "null"],
+            "description": "Replacement extension blob (streamable-HTTP `headers`, `oauth`, `reconnect`, `toolLoading`, timeout budgets).",
+            "x-source": "dsh@0.4.0-rc.1 packages/mcp/mcp-manager/src/entry.ts:19-48 (McpManagedServerEntry)"
+          }
+        },
+        "x-dokk-note": "Dokk patches only fields present in the body and validates the merged row; a changed connection field retires the live instance and mounts a fresh one on reconcile."
+      }
+    }
+  }
+}

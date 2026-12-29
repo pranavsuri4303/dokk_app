@@ -1,0 +1,316 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — agentic surface contract slice: compaction (non-destructive history compaction)",
+    "version": "0.14.3-slice.compaction.1",
+    "description": "HAND-CURATED Dokk-native domain slice for the DeepSeek Harness–inspired agentic surface. Design reference: `dsh@0.4.0-rc.1` (a recorded design observation, not a vendored runtime dependency; shape validated by scripts/check-citations.py). Structure mirrors docs/api/domains/tools.json and regenerates into docs/api/openapi-subset.json via scripts/gen-contract.py. SCOPE: server-owned, non-destructive history compaction for sessions: POST /api/v1/sessions/{id}/compact triggers one manual compaction (202 Accepted, asynchronous) and GET /api/v1/sessions/{id}/compaction returns the last committed summary plus current status. NON-DESTRUCTIVE: compaction never deletes raw session history — the append-only event log keeps every original node, while a summary shadows a selected range on the model-visible surface (the replacement is a checkpoint message). The summary is written by an auxiliary summarizer model and `model` records which one; routing for it is the `compaction` task in the aux-models slice. AUTOMATIC POLICY (DSH reference): step-boundary pressure is checked at `agent/pre-step` (defaults: threshold ratio 0.9, 32768-token headroom, 65536-token summary output cap, 0.16 retain/quote ratios, 32768-token quote cap) and context-overflow recovery at `agent/request-finish`; optional model-free tool-result pruning cuts long tool-result middles (defaults: thresholdChars 8192, headChars 4096, tailChars 1024). LIFECYCLE: DSH runs compaction in-process via `compaction/start` (holds the lock), `compaction/summary` (completed summary + inputs + model facts), `compaction/end` (releases the lock, optional error), and `compaction/prune` (shadow price of a model-free prune replacement); Dokk maps that lifecycle onto the two HTTP routes below. TIMESTAMPS: RFC3339 strings persisted by Dokk. AUTH: every route requires a verified user (bearer PKCE session token or sk- API key, REST only — rule 2).",
+    "x-dokk-server": "owned Dokk server (crates/dokk-server); local dev at http://localhost:18080 (make server)"
+  },
+  "servers": [],
+  "paths": {
+    "/api/v1/sessions/{id}/compact": {
+      "x-dokk-note": "Dokk-native session-scoped compaction route on the owned server; DSH's manual compaction is an in-process command (`compactNow`), not an HTTP route.",
+      "post": {
+        "operationId": "compactSession",
+        "summary": "Start a manual compaction of a session's model-visible history",
+        "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/index.ts:135-159 (compactNow); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/index.ts:522-586 (compactNow); dsh@0.4.0-rc.1 packages/compaction/compaction/src/index.ts:27-34 (ManualCompactionErrorCode)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+            "description": "Session id.",
+            "x-dokk-note": "Dokk server session id (uuid v7); DSH identifies a session by an opaque session id."
+          }
+        ],
+        "description": "Manual compaction trigger. DSH's `compactNow` requires an idle agent with no waking queued work (busy otherwise), optionally records the initiating command identity, selects a useful range when none is supplied, and resolves only after a standalone `compaction/start`/`compaction/end` marker pair is durably checkpointed; a failed attempt still leaves a `compaction/end` with `error`. Dokk runs the same operation as an asynchronous server job: 202 returns a CompactionStatus in state `running`; poll GET /api/v1/sessions/{id}/compaction until `succeeded` or `failed`. A range that is reversed, unbalanced, or out of bounds is rejected (400).",
+        "x-dokk-note": "Compaction is non-destructive — raw history stays in the append-only session log and the summary, written by an auxiliary summarizer model, only shadows a selected range on the model-visible surface; 202 Accepted plus status polling is the Dokk-native HTTP mapping of DSH's in-process `compactNow`.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CompactionRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Compaction accepted and running asynchronously. The body is the current CompactionStatus (status is normally `running`).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CompactionStatus" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID, or the requested range is reversed, unbalanced, or out of bounds." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown session id." },
+          "409": { "description": "The session is not idle or another compaction holds the durable lock: DSH `ManualCompactionError` code `busy` (compaction/src/index.ts:28-34, :50-57)." },
+          "422": { "description": "Malformed JSON body or wrong value type (axum Json rejection)." }
+        }
+      }
+    },
+    "/api/v1/sessions/{id}/compaction": {
+      "x-dokk-note": "Dokk-native session-scoped read route on the owned server; DSH reconstructs the same facts from durable `compaction/*` session events.",
+      "get": {
+        "operationId": "getSessionCompaction",
+        "summary": "Last committed compaction summary and current compaction status",
+        "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:30-112 (SessionEventMap); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/config.ts:22-40 (DEFAULT_THRESHOLD_RATIO / DEFAULT_HEADROOM_TOKENS / DEFAULT_SUMMARY_TOKENS / DEFAULT_RETAIN_RATIO / DEFAULT_QUOTE_RATIO / DEFAULT_QUOTE_TOKENS / DEFAULT_SUMMARY_TOOL_RESULT_LIMITS); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/index.ts:192-229 (agent/pre-step); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/index.ts:241-300 (agent/request-finish); dsh@0.4.0-rc.1 packages/compaction/compaction-tool-result-pruner/src/config.ts:11-13 (DEFAULTS)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+            "description": "Session id.",
+            "x-dokk-note": "Dokk server session id (uuid v7); DSH identifies a session by an opaque session id."
+          }
+        ],
+        "description": "Returns the session's last committed compaction summary and its current compaction state. DSH has no HTTP status route: the same facts are reconstructed from the durable `compaction/*` event log (`compaction/start` holds the lock, `compaction/summary` carries the model, range, omitted seqs and shadowed token count, `compaction/end` releases the lock and may carry an error; `compaction/prune` is the model-free tool-result prune variant). Automatic trigger defaults: pressure ratio 0.9, 32768-token headroom, 65536-token summary cap, 0.16 retain and quote ratios, 32768-token quote cap; pressure runs at `agent/pre-step`, context-overflow recovery at `agent/request-finish`; tool-result pruning defaults to thresholdChars 8192, headChars 4096, tailChars 1024.",
+        "x-dokk-note": "Dokk-native read route projecting the append-only session event log: compaction never deletes raw history, and the summary — written by an auxiliary summarizer model — only shadows a range on the model-visible surface.",
+        "responses": {
+          "200": {
+            "description": "Current compaction status and last committed summary (if any).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CompactionStatus" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown session id." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "CompactionRequest": {
+        "type": "object",
+        "description": "Optional manual-compaction selection. Omitted or empty means DSH's default useful-range selection (`selectCompactableRange`).",
+        "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/index.ts:161-180 (compact); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/index.ts:542-547 (selectCompactableRange); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/types.ts:26-28 (retainTail)",
+        "x-dokk-note": "Dokk-native HTTP request body: DSH's manual compaction (`compactNow`) takes no request payload and selects a useful range itself, so the optional explicit `range` override is a Dokk addition.",
+        "properties": {
+          "range": {
+            "type": ["object", "null"],
+            "description": "Explicit inclusive surface-position span to compact. Omitted or null selects DSH's useful range.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/index.ts:161-180 (compact)",
+            "required": ["start", "end"],
+            "properties": {
+              "start": {
+                "type": "integer",
+                "description": "Surface seq of the first node in the span to replace (inclusive); a surface-position span, not numeric seq order.",
+                "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/index.ts:174-175 (start); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:128-136 (shadowedRange)"
+              },
+              "end": {
+                "type": "integer",
+                "description": "Surface seq of the last node in the span to replace (inclusive); a surface-position span, not numeric seq order.",
+                "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/index.ts:175-176 (end); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:128-136 (shadowedRange)"
+              }
+            }
+          },
+          "retainTail": {
+            "type": "boolean",
+            "default": false,
+            "description": "`true` keeps the newest messages after the checkpoint; `false` records the newest messages and tool calls inside the checkpoint as text. DSH defaults to `false`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/types.ts:26-28 (retainTail); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/config.ts:30-31 (DEFAULT_RETAIN_RATIO)"
+          }
+        }
+      },
+      "CompactionSummary": {
+        "type": "object",
+        "description": "One committed compaction summary: the model-written checkpoint that shadows a replaced range on the model-visible surface. Raw history is untouched.",
+        "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:47-88 (compaction/summary); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:114-141 (CompactionResult)",
+        "x-dokk-note": "Compaction is non-destructive: raw history stays in the append-only session log and this summary only shadows a replaced range on the model-visible surface; it is written by an auxiliary summarizer model.",
+        "required": ["id", "replacedRange", "summary", "omittedSeqs", "model", "tokenCount", "createdAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable compaction identity shared by the complete durable lifecycle (`compaction/start`, `compaction/summary`, `compaction/end`).",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:37 (compactionId); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:116-117 (CompactionResult.compactionId)"
+          },
+          "replacedRange": {
+            "type": "object",
+            "description": "Surface-boundary pair of the replaced span: a surface-position span, not a numeric seq interval (after a prior replacement lands a high-seq summary at an older position, `start` can be greater than `end`).",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:128-136 (shadowedRange)",
+            "required": ["start", "end"],
+            "properties": {
+              "start": {
+                "type": "integer",
+                "description": "Surface seq of the first replaced surface node.",
+                "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:129-136 (shadowedRange.start)"
+              },
+              "end": {
+                "type": "integer",
+                "description": "Surface seq of the last replaced surface node.",
+                "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:129-136 (shadowedRange.end)"
+              }
+            }
+          },
+          "summary": {
+            "type": "string",
+            "description": "Text of the replacement summary; Dokk projects DSH's `ContentBlock[]` summary to text for the model-visible checkpoint.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:50 (summary); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:126-127 (CompactionResult.summary)"
+          },
+          "omittedSeqs": {
+            "type": "array",
+            "items": { "type": "integer" },
+            "description": "Seqs in the replaced span left out of the summary request; empty when the summary request carried all of them (DSH omits the field in that case and Dokk normalizes absence to `[]`).",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:53-54 (omittedSeqs)"
+          },
+          "model": {
+            "type": "string",
+            "description": "Model that wrote the summary; DSH logs the summarize call's model in the `compaction/summary` event so which model wrote a summary has a durable answer.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:64-70 (model); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/types.ts:44-47 (summarizationModel)"
+          },
+          "tokenCount": {
+            "type": "integer",
+            "description": "Estimated token count of the shadowed (replaced) content — DSH's `shadowedTokenCount`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:61 (shadowedTokenCount); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:139-140 (shadowedTokenCount)"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC3339 timestamp when the summary was durably committed.",
+            "x-dokk-note": "Dokk-native RFC3339 timestamp persisted with the summary; DSH orders the summary by log sequence (`summarySeq`) instead of a wall-clock field."
+          }
+        }
+      },
+      "CompactionStatus": {
+        "type": "object",
+        "description": "Current compaction state for one session: whether a compaction is running, what triggered the last one, and the last committed summary (if any).",
+        "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:30-112 (SessionEventMap); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/config.ts:22-40 (trigger defaults); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/index.ts:192-229 (agent/pre-step); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/index.ts:241-300 (agent/request-finish)",
+        "x-dokk-note": "Dokk-native status projection over the append-only session log: `compaction/start` holds the lock (running), `compaction/end` releases it (succeeded or failed), and the last `compaction/summary` is the last summary.",
+        "required": ["status", "activeCompactionId", "lastSummary", "lastError", "lastTrigger", "auto"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["idle", "running", "succeeded", "failed"],
+            "description": "Compaction lifecycle state: `running` while a `compaction/start` marker holds the lock; `succeeded` after `compaction/end` with no error; `failed` after `compaction/end` with an error; `idle` when no compaction is active and none has run.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:32-37 (compaction/start); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:89-93 (compaction/end)"
+          },
+          "activeCompactionId": {
+            "type": ["string", "null"],
+            "description": "`compactionId` of the compaction holding the lock (from `compaction/start` until `compaction/end`), or null when none is active.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:37 (compaction/start compactionId); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:93 (compaction/end compactionId)"
+          },
+          "lastSummary": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/CompactionSummary" },
+              { "type": "null" }
+            ],
+            "description": "Last committed summary, or null when none has committed.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:47-88 (compaction/summary)"
+          },
+          "lastError": {
+            "type": ["string", "null"],
+            "description": "Error recorded on the last `compaction/end`, or null when it ended successfully or no compaction has ended.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:89-93 (compaction/end error)"
+          },
+          "lastTrigger": {
+            "type": ["string", "null"],
+            "enum": ["manual", "pressure", "context-overflow", null],
+            "description": "Trigger of the last compaction: manual (`compactNow`), step-boundary pressure (`agent/pre-step`), or provider-confirmed context-overflow recovery (`agent/request-finish`); null when none has run.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/index.ts:24-25 (CompactionTrigger); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/index.ts:531-586 (compactNow); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/index.ts:192-229 (agent/pre-step); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/index.ts:241-300 (agent/request-finish)"
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "Whether automatic compaction listeners (step-boundary pressure and overflow recovery) are enabled; DSH defaults to `true`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/types.ts:101-102 (auto); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/index.ts:168 (auto)"
+          }
+        }
+      },
+      "CompactionEvent": {
+        "type": "object",
+        "description": "One durable compaction lifecycle event from the append-only session log: `compaction/start` (holds the lock), `compaction/summary` (completed summary + inputs + model facts), `compaction/end` (releases the lock; optional error), `compaction/prune` (model-free shadow price of a pruned tool-result replacement). The `type` value selects which optional fields apply.",
+        "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:30-112 (SessionEventMap)",
+        "x-dokk-note": "Dokk projects DSH's `compaction/*` session events onto this flat record; the model-free prune variant cuts over-budget tool-result middles with the pruner's default budgets (thresholdChars 8192, headChars 4096, tailChars 1024).",
+        "required": ["type"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["compaction/start", "compaction/summary", "compaction/end", "compaction/prune"],
+            "description": "Event kind: `compaction/start`, `compaction/summary`, `compaction/end`, or `compaction/prune`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:37 (compaction/start); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:47 (compaction/summary); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:93 (compaction/end); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:103 (compaction/prune); dsh@0.4.0-rc.1 packages/compaction/compaction-tool-result-pruner/src/config.ts:11-13 (DEFAULTS)"
+          },
+          "compactionId": {
+            "type": "string",
+            "description": "Compaction identity; carried by `compaction/start`, `compaction/summary`, and `compaction/end`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:37 (compactionId)"
+          },
+          "turn": {
+            "type": ["integer", "null"],
+            "description": "Turn that owns the compaction on start/end; null identifies a standalone manual transaction between turns.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:32-37 (turn); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:93 (turn)"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Summary content on `compaction/summary` (Dokk text projection of DSH's `ContentBlock[]`).",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:50 (summary)"
+          },
+          "shadowedRange": {
+            "type": "object",
+            "description": "Replaced span's first and last surface-node seqs (surface-position span) on `compaction/summary` and `compaction/prune`.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:51 (shadowedRange); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:105 (shadowedRange)",
+            "required": ["start", "end"],
+            "properties": {
+              "start": {
+                "type": "integer",
+                "description": "First surface node seq of the span.",
+                "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:51 (shadowedRange.start); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:105 (shadowedRange.start)"
+              },
+              "end": {
+                "type": "integer",
+                "description": "Last surface node seq of the span.",
+                "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:51 (shadowedRange.end); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:105 (shadowedRange.end)"
+              }
+            }
+          },
+          "shadowedSeqs": {
+            "type": "array",
+            "items": { "type": "integer" },
+            "description": "All shadowed surface node seqs, in surface order (summary and prune events).",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:52 (shadowedSeqs); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:107 (shadowedSeqs)"
+          },
+          "omittedSeqs": {
+            "type": "array",
+            "items": { "type": "integer" },
+            "description": "Members of `shadowedSeqs` left out of the summary request; absent on the summary event when the request carried all of them (Dokk normalizes absence to an empty array).",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:53-54 (omittedSeqs)"
+          },
+          "shadowedTokenCount": {
+            "type": "integer",
+            "description": "Heuristic/estimated token price of the shadowed content (summary and prune events).",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:61 (shadowedTokenCount); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:108-109 (shadowedTokenCount)"
+          },
+          "provider": {
+            "type": "string",
+            "description": "Provider route that wrote the summary (summary event).",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:62-63 (provider)"
+          },
+          "model": {
+            "type": "string",
+            "description": "Model that wrote the summary (summary event).",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:64-70 (model)"
+          },
+          "error": {
+            "type": "string",
+            "description": "Failure recorded on `compaction/end`; absent on success.",
+            "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:89-93 (error)"
+          }
+        }
+      }
+    }
+  }
+}

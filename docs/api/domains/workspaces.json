@@ -1,0 +1,425 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — DeepSeek Harness v0.4.0-rc.1 design reference: workspaces (project → environment → ordered dirs)",
+    "version": "0.4.0-rc.1-slice.workspaces.1",
+    "description": "Hand-curated Dokk-native domain slice for the workspace registry: a project grouping with a stable id, a display title, an ordered account of sessions, and a default environment of ordered directory resources (main directory first). Uses DeepSeek Harness v0.4.0-rc.1 (`workspace` + `session-environment` + the workspace-controller projections) as the design reference — a recorded design observation, not a vendored or linked dependency. MODEL (playbook domain table): project (workspace) → environment → ordered dirs. A workspace record names no directory of its own; its default environment's first resource is its main directory, where new sessions start. A session follows an environment by id (`environment/change` in its log); before each model request DSH grants `workspace-write` under the environment's usable other directories and names the same directories in the model context, and neither grants nor context are stored. A session that follows no environment recorded yet takes the default environment of the workspace accounting it at its first turn; a subagent session follows its creator's environment. CREATION: a workspace is created for an existing, fully qualified directory, canonicalized through `fs.realpath`; creating over a directory already used as a workspace's main directory resolves to the first such workspace in registry order (`created: false`), and the new workspace's single-directory environment is prepended to durable order. ENVIRONMENTS: at least one directory, never a repeated directory; a directory the record already stores keeps its stored path without a filesystem check, while a new directory must be an existing directory and is stored as its physical (`fs.realpath`) path. Deleting a workspace deletes its owned environment but never any directory or session log. TIMESTAMPS: all ISO-8601 strings; a workspace view's `updatedAt` is the later of the record's and its default environment's `updatedAt`. AUTH: every route requires a verified bearer credential (JWT session or sk- API key, REST only — rule 2). All DSH citations name `dsh@0.4.0-rc.1` and its `packages/...` source lines.",
+    "x-dokk-server": "http://localhost:18080 (Dokk owned server, crates/dokk-server, local dev default via `make server`)"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:18080",
+      "description": "Dokk owned server (crates/dokk-server). Local development default; the owned server owns the workspace registry, its environments and session-environment grant computation."
+    }
+  ],
+  "paths": {
+    "/api/v1/workspaces": {
+      "get": {
+        "operationId": "listWorkspaces",
+        "summary": "List workspaces in durable registry order",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:507-521 (list); dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:1216-1317 (bootstrap); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/feed.ts:124-137 (baseline); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:220-228 (WorkspaceBaseline)",
+        "x-dokk-note": "Dokk returns a plain array of workspace rows in durable order; DSH's gateway also ships a reconnect-safe follow stream (baseline plus increments) that this slice does not yet expose.",
+        "security": [{ "bearerAuth": [] }],
+        "description": "List workspaces in durable registry order (display order), each with its owned default environment folded in. DSH's `list()` is synchronous and performs no persistence reads; the workspace-controller baseline pairs each `WorkspaceView` with its `EnvironmentView` in the same order, which Dokk folds into `Workspace.environment`. On a fresh registry, DSH's one-time history `bootstrap` groups stored session headers by canonical cwd into workspaces ordered by newest session (newest first), creates a workspace per distinct directory, and prepends historical sessions to the account; that scan is the initial state this list returns. No query parameters.",
+        "responses": {
+          "200": {
+            "description": "Workspaces in durable order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Workspace" }
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid bearer credential." }
+        }
+      },
+      "post": {
+        "operationId": "createWorkspace",
+        "summary": "Create (or resolve) a workspace for an existing directory",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:441-464 (create); dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:1006-1082 (createCanonical); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/commands.ts:52-75 (create)",
+        "x-dokk-note": "Dokk keeps DSH's create-or-resolve semantics: a directory already used as a workspace's main directory returns that workspace with `created: false` and keeps its existing title.",
+        "security": [{ "bearerAuth": [] }],
+        "description": "Create a workspace for an existing, fully qualified directory, or resolve the existing workspace that already starts there. DSH canonicalizes the path through `fs.realpath` and rejects a relative, nonexistent, or non-directory path; the caller passes a fully qualified spelling. A new workspace gets a generated uuid id, a new environment whose only resource is that canonical directory, a title derived from the directory's final path segment (or a filesystem root's own spelling), and is prepended to durable registry order. If a workspace already starts in that directory (its default environment's main directory equals the canonical path), the first such workspace in registry order is returned with `created: false` — no duplicate is created and the existing title is kept. A pending mutation marker makes the three durable writes recoverable across a crash.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateWorkspaceRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The created workspace, or the resolved existing one with `created: false`.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CreateWorkspaceResponse" }
+              }
+            }
+          },
+          "400": { "description": "Path is not fully qualified, does not resolve, or is not a directory." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "422": { "description": "Malformed JSON body, missing required field (path), or wrong value type (axum Json rejection)." }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}": {
+      "get": {
+        "operationId": "getWorkspace",
+        "summary": "One workspace with its default environment",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:498-505 (get); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/feed.ts:45-55 (workspaceView); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/feed.ts:71-78 (environmentView); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:17-47 (WorkspaceView)",
+        "x-dokk-note": "Dokk folds DSH's separate workspace and environment projections into one read model (`environment`) keyed by the workspace id.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Fetch one workspace with its owned default environment folded in. DSH's `get()` returns the live entity; the workspace view adds the main directory (`path`) read from the default environment and the later of the two records' `updatedAt`. Unknown id → 404 (DSH `workspace/not-found`).",
+        "responses": {
+          "200": {
+            "description": "Workspace with its default environment.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Workspace" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown workspace id." }
+        }
+      },
+      "patch": {
+        "operationId": "renameWorkspace",
+        "summary": "Rename a workspace",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/commands.ts:78-93 (rename); dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:146-148 (setTitle); dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:220-225 (setTitle); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:106-115 (WorkspaceRenameRequest)",
+        "x-dokk-note": "DSH trims the proposed title and rejects a blank one, and allows duplicate titles across workspaces because a workspace is identified by id, not by title.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Rename one workspace. The proposed title is trimmed; an empty or whitespace-only title → 400. Duplicate titles across workspaces are allowed. Only `title` is mutable on a workspace record; environments change through `PUT /api/v1/workspaces/{id}/resources`. DSH writes nothing when the trimmed title equals the current title.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RenameWorkspaceRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace row.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Workspace" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID, or the trimmed title is blank." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown workspace id." },
+          "422": { "description": "Malformed JSON body, missing required field (title), or wrong value type (axum Json rejection)." }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWorkspace",
+        "summary": "Delete a workspace registration and its owned environment",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:523-536 (delete); dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:1084-1130 (deleteKnown); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/commands.ts:140-152 (delete)",
+        "x-dokk-note": "Deleting a workspace removes its registration and owned environment but keeps every directory and session log; a session that followed the environment keeps its own directory and has no other directory from its next turn on.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Delete one workspace registration and the default environment it owns. Never deletes any directory or session log. DSH updates durable order before the table deletion and restores the prior order if the table write fails; the domain delete is an idempotent `false` for an unknown id, which the controller maps to `workspace/not-found`. DSH's controller returns `{deleted: true}`; Dokk returns that bare boolean.",
+        "responses": {
+          "200": {
+            "description": "Bare JSON true.",
+            "content": { "application/json": { "schema": { "type": "boolean" } } }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown workspace id." }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}/resources": {
+      "put": {
+        "operationId": "replaceWorkspaceResources",
+        "summary": "Replace the ordered directory list of the workspace's default environment (main first)",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/environments.ts:167-179 (setResources); dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:98-114 (setResources); dsh@0.4.0-rc.1 packages/workspace/workspace/src/environments.ts:109-121 (storedResource); dsh@0.4.0-rc.1 packages/workspace/workspace/src/environments.ts:123-136 (resourceTuple); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/commands.ts:105-138 (updateEnvironment)",
+        "x-dokk-note": "Dokk addresses the workspace's owned default environment through the workspace path, while DSH's gateway passes `environmentId` explicitly.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Replace the complete resource list of the workspace's owned default environment. The list must hold at least one directory, never repeat a directory, and its first entry is the main directory where new sessions start (DSH stores a non-empty tuple whose first entry is main). A directory the record already stores keeps its stored path without a filesystem check; any other directory must be an existing directory under a fully qualified spelling and is resolved through `fs.realpath` to its physical path, because the sandbox refuses a write root that passes through a symlink. Nothing is written on error. No session log changes: a session following the environment takes the new directories when its next turn starts, and changing the order moves no existing session.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReplaceWorkspaceResourcesRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored environment after the change.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Environment" }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID; resource list is empty or repeats a directory; or a new directory is relative, does not resolve, or is not a directory." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown workspace id." },
+          "422": { "description": "Malformed JSON body, missing required field (resources), or wrong value type (axum Json rejection)." }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}/sessions": {
+      "get": {
+        "operationId": "listWorkspaceSessions",
+        "summary": "Sessions accounted to a workspace, with the environment each follows",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:204-218 (sessionIds); dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:128-144 (sessionIds); dsh@0.4.0-rc.1 packages/session/session-environment/src/index.ts:160-176 (followedAtTurnStart); dsh@0.4.0-rc.1 packages/session/session-environment/src/index.ts:184-205 (read); dsh@0.4.0-rc.1 packages/session/session-environment/src/follow.ts:21-25 (otherDirectories); dsh@0.4.0-rc.1 packages/session/session-environment/src/directories.ts:43-50 (usableDirectories); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:98-158 (SessionHeader)",
+        "x-dokk-note": "Dokk joins the workspace's ordered session account with each session's followed environment and currently usable other directories into one read model; DSH exposes the account as headers and derives grants and context per turn from separate projections.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "List the sessions accounted to a workspace, in the workspace's manual order, each annotated with the environment it follows and the other directories that would be granted and listed for it right now. In DSH a session's followed environment is recorded as an `environment/change` event carrying only the environment id; a session whose log names none follows the default environment of the workspace accounting it, recorded at its first turn (subagent sessions follow their creator's environment). The other directories are the followed environment's directories besides the session's own main folder (`cwd` from the session header); before granting, DSH leaves out directories that are missing or not a directory under their own physical path, directories that are the session's main folder or lie inside it, and directories contained by another listed directory. Grants and the model-context listing are computed per turn and never stored, and the session's own main folder never moves. Entries are filtered to sessions whose header the registry has indexed (DSH filters the durable account synchronously by known headers).",
+        "responses": {
+          "200": {
+            "description": "Sessions accounted to the workspace in workspace order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/SessionEnvironment" }
+                }
+              }
+            }
+          },
+          "400": { "description": "Path id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown workspace id." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "Workspace": {
+        "type": "object",
+        "description": "One workspace: stable id, display title, the default environment it owns (folded in), ordered session account, and the main directory. A workspace record names no directory of its own; a workspace owns exactly one environment, created with it and deleted with it.",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:180-212 (Workspace); dsh@0.4.0-rc.1 packages/workspace/workspace/src/spec.ts:42-54 (workspaceRecord); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:28-47 (WorkspaceView)",
+        "required": ["id", "title", "defaultEnvironmentId", "environment", "path", "sessionIds", "createdAt", "updatedAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable record id (generated uuid); a workspace is identified by this id, never by a directory.",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:13-17 (WorkspaceId); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:28-30 (WorkspaceView)"
+          },
+          "title": {
+            "type": "string",
+            "description": "User-visible display title; defaults to the final path segment of the directory the workspace was created for (or a filesystem root's own spelling); duplicates across workspaces are allowed.",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:192-196 (title); dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:1006-1021 (createCanonical)"
+          },
+          "defaultEnvironmentId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identity of the default environment the workspace owns and its new sessions follow; it always names a stored environment.",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:184-190 (defaultEnvironmentId)"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/Environment",
+            "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/feed.ts:124-137 (baseline); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/feed.ts:94-99 (workspaceUpsert)",
+            "x-dokk-note": "Dokk folds DSH's separate WorkspaceView and EnvironmentView projections into this embedded `environment` field."
+          },
+          "path": {
+            "type": "string",
+            "description": "Main folder of the workspace's default environment: the physical host directory its new sessions start in (`environments.mainDirectory`). It changes when the environment's resources change, and several workspaces can share one.",
+            "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:28-38 (WorkspaceView); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/feed.ts:45-55 (workspaceView)"
+          },
+          "sessionIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "description": "Sessions accounted to this workspace in manually owned order: a new session is prepended at attach, and an id whose session header the registry has not indexed is never returned.",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:204-212 (sessionIds); dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:128-130 (sessionIds)"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO-8601 creation instant, stamped at create and never rewritten.",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:198-200 (createdAt)"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO-8601 instant of the last durable change to the workspace record or its default environment, whichever is later (DSH's workspace view derives this with viewUpdatedAt).",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:201-202 (updatedAt); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/feed.ts:61-64 (viewUpdatedAt)"
+          }
+        },
+        "x-dokk-note": "Dokk names DSH's `WorkspaceView.workspaceId` as `id` and folds the default environment into the row so one read renders a project."
+      },
+      "Environment": {
+        "type": "object",
+        "description": "One saved environment: an ordered list of directory resources with at least one entry; the first is the main directory where a new session starts, and changing the order moves no existing session. Created and deleted with the workspace that owns it.",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:40-64 (Environment); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:17-26 (EnvironmentView); dsh@0.4.0-rc.1 packages/workspace/workspace/src/spec.ts:28-37 (environmentRecord)",
+        "required": ["id", "resources", "createdAt", "updatedAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable environment record id (generated uuid); a session log names it as a plain string.",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:48-50 (Environment)"
+          },
+          "resources": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/EnvironmentResource" },
+            "description": "Ordered resources, at least one; the first is the main directory (DSH stores a non-empty tuple: first, ...rest).",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:52-57 (resources); dsh@0.4.0-rc.1 packages/workspace/workspace/src/spec.ts:33-37 (environmentRecord)"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO-8601 creation instant, stamped at create and never rewritten.",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:59-60 (createdAt)"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO-8601 instant of the last durable change (create counts as one).",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:62-63 (updatedAt)"
+          }
+        }
+      },
+      "EnvironmentResource": {
+        "type": "object",
+        "description": "One resource of an environment, discriminated by `kind`. The only kind is a directory (`dir`); the resource stores no host and, once stored, holds the physical absolute directory (`fs.realpath`).",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:22-38 (EnvironmentResource); dsh@0.4.0-rc.1 packages/workspace/workspace/src/spec.ts:22-26 (environmentResource)",
+        "required": ["kind", "path"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["dir"],
+            "description": "Discriminant; the only supported kind is a directory. A record lacking it or naming another kind is invalid.",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:26-31 (DirectoryResource); dsh@0.4.0-rc.1 packages/workspace/workspace/src/spec.ts:22-26 (environmentResource)"
+          },
+          "path": {
+            "type": "string",
+            "description": "Directory path. On write this may be any fully qualified spelling; the stored record holds its physical absolute path (`fs.realpath`), and a directory the record already stores keeps its stored path without a filesystem check.",
+            "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:28-30 (DirectoryResource); dsh@0.4.0-rc.1 packages/workspace/workspace/src/environments.ts:109-121 (storedResource)"
+          }
+        }
+      },
+      "SessionEnvironment": {
+        "type": "object",
+        "description": "One session's followed environment, joined for the workspace session list: the session's header facts, the environment it follows, and the other directories DSH would grant and list for it right now. DSH stores the follow as an `environment/change` event in the session log and derives grants and model context per turn; neither is stored.",
+        "x-source": "dsh@0.4.0-rc.1 packages/session/session-environment/src/index.ts:160-176 (followedAtTurnStart); dsh@0.4.0-rc.1 packages/session/session-environment/src/follow.ts:21-25 (otherDirectories); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:98-158 (SessionHeader)",
+        "required": ["sessionId", "environmentId", "mainDirectory", "directories", "createdAt"],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Session id (DSH SessionId).",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:24 (SessionId); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:98-105 (SessionHeader)"
+          },
+          "environmentId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The saved environment the session follows, or null when its log names none yet. DSH records it as an `environment/change` event carrying only the environment id (the last event wins and no writer removes it); a session with no such event takes the default environment of the workspace accounting it at its first turn, and a subagent session takes its creator's environment.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session/session-environment/src/index.ts:25-38 (SessionEventMap); dsh@0.4.0-rc.1 packages/session/session-environment/src/index.ts:45-49 (Followed); dsh@0.4.0-rc.1 packages/session/session-environment/src/index.ts:160-176 (followedAtTurnStart)"
+          },
+          "mainDirectory": {
+            "type": "string",
+            "description": "The directory the session started in: the session header's `cwd` (its physical path when it resolves, otherwise the recorded spelling); a session's own main folder is never moved by environment changes.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session/session-environment/src/index.ts:153-158 (mainFolder); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:108-113 (cwd)"
+          },
+          "directories": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Other directories of the followed environment, in the environment's order, that are usable now and granted/listable for this session: excludes the session's main folder and directories inside it, missing or non-physical directories, and directories contained by another listed directory. Empty when the session follows no environment or the registry no longer stores it.",
+            "x-source": "dsh@0.4.0-rc.1 packages/session/session-environment/src/index.ts:184-205 (read); dsh@0.4.0-rc.1 packages/session/session-environment/src/follow.ts:21-25 (otherDirectories); dsh@0.4.0-rc.1 packages/session/session-environment/src/directories.ts:43-50 (usableDirectories)"
+          },
+          "createdAt": {
+            "type": "integer",
+            "description": "Unix epoch MILLISECONDS when the session was created (session header `createdAt`).",
+            "x-source": "dsh@0.4.0-rc.1 packages/core/session/src/types.ts:106-107 (createdAt)"
+          }
+        },
+        "x-dokk-note": "Dokk-native read model joining DSH's workspace session account, the `environment/change` projection, and the per-turn grant computation; no DSH record stores this shape."
+      },
+      "CreateWorkspaceRequest": {
+        "type": "object",
+        "description": "Existing directory requested for workspace adoption; the path must be a fully qualified spelling of an existing directory.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:95-98 (WorkspaceCreateRequest); dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:441-464 (create)",
+        "required": ["path"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Fully qualified path of an existing directory; canonicalized through `fs.realpath` before matching or storing.",
+            "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:95-98 (WorkspaceCreateRequest); dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:458-463 (create)"
+          }
+        }
+      },
+      "CreateWorkspaceResponse": {
+        "type": "object",
+        "description": "Created or previously registered workspace, with whether this call created it.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:100-104 (WorkspaceCreateValue)",
+        "required": ["workspace", "created"],
+        "properties": {
+          "workspace": {
+            "$ref": "#/components/schemas/Workspace",
+            "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:100-104 (WorkspaceCreateValue)"
+          },
+          "created": {
+            "type": "boolean",
+            "description": "True when this call created the workspace; false when an existing workspace with that main directory was resolved.",
+            "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:100-104 (WorkspaceCreateValue); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/commands.ts:57-65 (create)"
+          }
+        }
+      },
+      "RenameWorkspaceRequest": {
+        "type": "object",
+        "description": "Workspace title mutation; the title is trimmed and a blank result is rejected. Duplicate titles across workspaces are allowed.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:106-110 (WorkspaceRenameRequest); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/commands.ts:78-93 (rename)",
+        "required": ["title"],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "New display title; trimmed by the server, must be non-blank after trimming.",
+            "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:106-110 (WorkspaceRenameRequest); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/commands.ts:83-87 (rename)"
+          }
+        }
+      },
+      "ReplaceWorkspaceResourcesRequest": {
+        "type": "object",
+        "description": "Replacement resource list for the workspace's owned default environment: the complete new list, at least one directory, the main directory first.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:117-125 (EnvironmentUpdateRequest); dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:98-114 (setResources)",
+        "required": ["resources"],
+        "properties": {
+          "resources": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/EnvironmentResource" },
+            "description": "The complete new list of resources, at least one, in order with the main directory first. A directory's `path` may be any fully qualified spelling; the stored record holds the physical path. Empty lists, repeated directories, and new entries that are not existing directories are refused without writing anything.",
+            "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:117-125 (EnvironmentUpdateRequest); dsh@0.4.0-rc.1 packages/workspace/workspace/src/environments.ts:123-136 (resourceTuple)"
+          }
+        }
+      }
+    }
+  }
+}
