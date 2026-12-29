@@ -289,6 +289,29 @@ pub async fn non_streaming_response(
     }))
 }
 
+/// Non-streaming JSON response from an already-assembled turn outcome.
+pub fn non_streaming_response_from_content(
+    request_id: String,
+    model: String,
+    content: &str,
+    finish_reason: Option<String>,
+) -> Json<NonStreamingResponse> {
+    Json(NonStreamingResponse {
+        id: request_id,
+        object: "chat.completion".into(),
+        created: chrono::Utc::now().timestamp(),
+        model,
+        choices: vec![NonStreamingChoice {
+            index: 0,
+            message: NonStreamingMessage {
+                role: "assistant".into(),
+                content: content.to_string(),
+            },
+            finish_reason: finish_reason.unwrap_or_else(|| "stop".into()),
+        }],
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::providers::Delta;

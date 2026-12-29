@@ -9,7 +9,7 @@ use futures::StreamExt;
 use reqwest::Client;
 use serde_json::Value;
 
-use super::types::{Delta, ProviderError, ProviderModel, ProviderRequest};
+use super::types::{Delta, ProviderError, ProviderModel, ProviderRequest, ToolCallDelta};
 use super::Provider;
 
 /// Ollama provider backed by a `reqwest` client.
@@ -77,7 +77,7 @@ impl Provider for OllamaProvider {
             .unwrap_or(&req.model)
             .to_string();
         let url = format!("{}/api/chat", self.base_url.trim_end_matches('/'));
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "model": model,
             "messages": req.messages.iter().map(|m| serde_json::json!({
                 "role": m.role,
@@ -85,6 +85,23 @@ impl Provider for OllamaProvider {
             })).collect::<Vec<_>>(),
             "stream": true,
         });
+        if !req.tools.is_empty() {
+            let tools = req
+                .tools
+                .iter()
+                .map(|t| {
+                    serde_json::json!({
+                        "type": "function",
+                        "function": {
+                            "name": t.name,
+                            "description": t.description,
+                            "parameters": t.parameters,
+                        }
+                    })
+                })
+                .collect::<Vec<_>>();
+            body["tools"] = serde_json::json!(tools);
+        }
         let resp = self
             .client
             .post(&url)
@@ -131,6 +148,7 @@ fn parse_ollama_line(line: &str) -> Option<Result<Delta, ProviderError>> {
         return Some(Ok(Delta {
             role,
             content,
+            tool_calls: Vec::new(),
             finish_reason: None,
         }));
     }
@@ -139,8 +157,38 @@ fn parse_ollama_line(line: &str) -> Option<Result<Delta, ProviderError>> {
     Some(Ok(Delta {
         role: None,
         content: None,
+        tool_calls: parse_ollama_tool_calls(msg),
         finish_reason,
     }))
+}
+
+/// Parse Ollama's terminal `message.tool_calls` array into normalised deltas.
+/// `arguments` is a JSON string or object depending on the model; objects are
+/// serialised to a JSON string.
+fn parse_ollama_tool_calls(msg: &Value) -> Vec<ToolCallDelta> {
+    msg["tool_calls"]
+        .as_array()
+        .map(|calls| {
+            calls
+                .iter()
+                .enumerate()
+                .map(|(index, call)| {
+                    let function = &call["function"];
+                    let arguments = match &function["arguments"] {
+                        Value::String(s) => Some(s.clone()),
+                        Value::Null => None,
+                        other => serde_json::to_string(other).ok(),
+                    };
+                    ToolCallDelta {
+                        index,
+                        id: None,
+                        name: function["name"].as_str().map(String::from),
+                        arguments,
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Decode a `reqwest` byte stream into NDJSON text lines.
@@ -199,5 +247,25 @@ mod tests {
     #[test]
     fn parse_ollama_empty_line() {
         assert!(parse_ollama_line("").is_none());
+    }
+
+    #[test]
+    fn parse_ollama_done_tool_calls() {
+        let line = r#"{"model":"llama3","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"}},{"function":{"name":"get_time","arguments":{"tz":"UTC"}}}]},"done":true}"#;
+        let delta = parse_ollama_line(line).unwrap().unwrap();
+        assert_eq!(delta.finish_reason.as_deref(), Some("stop"));
+        assert_eq!(delta.tool_calls.len(), 2);
+
+        let first = &delta.tool_calls[0];
+        assert_eq!(first.index, 0);
+        assert!(first.id.is_none());
+        assert_eq!(first.name.as_deref(), Some("get_weather"));
+        assert_eq!(first.arguments.as_deref(), Some("{\"city\":\"Paris\"}"));
+
+        let second = &delta.tool_calls[1];
+        assert_eq!(second.index, 1);
+        assert!(second.id.is_none());
+        assert_eq!(second.name.as_deref(), Some("get_time"));
+        assert_eq!(second.arguments.as_deref(), Some("{\"tz\":\"UTC\"}"));
     }
 }

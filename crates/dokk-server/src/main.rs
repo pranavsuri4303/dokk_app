@@ -11,10 +11,10 @@ use dokk_server::app::{build_router, AppState, StoreSet};
 use dokk_server::completions::providers::{OllamaProvider, OpenAiProvider, Provider};
 use dokk_server::config;
 use dokk_server::infra::{
-    PgAccessGrantStore, PgApiKeyStore, PgChatStore, PgConfigStore, PgConnectionStore,
-    PgCredentialStore, PgFileStore, PgFolderStore, PgGroupStore, PgKnowledgeChunkStore,
-    PgKnowledgeStore, PgMessageStore, PgModelStore, PgPinStore, PgPromptStore, PgSessionStore,
-    PgToolServerStore, PgUserStore,
+    PgAccessGrantStore, PgApiKeyStore, PgApprovalStore, PgChatStore, PgConfigStore,
+    PgConnectionStore, PgCredentialStore, PgEventLogStore, PgFileStore, PgFolderStore,
+    PgGroupStore, PgKnowledgeChunkStore, PgKnowledgeStore, PgMessageStore, PgModelStore,
+    PgPinStore, PgPromptStore, PgSessionStore, PgToolServerStore, PgUserStore,
 };
 use dokk_server::realtime::{build_socket_io, RealtimeContext};
 use dokk_server::store::ConfigStore;
@@ -102,6 +102,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             knowledge: Arc::new(PgKnowledgeStore::new(pool.clone())),
             knowledge_chunks: Arc::new(PgKnowledgeChunkStore::new(pool.clone())),
             realtime: mount.handle,
+            session_events: Arc::new(PgEventLogStore::new(pool.clone())),
+            approvals: Arc::new(PgApprovalStore::new(pool.clone())),
         }),
         jwt_secret: cfg.jwt_secret.clone(),
         default_user_role: cfg.default_user_role.clone(),

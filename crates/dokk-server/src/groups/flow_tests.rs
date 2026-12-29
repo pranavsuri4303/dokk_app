@@ -55,6 +55,8 @@ fn harness() -> Harness {
             connections: Arc::new(crate::infra::MockConnectionStore::default()),
             configs: Arc::new(crate::infra::MockConfigStore::default()),
             realtime: Arc::new(crate::infra::MockRealtimeHandle::default()),
+            session_events: Arc::new(crate::infra::MockEventLogStore::default()),
+            approvals: Arc::new(crate::infra::MockApprovalStore::default()),
             prompts: Arc::new(crate::infra::MockPromptStore::default()),
             tools: Arc::new(crate::infra::MockToolServerStore::default()),
         }),

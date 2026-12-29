@@ -11,6 +11,10 @@
 #[allow(unused_imports)]
 use pgvector as _;
 
+pub mod approvals_mocks;
+pub mod approvals_pg;
+#[cfg(test)]
+mod approvals_pg_tests;
 pub mod auth;
 pub mod auth_mocks;
 mod auth_rows;
@@ -50,10 +54,14 @@ pub mod prompts_mocks;
 pub mod prompts_pg;
 pub(crate) mod prompts_rows;
 pub mod realtime_mocks;
+pub mod session_events_mocks;
+pub mod session_events_pg;
 pub mod tools_mocks;
 pub mod tools_pg;
 pub mod users_pg;
 
+pub use approvals_mocks::MockApprovalStore;
+pub use approvals_pg::PgApprovalStore;
 pub use auth::{PgApiKeyStore, PgCredentialStore, PgSessionStore};
 pub use auth_mocks::{MockApiKeyStore, MockCredentialStore, MockSessionStore};
 pub use chats_mocks::{MockChatStore, MockMessageStore};
@@ -80,6 +88,8 @@ pub use pins_pg::PgPinStore;
 pub use prompts_mocks::MockPromptStore;
 pub use prompts_pg::PgPromptStore;
 pub use realtime_mocks::MockRealtimeHandle;
+pub use session_events_mocks::MockEventLogStore;
+pub use session_events_pg::PgEventLogStore;
 pub use tools_mocks::MockToolServerStore;
 pub use tools_pg::PgToolServerStore;
 pub use users_pg::PgUserStore;

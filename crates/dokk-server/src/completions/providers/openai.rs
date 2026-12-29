@@ -9,7 +9,7 @@ use futures::StreamExt;
 use reqwest::Client;
 use serde_json::Value;
 
-use super::types::{Delta, ProviderError, ProviderModel, ProviderRequest};
+use super::types::{Delta, ProviderError, ProviderModel, ProviderRequest, ToolCallDelta};
 use super::Provider;
 
 /// OpenAI-compatible provider backed by a `reqwest` client.
@@ -77,7 +77,7 @@ impl Provider for OpenAiProvider {
         req: ProviderRequest,
     ) -> Result<BoxStream<'static, Result<Delta, ProviderError>>, ProviderError> {
         let url = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "model": req.model,
             "messages": req.messages.iter().map(|m| serde_json::json!({
                 "role": m.role,
@@ -85,6 +85,26 @@ impl Provider for OpenAiProvider {
             })).collect::<Vec<_>>(),
             "stream": true,
         });
+        if !req.tools.is_empty() {
+            let tools = req
+                .tools
+                .iter()
+                .map(|t| {
+                    serde_json::json!({
+                        "type": "function",
+                        "function": {
+                            "name": t.name,
+                            "description": t.description,
+                            "parameters": t.parameters,
+                        }
+                    })
+                })
+                .collect::<Vec<_>>();
+            body["tools"] = serde_json::json!(tools);
+        }
+        if let Some(tool_choice) = &req.tool_choice {
+            body["tool_choice"] = serde_json::json!(tool_choice);
+        }
         let resp = self
             .client
             .post(&url)
@@ -141,9 +161,31 @@ fn parse_openai_chunk(payload: &str) -> Option<Result<Delta, ProviderError>> {
     if delta.is_null() && finish_reason.is_none() {
         return None;
     }
+    let tool_calls = delta["tool_calls"]
+        .as_array()
+        .map(|calls| {
+            calls
+                .iter()
+                .enumerate()
+                .map(|(position, call)| {
+                    let function = &call["function"];
+                    ToolCallDelta {
+                        index: call["index"]
+                            .as_u64()
+                            .and_then(|i| usize::try_from(i).ok())
+                            .unwrap_or(position),
+                        id: call["id"].as_str().map(String::from),
+                        name: function["name"].as_str().map(String::from),
+                        arguments: function["arguments"].as_str().map(String::from),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     Some(Ok(Delta {
         role: delta["role"].as_str().map(String::from),
         content: delta["content"].as_str().map(String::from),
+        tool_calls,
         finish_reason,
     }))
 }
@@ -205,5 +247,31 @@ mod tests {
     #[test]
     fn parse_openai_chunk_empty() {
         assert!(parse_openai_chunk(r#"{"choices":[]}"#).is_none());
+    }
+
+    #[test]
+    fn parse_openai_chunk_tool_call() {
+        let json = r#"{"id":"chatcmpl-1","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_abc","type":"function","function":{"name":"get_weather","arguments":"{\"city\":"}}]},"finish_reason":null}]}"#;
+        let delta = parse_openai_chunk(json).unwrap().unwrap();
+        assert_eq!(delta.role.as_deref(), Some("assistant"));
+        assert!(delta.content.is_none());
+        assert_eq!(delta.tool_calls.len(), 1);
+        let call = &delta.tool_calls[0];
+        assert_eq!(call.index, 0);
+        assert_eq!(call.id.as_deref(), Some("call_abc"));
+        assert_eq!(call.name.as_deref(), Some("get_weather"));
+        assert_eq!(call.arguments.as_deref(), Some("{\"city\":"));
+    }
+
+    #[test]
+    fn parse_openai_chunk_tool_call_arguments_continuation() {
+        let json = r#"{"id":"chatcmpl-1","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"Paris\"}"}}]},"finish_reason":null}]}"#;
+        let delta = parse_openai_chunk(json).unwrap().unwrap();
+        assert_eq!(delta.tool_calls.len(), 1);
+        let call = &delta.tool_calls[0];
+        assert_eq!(call.index, 0);
+        assert!(call.id.is_none());
+        assert!(call.name.is_none());
+        assert_eq!(call.arguments.as_deref(), Some("\"Paris\"}"));
     }
 }

@@ -7,7 +7,6 @@ use axum::extract::State;
 use axum::response::IntoResponse;
 use axum::Json;
 use chrono::Utc;
-use futures::StreamExt;
 use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -17,8 +16,9 @@ use crate::auth::middleware::AuthUser;
 use crate::error::ServerError;
 use crate::store::MessageRecord;
 
-use super::providers::{self, Delta, Provider, ProviderError, ProviderMessage, ProviderRequest};
-use super::sse::{self, RealtimeEmit, SseStream};
+use super::providers::{self, Provider, ProviderMessage};
+use super::sse::{self, RealtimeEmit};
+use super::stream::{loop_err_to_server, spawn_agentic_stream, ChatContext};
 
 /// Body of `POST /api/chat/completions`.
 #[derive(Debug, Deserialize)]
@@ -43,20 +43,11 @@ pub struct CompletionMessage {
     pub content: String,
 }
 
-/// Resolved chat context for a completion request.
-#[derive(Clone)]
-struct ChatContext {
-    chat_id: Uuid,
-    user_msg_id: Uuid,
-    assistant_id: Uuid,
-    current_parent: Option<Uuid>,
-    title: Option<String>,
-}
-
 /// # Errors
 ///
 /// Returns `ServerError` on auth failure, missing model, provider
 /// misconfiguration, chat ownership violation, or upstream failure.
+#[allow(clippy::too_many_lines)]
 pub async fn chat_completions(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -78,39 +69,96 @@ pub async fn chat_completions(
     };
     emit.emit_turn(turn).await;
 
-    let provider_req = ProviderRequest {
-        model: model_id.clone(),
-        messages: body
-            .messages
-            .into_iter()
-            .map(|m| ProviderMessage {
-                role: m.role,
-                content: m.content,
-            })
-            .collect(),
+    // Initial messages; RAG context is injected as a leading system message.
+    let user_query = body
+        .messages
+        .last()
+        .map(|m| m.content.clone())
+        .unwrap_or_default();
+    let mut messages: Vec<ProviderMessage> = body
+        .messages
+        .into_iter()
+        .map(|m| ProviderMessage {
+            role: m.role,
+            content: m.content,
+            tool_calls: None,
+            tool_call_id: None,
+        })
+        .collect();
+    if let Some(context) = crate::agent::rag::build_context(&state, &model_id, &user_query).await? {
+        messages.insert(
+            0,
+            ProviderMessage {
+                role: "system".to_string(),
+                content: context,
+                tool_calls: None,
+                tool_call_id: None,
+            },
+        );
+    }
+
+    // Agentic-loop dependencies. Wave 1 ships an empty registry; Wave 2 wires MCP tools.
+    let tools = crate::agent::tool::ToolRegistry::default();
+    let approvals = crate::approvals::service::ApprovalService::new(
+        state.stores.approvals.clone(),
+        state.stores.realtime.clone(),
+    );
+    let events = state.stores.session_events.clone();
+    let turn_ctx = crate::agent::r#loop::TurnContext {
+        user_id: auth.user_id,
+        session_id: ctx.chat_id,
+        assistant_id: ctx.assistant_id,
+        requester_sid: body.session_id.clone(),
     };
 
-    let deltas = provider
-        .stream(provider_req)
+    // Pre-flight the first stream so an initial provider failure returns 502
+    // before the SSE response begins.
+    let first_stream = provider
+        .stream(crate::agent::r#loop::build_request(
+            &model_id, &messages, &tools,
+        ))
         .await
-        .map_err(|e| provider_error_to_server(&e))?;
+        .map_err(crate::agent::r#loop::map_provider_err)?;
 
     if do_stream {
-        Ok(
-            spawn_sse_stream(state, auth.user_id, request_id, model_id, ctx, deltas, emit)
-                .into_response(),
+        Ok(spawn_agentic_stream(
+            state,
+            auth.user_id,
+            request_id,
+            model_id,
+            ctx,
+            provider,
+            first_stream,
+            tools,
+            approvals,
+            events,
+            messages,
+            turn_ctx,
+            emit,
         )
+        .into_response())
     } else {
-        let resp = sse::non_streaming_response(request_id, model_id, deltas)
-            .await
-            .map_err(|e| provider_error_to_server(&e))?;
-        let content = resp
-            .0
-            .choices
-            .first()
-            .map(|c| c.message.content.as_str())
-            .unwrap_or_default();
-        let output = sse::assistant_output(&emit.message_id, content);
+        let outcome = crate::agent::r#loop::run_turn(
+            provider,
+            first_stream,
+            &tools,
+            &approvals,
+            events.as_ref(),
+            &model_id,
+            messages,
+            &turn_ctx,
+            None,
+            None,
+        )
+        .await
+        .map_err(loop_err_to_server)?;
+        let resp = sse::non_streaming_response_from_content(
+            request_id,
+            model_id,
+            &outcome.content,
+            outcome.finish_reason,
+        );
+        let output = sse::assistant_output(&emit.message_id, &outcome.content);
         emit.emit_done(&output, ctx.title.as_deref().unwrap_or(""), None)
             .await;
         Ok(resp.into_response())
@@ -269,93 +317,4 @@ async fn persist_placeholder_messages(
         &body.model,
         now.timestamp(),
     ))
-}
-
-fn spawn_sse_stream(
-    state: AppState,
-    auth_user_id: Uuid,
-    request_id: String,
-    model_id: String,
-    ctx: ChatContext,
-    deltas: futures::stream::BoxStream<'static, Result<Delta, ProviderError>>,
-    emit: RealtimeEmit,
-) -> SseStream {
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-
-    tokio::spawn(async move {
-        let (content, _finish) = match sse::collect_deltas(deltas, Some(&tx), Some(&emit)).await {
-            Ok(result) => result,
-            Err(err) => {
-                emit.emit_error(&err.to_string()).await;
-                (String::new(), None)
-            }
-        };
-        let _ = state
-            .stores
-            .messages
-            .update_message(
-                ctx.assistant_id,
-                Some(serde_json::Value::String(content.clone())),
-                Some(true),
-            )
-            .await;
-        let now = Utc::now();
-        let _ = state
-            .stores
-            .chats
-            .update_chat(
-                ctx.chat_id,
-                crate::store::ChatRecord {
-                    id: ctx.chat_id,
-                    user_id: auth_user_id,
-                    title: ctx.title.clone(),
-                    chat: serde_json::json!({
-                        "timestamp": now.timestamp_millis(),
-                        "models": [model_id],
-                    }),
-                    current_message_id: Some(ctx.assistant_id),
-                    folder_id: None,
-                    share_id: None,
-                    archived_at: None,
-                    meta: None,
-                    created_at: now,
-                    updated_at: now,
-                },
-            )
-            .await;
-        let output = sse::assistant_output(&emit.message_id, &content);
-        emit.emit_done(&output, ctx.title.as_deref().unwrap_or(""), None)
-            .await;
-    });
-
-    let stream = futures::stream::poll_fn(move |cx| match rx.poll_recv(cx) {
-        std::task::Poll::Ready(Some(delta)) => {
-            std::task::Poll::Ready(Some(Ok::<_, std::convert::Infallible>(bytes::Bytes::from(
-                sse::delta_frame(&request_id, &delta),
-            ))))
-        }
-        std::task::Poll::Ready(None) => std::task::Poll::Ready(None),
-        std::task::Poll::Pending => std::task::Poll::Pending,
-    })
-    .chain(futures::stream::once(async {
-        Ok(bytes::Bytes::from(sse::done_frame()))
-    }))
-    .boxed();
-    SseStream::from_bytes_stream(stream)
-}
-
-fn provider_error_to_server(e: &ProviderError) -> ServerError {
-    match e {
-        ProviderError::Http { status, body } => {
-            ServerError::Downstream(format!("upstream returned {status}: {body}"))
-        }
-        ProviderError::InvalidResponse(m) => {
-            ServerError::Downstream(format!("invalid upstream response: {m}"))
-        }
-        ProviderError::ModelNotFound(m) => ServerError::NotFound(m.clone()),
-        ProviderError::NotConfigured(m) => {
-            ServerError::Downstream(format!("provider not configured: {m}"))
-        }
-        ProviderError::Upstream(m) => ServerError::Downstream(m.clone()),
-    }
 }

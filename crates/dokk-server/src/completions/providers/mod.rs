@@ -7,7 +7,10 @@ use futures::stream::BoxStream;
 
 pub use ollama::OllamaProvider;
 pub use openai::OpenAiProvider;
-pub use types::{Delta, ProviderError, ProviderMessage, ProviderModel, ProviderRequest, Usage};
+pub use types::{
+    Delta, ProviderError, ProviderMessage, ProviderModel, ProviderRequest, ToolCall, ToolCallDelta,
+    ToolSchema, Usage,
+};
 
 /// Provider connector seam (server-port plan decision #4).
 #[async_trait]

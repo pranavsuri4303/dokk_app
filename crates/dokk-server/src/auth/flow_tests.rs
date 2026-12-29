@@ -78,6 +78,8 @@ pub(crate) fn harness() -> Harness {
             knowledge,
             knowledge_chunks,
             realtime,
+            session_events: Arc::new(crate::infra::MockEventLogStore::default()),
+            approvals: Arc::new(crate::infra::MockApprovalStore::default()),
         }),
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),

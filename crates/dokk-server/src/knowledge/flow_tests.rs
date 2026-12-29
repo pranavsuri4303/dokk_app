@@ -68,6 +68,8 @@ pub(crate) fn knowledge_harness() -> KnowledgeHarness {
             groups: groups.clone(),
             access_grants: grants.clone(),
             realtime: Arc::new(MockRealtimeHandle::default()),
+            session_events: Arc::new(crate::infra::MockEventLogStore::default()),
+            approvals: Arc::new(crate::infra::MockApprovalStore::default()),
             knowledge: knowledge.clone(),
             knowledge_chunks: chunks.clone(),
         }),

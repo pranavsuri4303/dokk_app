@@ -56,6 +56,8 @@ pub(super) fn files_harness() -> FilesHarness {
             ))),
             knowledge_chunks: Arc::new(crate::infra::MockKnowledgeChunkStore::default()),
             realtime: Arc::new(crate::infra::MockRealtimeHandle::default()),
+            session_events: Arc::new(crate::infra::MockEventLogStore::default()),
+            approvals: Arc::new(crate::infra::MockApprovalStore::default()),
             prompts: Arc::new(crate::infra::MockPromptStore::default()),
             tools: Arc::new(crate::infra::MockToolServerStore::default()),
         }),

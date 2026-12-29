@@ -347,6 +347,19 @@ pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
             "/api/v1/groups/id/{id}/members",
             get(groups::routes::inspect_group_members),
         )
+        // Approval endpoints (approvals.json slice).
+        .route(
+            "/api/v1/approvals/pending",
+            get(crate::approvals::routes::list_pending),
+        )
+        .route(
+            "/api/v1/approvals/{id}/decide",
+            post(crate::approvals::routes::decide_approval),
+        )
+        .route(
+            "/api/v1/approvals/{id}",
+            delete(crate::approvals::routes::cancel_approval),
+        )
         // File endpoints (vendor paths, files.json slice; router carries the
         // multipart body limit).
         .merge(crate::files::routes::router())
