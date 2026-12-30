@@ -7,6 +7,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::agent::capability::{ApprovalPolicy, CapabilitySource};
 use crate::agent::tool::{Tool, ToolContext, ToolError, ToolRegistry, ToolResult};
 
 use super::client::{DiscoveredTool, McpError};
@@ -145,6 +146,14 @@ impl Tool for McpToolAdapter {
 
     fn parameters_schema(&self) -> Value {
         self.parameters.clone()
+    }
+
+    fn source(&self) -> CapabilitySource {
+        CapabilitySource::Mcp
+    }
+
+    fn policy(&self) -> ApprovalPolicy {
+        ApprovalPolicy::Ask
     }
 
     async fn execute(&self, args: Value, _ctx: &ToolContext) -> Result<ToolResult, ToolError> {

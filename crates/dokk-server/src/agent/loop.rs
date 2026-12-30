@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc::UnboundedSender;
 use uuid::Uuid;
 
+use crate::acp::PermissionMode;
 use crate::approvals::service::ApprovalService;
 use crate::completions::providers::{
     Delta, Provider, ProviderError, ProviderMessage, ProviderRequest, ToolCall,
@@ -21,6 +22,7 @@ use crate::completions::sse::RealtimeEmit;
 use crate::error::ServerError;
 use crate::store::EventLogStore;
 
+use super::capability::ApprovalPolicy;
 use super::tool::{ToolContext, ToolError, ToolRegistry, ToolResult};
 
 /// Maximum tool-loop steps per turn (bounded to avoid runaway loops).
@@ -33,6 +35,8 @@ pub struct TurnContext {
     pub session_id: Uuid,
     pub assistant_id: Uuid,
     pub requester_sid: Option<String>,
+    /// Per-turn permission mode, resolved from the wire request (ACP levels).
+    pub permission_mode: PermissionMode,
 }
 
 /// Final result of an agentic turn.
@@ -290,6 +294,27 @@ async fn execute_tool(
         message_id: ctx.assistant_id,
         requester_sid: ctx.requester_sid.clone(),
     };
+
+    // Capability-registry boundary: the policy decides before any execution.
+    match tools.policy_for(&call.name, ctx.permission_mode) {
+        Some(ApprovalPolicy::Deny) => return Ok(ExecOutcome::Done(blocked_result(&call.name))),
+        Some(ApprovalPolicy::Ask) => {
+            let approval = approvals
+                .request(
+                    ctx.session_id,
+                    None,
+                    Some(call.id.clone()),
+                    ctx.user_id,
+                    &call.name,
+                    None,
+                    None,
+                )
+                .await?;
+            return Ok(ExecOutcome::AwaitingApproval(approval.id));
+        }
+        _ => {}
+    }
+
     match tool.execute(args, &tctx).await {
         Ok(result) => Ok(ExecOutcome::Done(result)),
         Err(ToolError::ApprovalRequired) => {
@@ -307,5 +332,14 @@ async fn execute_tool(
             Ok(ExecOutcome::AwaitingApproval(approval.id))
         }
         Err(e) => Err(ServerError::Downstream(e.to_string())),
+    }
+}
+
+/// A `Deny`-policy result: never executed, but the model still receives a
+/// blocked tool result so the turn can recover.
+fn blocked_result(name: &str) -> ToolResult {
+    ToolResult {
+        content: json!({ "error": "blocked by policy", "tool": name }),
+        text: format!("tool '{name}' was blocked by the approval policy"),
     }
 }

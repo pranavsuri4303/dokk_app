@@ -1,0 +1,265 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — DeepSeek Harness v0.4.0-rc.1 design reference: workspace-files (read-only filesystem browser)",
+    "version": "0.14.3-slice.workspace-files.1",
+    "description": "Hand-curated Dokk-native domain slice for the read-only workspace filesystem browser: one-level directory listing, file/directory stat, paged text, a raw byte window, and a bounded name/path search, all confined to a workspace's ordered roots. Modeled on DeepSeek Harness v0.4.0-rc.1 `dsh-api-workspace-files` (read-only, session/workspace authorized, confined to the workspace root) — a recorded design observation, not a vendored or linked dependency. CONFINEMENT: every path is normalized lexically (NUL rejected as bad input, `..` rejected as an escape), relative paths resolve against the workspace's main directory, absolute paths must canonicalize inside one of the workspace's ordered roots, and a directory symlink is followed only when its resolved target stays inside a root; a final symlink on a file/stat read is rejected even when it points inside. READ-ONLY: no write/rename/delete in this slice; the browser never mutates the filesystem. CAPS fail closed: a listing caps at 2000 entries (`truncated: true`), a text page caps at 5000 lines and 2 MiB of text, raw reads reject files larger than 32 MiB (`too-large`) and window at most 2 MiB, and search is bounded (500 dirs / 5000 files / 200 matches). ERRORS map to the existing Dokk error envelope with a stable `<code>: <message>` prefix: `not-found` → 404, `outside-workspace` → 403, `bad-request`/`too-large`/`not-text`/`not-regular-file`/`not-directory` → 400. PATHS: response `path` is workspace-relative POSIX (relative to the root that contains the entry; the root itself is the empty string) and `absolutePath` is the resolved physical absolute path. AUTH: every route requires a bearer credential and an owned workspace; a foreign or missing workspace returns 404 without leaking existence.",
+    "x-dokk-server": "http://localhost:18080 (Dokk owned server, crates/dokk-server, local dev default via `make server`)"
+  },
+  "servers": [],
+  "paths": {
+    "/api/v1/workspaces/{id}/files": {
+      "get": {
+        "operationId": "listWorkspaceFiles",
+        "summary": "One-level directory listing",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:20-60 (list); dsh@0.4.0-rc.1 packages/api/workspace-files/src/types.ts:10-40 (DirectoryEntry)",
+        "x-dokk-note": "Dokk returns entries sorted by name and skips the built-in ignore directories (`.git`, `node_modules`, `dist`, `build`, `target`, `.next`) by default; `respectIgnore` is best-effort (no gitignore parser is added), so requesting it sets `incomplete: true`.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "path", "in": "query", "required": false, "description": "Directory to list, workspace-relative to the main root or an absolute path inside a root. Defaults to the main root.", "schema": { "type": "string" } },
+          { "name": "hidden", "in": "query", "required": false, "description": "Include dot-prefixed entries. Default false.", "schema": { "type": "boolean" } },
+          { "name": "respectIgnore", "in": "query", "required": false, "description": "Request honoring `.gitignore`; best-effort, sets `incomplete: true`. Default false.", "schema": { "type": "boolean" } }
+        ],
+        "description": "List the direct children of one directory inside the workspace's roots. Entries are never followed through symlinks: a symlink is reported as `file` with no `size`. Hidden (dot-prefixed) entries are omitted unless `hidden=true`, and the built-in ignore directories are always skipped. When more than 2000 entries qualify, only 2000 are returned and `truncated` is true.",
+        "responses": {
+          "200": {
+            "description": "The directory listing.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorkspaceFilesListing" }
+              }
+            }
+          },
+          "400": { "description": "`not-directory` (path is not a directory) or a malformed query." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "403": { "description": "`outside-workspace`: the path escapes the workspace's roots (traversal, absolute outside, or symlink escape)." },
+          "404": { "description": "`not-found`: unknown workspace id, or the directory does not exist." }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}/file/stat": {
+      "get": {
+        "operationId": "statWorkspaceFile",
+        "summary": "File or directory metadata",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:80-110 (stat)",
+        "x-dokk-note": "`version` is the deterministic signature `{mtime_millis}-{bytes}` (0 for directories); `bytes` is present only for files.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "path", "in": "query", "required": true, "description": "Workspace-relative or absolute path of the entry.", "schema": { "type": "string" } }
+        ],
+        "description": "Return metadata for one file or directory. A final symlink is rejected even when it points inside a root; directory symlinks in the middle of the path are followed only when their target stays inside a root.",
+        "responses": {
+          "200": {
+            "description": "The entry's metadata.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorkspaceFileStat" }
+              }
+            }
+          },
+          "400": { "description": "`bad-request` (missing `path`) or a malformed query." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "403": { "description": "`outside-workspace`: escape or final-symlink rejection." },
+          "404": { "description": "`not-found`: unknown workspace id, or the entry does not exist." }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}/file/text": {
+      "get": {
+        "operationId": "readWorkspaceFileText",
+        "summary": "Paged UTF-8 text window",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:130-170 (readText)",
+        "x-dokk-note": "`offset` is a 1-based line number (default 1); `limit` defaults to and caps at 5000 lines; a page caps at 2 MiB of text. Files larger than 32 MiB are refused (`too-large`); a NUL byte or non-UTF-8 content is `not-text`.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "path", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "offset", "in": "query", "required": false, "description": "1-based first line. Default 1; must be at least 1.", "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "required": false, "description": "Maximum lines. Default 5000, capped at 5000.", "schema": { "type": "integer" } }
+        ],
+        "description": "Read one page of a UTF-8 text file. Lines are split on `\\n` and joined without a trailing newline; `lines` counts the returned lines, `eof` is true only when the file's last line is included, and an `offset` past the end returns empty text with `eof: true`.",
+        "responses": {
+          "200": {
+            "description": "The page plus the file's stat facts.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorkspaceFileText" }
+              }
+            }
+          },
+          "400": { "description": "`bad-request` (missing path, offset < 1, limit < 1), `too-large`, `not-text`, or `not-regular-file`." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "403": { "description": "`outside-workspace`: escape or final-symlink rejection." },
+          "404": { "description": "`not-found`: unknown workspace id, or the file does not exist." }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}/file/raw": {
+      "get": {
+        "operationId": "readWorkspaceFileRaw",
+        "summary": "Raw byte window",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:180-215 (readBytes)",
+        "x-dokk-note": "`offset` is a 0-based byte offset (default 0); `length` defaults to and caps at 2 MiB. A window past EOF returns fewer (or zero) bytes, never an error. Content is `application/octet-stream` with `Content-Length`; content is never logged.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "path", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "offset", "in": "query", "required": false, "description": "0-based byte offset. Default 0; must be non-negative.", "schema": { "type": "integer" } },
+          { "name": "length", "in": "query", "required": false, "description": "Byte length. Default 2 MiB, capped at 2 MiB.", "schema": { "type": "integer" } }
+        ],
+        "description": "Read a window of raw bytes from a regular file. The complete file must be at most 32 MiB (`too-large` otherwise). The response is `application/octet-stream` with a `Content-Length` header equal to the returned byte count.",
+        "responses": {
+          "200": {
+            "description": "Raw bytes.",
+            "content": {
+              "application/octet-stream": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "400": { "description": "`bad-request` (missing path, negative offset or length), `too-large`, or `not-regular-file`." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "403": { "description": "`outside-workspace`: escape or final-symlink rejection." },
+          "404": { "description": "`not-found`: unknown workspace id, or the file does not exist." }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}/files/search": {
+      "post": {
+        "operationId": "searchWorkspaceFiles",
+        "summary": "Bounded name/path search",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:230-280 (search)",
+        "x-dokk-note": "The walk is bounded (500 dirs / 5000 files / 200 matches) and never follows symlinks; the built-in ignore directories are always skipped. `respectGitignore` is best-effort, so requesting it sets `incomplete: true`.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "description": "Walk the workspace's roots and return entries whose name or workspace-relative path contains the query (case-insensitive). A blank query is `bad-request`. `excludedPaths` are workspace-relative prefixes that are skipped (including their subtrees). Hidden entries are skipped unless `includeHidden` is true.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/WorkspaceFilesSearchRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matches, sorted by path.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorkspaceFilesSearchResult" }
+              }
+            }
+          },
+          "400": { "description": "`bad-request` (blank query) or malformed JSON body." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "`not-found`: unknown workspace id." },
+          "422": { "description": "Malformed JSON body, missing required field (query), or wrong value type (axum Json rejection)." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "WorkspaceFileEntry": {
+        "type": "object",
+        "description": "One directory entry. Symlinks are never followed: a symlink is reported as `file` with no `size`.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/types.ts:10-40 (DirectoryEntry)",
+        "required": ["name", "path", "kind", "hidden"],
+        "properties": {
+          "name": { "type": "string", "description": "Base name." },
+          "path": { "type": "string", "description": "Workspace-relative POSIX path (relative to the containing root)." },
+          "kind": { "type": "string", "enum": ["file", "directory"], "description": "Entry kind; symlinks report `file`." },
+          "hidden": { "type": "boolean", "description": "True when the name is dot-prefixed." },
+          "size": { "type": "integer", "description": "Byte length, present only for regular files." }
+        }
+      },
+      "WorkspaceFilesListing": {
+        "type": "object",
+        "description": "One-level directory listing, entries sorted by name.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:20-60 (list)",
+        "required": ["path", "entries", "truncated", "incomplete"],
+        "properties": {
+          "path": { "type": "string", "description": "Workspace-relative POSIX path of the listed directory (empty string for the main root)." },
+          "entries": { "type": "array", "items": { "$ref": "#/components/schemas/WorkspaceFileEntry" } },
+          "truncated": { "type": "boolean", "description": "True when more than 2000 entries qualified." },
+          "incomplete": { "type": "boolean", "description": "True when `respectIgnore` was requested and could not be honored (no gitignore parser)." }
+        }
+      },
+      "WorkspaceFileStat": {
+        "type": "object",
+        "description": "File or directory metadata read model.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:80-110 (stat)",
+        "required": ["path", "absolutePath", "kind", "version"],
+        "properties": {
+          "path": { "type": "string", "description": "Workspace-relative POSIX path (relative to the containing root)." },
+          "absolutePath": { "type": "string", "description": "Resolved physical absolute path." },
+          "kind": { "type": "string", "enum": ["file", "directory"] },
+          "bytes": { "type": "integer", "description": "Byte length, present only for files." },
+          "version": { "type": "string", "description": "Deterministic signature `{mtime_millis}-{bytes}` (0 for directories)." }
+        }
+      },
+      "WorkspaceFileText": {
+        "type": "object",
+        "description": "One paged text window plus the file's stat facts.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:130-170 (readText)",
+        "required": ["path", "absolutePath", "kind", "bytes", "version", "offset", "lines", "text", "eof"],
+        "properties": {
+          "path": { "type": "string", "description": "Workspace-relative POSIX path." },
+          "absolutePath": { "type": "string", "description": "Resolved physical absolute path." },
+          "kind": { "type": "string", "enum": ["file"] },
+          "bytes": { "type": "integer", "description": "File byte length." },
+          "version": { "type": "string", "description": "Deterministic signature `{mtime_millis}-{bytes}`." },
+          "offset": { "type": "integer", "description": "1-based first line of this page." },
+          "lines": { "type": "integer", "description": "Number of lines in this page." },
+          "text": { "type": "string", "description": "The page text, lines joined by `\\n`, no trailing newline." },
+          "eof": { "type": "boolean", "description": "True only when the file's last line is included in this page." }
+        }
+      },
+      "WorkspaceFilesSearchRequest": {
+        "type": "object",
+        "description": "Bounded name/path search request body.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:230-280 (search)",
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string", "description": "Case-insensitive substring matched against name and relative path; must not be blank." },
+          "excludedPaths": { "type": "array", "items": { "type": "string" }, "description": "Workspace-relative prefixes to skip, including their subtrees." },
+          "includeHidden": { "type": "boolean", "description": "Include dot-prefixed entries. Default false." },
+          "respectGitignore": { "type": "boolean", "description": "Request honoring `.gitignore`; best-effort, sets `incomplete: true`. Default false." }
+        }
+      },
+      "WorkspaceFileSearchMatch": {
+        "type": "object",
+        "description": "One search match.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/types.ts:60-80 (SearchMatch)",
+        "required": ["path", "name", "kind"],
+        "properties": {
+          "path": { "type": "string", "description": "Workspace-relative POSIX path." },
+          "name": { "type": "string", "description": "Base name." },
+          "kind": { "type": "string", "enum": ["file", "directory"] }
+        }
+      },
+      "WorkspaceFilesSearchResult": {
+        "type": "object",
+        "description": "Bounded search result, matches sorted by path.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:230-280 (search)",
+        "required": ["matches", "truncated", "incomplete"],
+        "properties": {
+          "matches": { "type": "array", "items": { "$ref": "#/components/schemas/WorkspaceFileSearchMatch" } },
+          "truncated": { "type": "boolean", "description": "True when a walk bound (500 dirs / 5000 files / 200 matches) was hit." },
+          "incomplete": { "type": "boolean", "description": "True when `respectGitignore` was requested and could not be honored." }
+        }
+      }
+    }
+  }
+}

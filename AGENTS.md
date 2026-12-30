@@ -33,7 +33,7 @@ make icons                  # regenerate Lucide icon catalogs
 | Path | Owns |
 |---|---|
 | [`crates/dokk-domain/AGENTS.md`](crates/dokk-domain/AGENTS.md) | wire + DAG types |
-| [`crates/dokk-owui/AGENTS.md`](crates/dokk-owui/AGENTS.md) | OWUI-compatible client |
+| [`crates/dokk-client/AGENTS.md`](crates/dokk-client/AGENTS.md) | client SDK (wire-compat) |
 | [`crates/dokk-core/AGENTS.md`](crates/dokk-core/AGENTS.md) | UniFFI boundary |
 | [`crates/dokk-cli/AGENTS.md`](crates/dokk-cli/AGENTS.md) | `dokk` CLI |
 | [`crates/dokk-server/AGENTS.md`](crates/dokk-server/AGENTS.md) | owned server |
@@ -49,9 +49,11 @@ Current cards for the Dokk-native agentic domains (contract slices under `docs/a
 | Domain | Owns |
 |---|---|
 | [`docs/agents/agent.md`](docs/agents/agent.md) | server-owned turn loop, tool registry, session events |
+| [`docs/agents/sessions.md`](docs/agents/sessions.md) | read-only session event-log HTTP surface |
 | [`docs/agents/approvals.md`](docs/agents/approvals.md) | durable approvals: request, decide, cancel |
 | [`docs/agents/mcp.md`](docs/agents/mcp.md) | managed MCP server registry |
 | [`docs/agents/workspaces.md`](docs/agents/workspaces.md) | workspaces, ordered resources, session environments |
+| [`docs/agents/workspace-files.md`](docs/agents/workspace-files.md) | read-only workspace file browser (list/stat/text/raw/search) |
 | [`docs/agents/search.md`](docs/agents/search.md) | session search |
 | [`docs/agents/compaction.md`](docs/agents/compaction.md) | non-destructive compaction records |
 | [`docs/agents/aux-models.md`](docs/agents/aux-models.md) | per-task aux-model routing |

@@ -364,8 +364,12 @@ pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
         .merge(crate::mcp::routes::router())
         // Workspaces (workspaces.json slice).
         .merge(crate::workspaces::routes::router())
+        // Workspace files (workspace-files.json slice).
+        .merge(crate::workspace_files::routes::router())
         // Session search (search.json slice).
         .merge(crate::search::routes::router())
+        // Session event log (sessions.json slice).
+        .merge(crate::sessions::routes::router())
         // Compaction (compaction.json slice).
         .merge(crate::compaction::routes::router())
         // Aux models (aux-models.json slice).

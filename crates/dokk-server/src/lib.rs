@@ -35,7 +35,11 @@ pub mod pins;
 pub mod prompts;
 pub mod realtime;
 pub mod search;
+/// Read-only session event-log surface (owned server).
+pub mod sessions;
 pub mod store;
 pub mod tools;
 pub mod users;
+/// Read-only filesystem browser over a workspace's ordered roots.
+pub mod workspace_files;
 pub mod workspaces;

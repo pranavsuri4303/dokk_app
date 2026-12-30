@@ -23,7 +23,7 @@ Durable pending approvals for server-owned tool calls.
 
 ## Seams
 
-- `ApprovalService` is called by the agent loop for tools returning `ApprovalRequired`/`ApprovalRejected`.
+- `ApprovalService` is called by the capability policy boundary (`Ask`) and by tools returning `ApprovalRequired`; ACP `session/request_permission` bridges in via the approval decision bus.
 - `ApprovalStore` port; `RealtimeHandle` notices; ownership is enforced in the service because the port decision methods take no caller id.
 
 ## Gates

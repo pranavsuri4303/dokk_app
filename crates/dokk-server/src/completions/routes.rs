@@ -10,7 +10,8 @@ use chrono::Utc;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::acp::AcpAgent;
+use crate::acp::PermissionMode;
+use crate::agent::backend::{acp_agent_for_model, BackendSelection};
 use crate::app::AppState;
 use crate::auth::middleware::AuthUser;
 use crate::error::ServerError;
@@ -18,7 +19,7 @@ use crate::store::{MessageRecord, ModelRecord};
 
 use super::providers::{self, ProviderMessage};
 use super::sse::{self, RealtimeEmit};
-use super::stream::{loop_err_to_server, spawn_acp_stream, spawn_agentic_stream, ChatContext};
+use super::stream::{run_backend_non_stream, spawn_backend_stream, ChatContext};
 
 /// Body of `POST /api/chat/completions`.
 #[derive(Debug, Deserialize)]
@@ -79,6 +80,8 @@ pub async fn chat_completions(
         .map(|m| m.content.clone())
         .unwrap_or_default();
 
+    let mode = PermissionMode::resolve(body.permission_mode.as_deref());
+
     let mut tools = crate::agent::tool::ToolRegistry::default();
     crate::mcp::tools::register_user_tools(&state.stores.mcp, auth.user_id, &mut tools).await;
     let approvals = crate::approvals::service::ApprovalService::new(
@@ -87,137 +90,88 @@ pub async fn chat_completions(
     );
     let events = state.stores.session_events.clone();
 
-    // ACP agent backend: session-oriented, separate from the provider loop.
-    if let Some(agent) = acp_agent_for_model(&model) {
-        let mode = crate::acp::PermissionMode::resolve(body.permission_mode.as_deref());
-        if do_stream {
-            return Ok(spawn_acp_stream(
-                state,
-                auth.user_id,
-                request_id,
-                model_id,
-                ctx,
-                agent,
-                mode,
-                approvals,
-                events,
-                user_query,
-                emit,
-            )
-            .into_response());
-        }
-        let outcome = crate::acp::run_acp_session(
-            &agent,
-            &user_query,
-            auth.user_id,
-            ctx.chat_id,
-            mode,
-            None,
-            None,
-            &approvals,
-            events.as_ref(),
-        )
-        .await
-        .map_err(ServerError::Downstream)?;
-        let resp = sse::non_streaming_response_from_content(
-            request_id,
-            model_id,
-            &outcome.content,
-            outcome.finish_reason,
-        );
-        let output = sse::assistant_output(&emit.message_id, &outcome.content);
-        emit.emit_done(&output, ctx.title.as_deref().unwrap_or(""), None)
-            .await;
-        return Ok(resp.into_response());
-    }
-
-    // Direct provider path: RAG context + turn loop.
-    let mut messages: Vec<ProviderMessage> = body
-        .messages
-        .into_iter()
-        .map(|m| ProviderMessage {
-            role: m.role,
-            content: m.content,
-            tool_calls: None,
-            tool_call_id: None,
-        })
-        .collect();
-    if let Some(context) = crate::agent::rag::build_context(&state, &model_id, &user_query).await? {
-        messages.insert(
-            0,
-            ProviderMessage {
-                role: "system".to_string(),
-                content: context,
+    // Resolve the backend once (ACP agent vs native provider loop). Both feed
+    // the same event log + approvals boundary through one executor path.
+    let backend = if let Some(agent) = acp_agent_for_model(&model) {
+        BackendSelection::Acp { agent, user_query }
+    } else {
+        let mut messages: Vec<ProviderMessage> = body
+            .messages
+            .into_iter()
+            .map(|m| ProviderMessage {
+                role: m.role,
+                content: m.content,
                 tool_calls: None,
                 tool_call_id: None,
-            },
-        );
-    }
+            })
+            .collect();
+        if let Some(context) =
+            crate::agent::rag::build_context(&state, &model_id, &user_query).await?
+        {
+            messages.insert(
+                0,
+                ProviderMessage {
+                    role: "system".to_string(),
+                    content: context,
+                    tool_calls: None,
+                    tool_call_id: None,
+                },
+            );
+        }
 
-    let provider = providers::resolve_provider(
-        model.base_model_id.as_deref(),
-        state.openai_provider.as_ref(),
-        state.ollama_provider.as_ref(),
-    )
-    .ok_or_else(|| ServerError::Downstream("no provider configured for this model".into()))?;
+        let provider = providers::resolve_provider(
+            model.base_model_id.as_deref(),
+            state.openai_provider.as_ref(),
+            state.ollama_provider.as_ref(),
+        )
+        .ok_or_else(|| ServerError::Downstream("no provider configured for this model".into()))?;
 
-    let turn_ctx = crate::agent::r#loop::TurnContext {
-        user_id: auth.user_id,
-        session_id: ctx.chat_id,
-        assistant_id: ctx.assistant_id,
-        requester_sid: body.session_id.clone(),
+        // Pre-flight the first stream so an initial provider failure returns
+        // 502 before the SSE response begins.
+        let first_stream = provider
+            .stream(crate::agent::r#loop::build_request(
+                &model_id, &messages, &tools,
+            ))
+            .await
+            .map_err(crate::agent::r#loop::map_provider_err)?;
+
+        BackendSelection::Native {
+            provider,
+            first_stream,
+            tools,
+            messages,
+        }
     };
 
-    // Pre-flight the first stream so an initial provider failure returns 502
-    // before the SSE response begins.
-    let first_stream = provider
-        .stream(crate::agent::r#loop::build_request(
-            &model_id, &messages, &tools,
-        ))
-        .await
-        .map_err(crate::agent::r#loop::map_provider_err)?;
-
     if do_stream {
-        Ok(spawn_agentic_stream(
+        Ok(spawn_backend_stream(
             state,
             auth.user_id,
             request_id,
             model_id,
             ctx,
-            provider,
-            first_stream,
-            tools,
+            backend,
+            mode,
             approvals,
             events,
-            messages,
-            turn_ctx,
             emit,
         )
         .into_response())
     } else {
-        let outcome = crate::agent::r#loop::run_turn(
-            provider,
-            first_stream,
-            &tools,
+        let (content, finish_reason) = run_backend_non_stream(
+            &state,
+            auth.user_id,
+            &model_id,
+            &ctx,
+            backend,
+            mode,
             &approvals,
             events.as_ref(),
-            &model_id,
-            messages,
-            &turn_ctx,
-            None,
-            None,
+            &emit,
         )
-        .await
-        .map_err(loop_err_to_server)?;
-        let resp = sse::non_streaming_response_from_content(
-            request_id,
-            model_id,
-            &outcome.content,
-            outcome.finish_reason,
-        );
-        let output = sse::assistant_output(&emit.message_id, &outcome.content);
-        emit.emit_done(&output, ctx.title.as_deref().unwrap_or(""), None)
-            .await;
+        .await?;
+        let resp =
+            sse::non_streaming_response_from_content(request_id, model_id, &content, finish_reason);
         Ok(resp.into_response())
     }
 }
@@ -229,38 +183,6 @@ async fn resolve_model(state: &AppState, model_id: &str) -> Result<ModelRecord, 
         .get_model(model_id)
         .await?
         .ok_or_else(|| ServerError::NotFound("model not found".into()))
-}
-
-/// Parse an ACP agent config from a model whose `base_model_id` starts with
-/// `acp:` (a local ACP command carried in `meta.acp`).
-fn acp_agent_for_model(model: &ModelRecord) -> Option<AcpAgent> {
-    let base = model.base_model_id.as_deref()?;
-    if !base.starts_with("acp:") {
-        return None;
-    }
-    let acp = model.meta.as_ref()?.get("acp")?;
-    let command = acp.get("command")?.as_str()?.to_string();
-    let args = acp
-        .get("args")
-        .and_then(|a| a.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default();
-    let display_name = acp
-        .get("display_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("ACP agent")
-        .to_string();
-    let cwd = acp.get("cwd").and_then(|v| v.as_str()).map(String::from);
-    Some(AcpAgent {
-        command,
-        args,
-        display_name,
-        cwd,
-    })
 }
 
 async fn create_or_validate_chat(

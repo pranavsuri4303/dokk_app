@@ -1,0 +1,146 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — owned-server contract slice: sessions (read-only event log)",
+    "version": "0.14.3-slice.sessions.1",
+    "description": "HAND-CURATED Dokk-native domain slice for reading a session's durable append-only event log. Design reference: `dsh@0.4.0-rc.1` docs/architecture.md:125-133 (session log); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent) — a recorded design observation, not a vendored or linked dependency. SCOPE: one read endpoint, `GET /api/v1/sessions/{id}/events?after_seq=`, that returns a session's durable events in ascending `seq` order so clients can reconnect/resume, replay tool calls, approvals, and source/citation links without a live stream. A Dokk session id is the chat id (`session_id = chat_id`; never fabricated, rule 3). The log is append-only (rule 5): this slice never writes, mutates, or compacts events. AUTH: verified bearer credential; the session must be owned by the caller, otherwise 404 (existence is not leaked). CURSOR: `after_seq` is exclusive (`seq > after_seq`); `nextSeq` in the response is the cursor to pass for the next read. PAGINATION: v1 returns every event after the cursor in one page; a bounded `limit`/`hasMore` pair is deferred.",
+    "x-dokk-note": "Companion read path to the write side owned by the agent and ACP domains (`session_events` table, migration 0005). Event `kind` values (`tool/call`, `tool/result`, `approval/request`, `approval/decided`, …) and their `payload` shapes are documented in docs/agents/agent.md and docs/agents/approvals.md; this slice treats them as opaque JSON."
+  },
+  "servers": [],
+  "paths": {
+    "/api/v1/sessions/{id}/events": {
+      "get": {
+        "operationId": "listSessionEvents",
+        "summary": "List a session's durable event log after a cursor",
+        "description": "Owned-server endpoint. Returns the caller-owned session's durable events with `seq > after_seq` in ascending `seq` order, plus the `nextSeq` cursor for the following read. `seq` is per-session and monotonic starting at 0, assigned by the log adapter; callers never set it. Omitting `after_seq` starts from the first event. A negative cursor is rejected with 400; an unknown session or one owned by another user is 404. The events are the append-only facts the server writes while a turn runs (native provider loop or ACP session), so a reconnecting client can rebuild tool-call history and approval decisions from the same log. This route is read-only and never writes, mutates, or deletes events.",
+        "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:125-133 (session log); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:357-386 (tool/call, tool/result)",
+        "x-dokk-note": "Dokk adds this HTTP read path over the durable `session_events` table; DSH reconstructs session history from its in-process session log/events rather than exposing a dedicated list route.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Session id (the Dokk chat id).",
+            "x-dokk-note": "Dokk server session id is the chat id; `session_id` is never fabricated (rule 3)."
+          },
+          {
+            "name": "after_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Exclusive cursor: return only events with `seq > after_seq`. Omit to read from the first event (seq 0). Use `nextSeq` from the previous page as the next cursor; when no events have been written yet, `nextSeq` is null and the next read should omit the cursor.",
+            "x-dokk-note": "The cursor is monotonic per session, so a client that missed realtime frames can replay everything after the last seq it applied."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One cursor page of the session's durable events, ascending by `seq`, plus the next cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionEventsView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor: `after_seq` is negative or not an integer."
+          },
+          "401": {
+            "description": "Missing or invalid Dokk session credential."
+          },
+          "404": {
+            "description": "The session does not exist or is not owned by the caller."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SessionEventView": {
+        "type": "object",
+        "description": "One durable session-log row as read by a client: identity, per-session monotonic sequence, the writer-defined event kind, the opaque JSON payload, and the append timestamp. Mirrors the `session_events` table columns (`id`, `session_id`, `seq`, `kind`, `payload`, `created_at`).",
+        "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:125-133 (session log); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent envelope)",
+        "x-dokk-note": "Event kinds and payloads are owned by the writing domains (agent loop, ACP runtime, approvals); this view is a lossless projection of the stored row, not a discriminated union yet.",
+        "required": [
+          "id",
+          "sessionId",
+          "seq",
+          "kind",
+          "payload",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Event row id (uuid v7)."
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Session (chat) id this event belongs to."
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Per-session monotonic sequence assigned by the log adapter; the cursor for `after_seq`."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Writer-defined event kind, e.g. `tool/call`, `tool/result`, `approval/request`, `approval/decided`."
+          },
+          "payload": {
+            "description": "Opaque JSON payload for the event kind (for example the tool-call batch or tool result)."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 UTC timestamp when the event row was appended."
+          }
+        }
+      },
+      "SessionEventsView": {
+        "type": "object",
+        "description": "One cursor page of a session's append-only event log. `events` is ordered by ascending `seq`; `nextSeq` is the cursor for the next read — the last returned event's seq, or the supplied `after_seq` when the page is empty, or null when the session has no events and no cursor was supplied.",
+        "required": [
+          "events",
+          "nextSeq"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionEventView"
+            },
+            "description": "Events with `seq > after_seq`, ascending."
+          },
+          "nextSeq": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0,
+            "description": "Cursor for the next `after_seq` read (last returned seq, or the supplied cursor on an empty page); null when the session has no events yet."
+          }
+        }
+      }
+    }
+  }
+}

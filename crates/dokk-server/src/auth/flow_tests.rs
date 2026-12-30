@@ -39,6 +39,7 @@ pub(crate) struct Harness {
     pub chats: Arc<MockChatStore>,
     pub messages: Arc<MockMessageStore>,
     pub search: Arc<MockSessionSearchStore>,
+    pub session_events: Arc<crate::infra::MockEventLogStore>,
 }
 
 pub(crate) fn harness() -> Harness {
@@ -62,6 +63,7 @@ pub(crate) fn harness() -> Harness {
     let mcp = Arc::new(MockMcpServerStore::default());
     let workspaces = Arc::new(MockWorkspaceStore::default());
     let search = Arc::new(MockSessionSearchStore::default());
+    let session_events = Arc::new(crate::infra::MockEventLogStore::default());
     let compactions = Arc::new(MockCompactionStore::default());
     let aux_models = Arc::new(MockAuxModelStore::default());
     let knowledge = Arc::new(crate::infra::MockKnowledgeStore::new(access_grants.clone()));
@@ -88,7 +90,7 @@ pub(crate) fn harness() -> Harness {
             knowledge,
             knowledge_chunks,
             realtime,
-            session_events: Arc::new(crate::infra::MockEventLogStore::default()),
+            session_events: session_events.clone(),
             approvals: Arc::new(crate::infra::MockApprovalStore::default()),
             mcp: mcp.clone(),
             workspaces: workspaces.clone(),
@@ -111,6 +113,7 @@ pub(crate) fn harness() -> Harness {
         chats,
         messages,
         search,
+        session_events,
     }
 }
 

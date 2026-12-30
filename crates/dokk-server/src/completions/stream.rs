@@ -1,5 +1,5 @@
-//! Streaming completion assembly: the SSE task that runs the turn loop (or an
-//! ACP agent session), persists the assistant message, and emits the terminal
+//! Streaming completion assembly: the shared turn executor that runs any
+//! [`BackendSelection`], persists the assistant message, and emits the terminal
 //! completion. Split from `routes.rs` to hold the file-length cap.
 
 #![allow(clippy::too_many_arguments)]
@@ -8,14 +8,17 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use futures::StreamExt;
+use tokio::sync::mpsc::UnboundedSender;
 use uuid::Uuid;
 
-use crate::acp::AcpAgent;
+use crate::acp::PermissionMode;
+use crate::agent::backend::{AgentBackend, BackendError, BackendSelection, TurnRequest};
+use crate::agent::r#loop::{map_provider_err, LoopError, TurnOutcome};
 use crate::app::AppState;
 use crate::error::ServerError;
 use crate::store::ChatRecord;
 
-use super::providers::{Delta, Provider, ProviderError, ProviderMessage};
+use super::providers::Delta;
 use super::sse::{self, RealtimeEmit, SseStream};
 
 /// Resolved chat context for a completion request.
@@ -28,42 +31,45 @@ pub(crate) struct ChatContext {
     pub(crate) title: Option<String>,
 }
 
-pub(crate) fn spawn_agentic_stream(
+/// Spawn the shared turn executor as an SSE task: run the selected backend,
+/// forward deltas, and finalize the assistant message on completion or error.
+pub(crate) fn spawn_backend_stream(
     state: AppState,
     auth_user_id: Uuid,
     request_id: String,
     model_id: String,
     ctx: ChatContext,
-    provider: Arc<dyn Provider>,
-    first_stream: futures::stream::BoxStream<'static, Result<Delta, ProviderError>>,
-    tools: crate::agent::tool::ToolRegistry,
+    backend: BackendSelection,
+    mode: PermissionMode,
     approvals: crate::approvals::service::ApprovalService,
     events: Arc<dyn crate::store::EventLogStore>,
-    messages: Vec<ProviderMessage>,
-    turn_ctx: crate::agent::r#loop::TurnContext,
     emit: RealtimeEmit,
 ) -> SseStream {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
 
     tokio::spawn(async move {
-        let outcome = match crate::agent::r#loop::run_turn(
-            provider,
-            first_stream,
-            &tools,
-            &approvals,
-            events.as_ref(),
-            &model_id,
-            messages,
-            &turn_ctx,
+        let req = TurnRequest {
+            model: model_id.clone(),
+            user_id: auth_user_id,
+            session_id: ctx.chat_id,
+            assistant_id: ctx.assistant_id,
+            requester_sid: emit.requester_sid.clone(),
+            permission_mode: mode,
+        };
+        let outcome = match run_backend(
+            backend,
+            &req,
             Some(&tx),
             Some(&emit),
+            &approvals,
+            events.as_ref(),
         )
         .await
         {
             Ok(outcome) => outcome,
             Err(err) => {
                 emit.emit_error(&err.to_string()).await;
-                crate::agent::r#loop::TurnOutcome {
+                TurnOutcome {
                     content: String::new(),
                     finish_reason: None,
                     pending_approval: None,
@@ -75,7 +81,7 @@ pub(crate) fn spawn_agentic_stream(
             auth_user_id,
             &model_id,
             &ctx,
-            outcome.content,
+            &outcome.content,
             &emit,
         )
         .await;
@@ -84,46 +90,50 @@ pub(crate) fn spawn_agentic_stream(
     sse_from_channel(request_id, rx)
 }
 
-pub(crate) fn spawn_acp_stream(
-    state: AppState,
+/// Run the selected backend synchronously (non-streaming), finalize the
+/// assistant message, and return the assembled content + finish reason.
+///
+/// # Errors
+/// Returns `ServerError` when the backend fails (mirrors the old 502 path).
+pub(crate) async fn run_backend_non_stream(
+    state: &AppState,
     auth_user_id: Uuid,
-    request_id: String,
-    model_id: String,
-    ctx: ChatContext,
-    agent: AcpAgent,
-    mode: crate::acp::PermissionMode,
-    approvals: crate::approvals::service::ApprovalService,
-    events: Arc<dyn crate::store::EventLogStore>,
-    user_query: String,
-    emit: RealtimeEmit,
-) -> SseStream {
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-
-    tokio::spawn(async move {
-        let (content, finish_reason) = match crate::acp::run_acp_session(
-            &agent,
-            &user_query,
-            auth_user_id,
-            ctx.chat_id,
-            mode,
-            Some(&tx),
-            Some(&emit),
-            &approvals,
-            events.as_ref(),
-        )
+    model_id: &str,
+    ctx: &ChatContext,
+    backend: BackendSelection,
+    mode: PermissionMode,
+    approvals: &crate::approvals::service::ApprovalService,
+    events: &dyn crate::store::EventLogStore,
+    emit: &RealtimeEmit,
+) -> Result<(String, Option<String>), ServerError> {
+    let req = TurnRequest {
+        model: model_id.to_string(),
+        user_id: auth_user_id,
+        session_id: ctx.chat_id,
+        assistant_id: ctx.assistant_id,
+        requester_sid: emit.requester_sid.clone(),
+        permission_mode: mode,
+    };
+    let outcome = run_backend(backend, &req, None, None, approvals, events)
         .await
-        {
-            Ok(outcome) => (outcome.content, outcome.finish_reason),
-            Err(err) => {
-                emit.emit_error(&err).await;
-                (String::new(), None)
-            }
-        };
-        let _ = finish_reason;
-        finalize_turn(&state, auth_user_id, &model_id, &ctx, content, &emit).await;
-    });
+        .map_err(backend_err_to_server)?;
+    let finish_reason = outcome.finish_reason.clone();
+    finalize_turn(state, auth_user_id, model_id, ctx, &outcome.content, emit).await;
+    Ok((outcome.content, finish_reason))
+}
 
-    sse_from_channel(request_id, rx)
+/// The single seam invocation shared by both streaming and non-streaming paths.
+async fn run_backend(
+    backend: BackendSelection,
+    req: &TurnRequest,
+    tx: Option<&UnboundedSender<Delta>>,
+    emit: Option<&RealtimeEmit>,
+    approvals: &crate::approvals::service::ApprovalService,
+    events: &dyn crate::store::EventLogStore,
+) -> Result<TurnOutcome, BackendError> {
+    Box::new(backend)
+        .execute(req, tx, emit, approvals, events)
+        .await
 }
 
 async fn finalize_turn(
@@ -131,7 +141,7 @@ async fn finalize_turn(
     auth_user_id: Uuid,
     model_id: &str,
     ctx: &ChatContext,
-    content: String,
+    content: &str,
     emit: &RealtimeEmit,
 ) {
     let _ = state
@@ -139,7 +149,7 @@ async fn finalize_turn(
         .messages
         .update_message(
             ctx.assistant_id,
-            Some(serde_json::Value::String(content.clone())),
+            Some(serde_json::Value::String(content.to_string())),
             Some(true),
         )
         .await;
@@ -167,7 +177,7 @@ async fn finalize_turn(
             },
         )
         .await;
-    let output = sse::assistant_output(&emit.message_id, &content);
+    let output = sse::assistant_output(&emit.message_id, content);
     emit.emit_done(&output, ctx.title.as_deref().unwrap_or(""), None)
         .await;
 }
@@ -192,9 +202,12 @@ fn sse_from_channel(
     SseStream::from_bytes_stream(stream)
 }
 
-pub(crate) fn loop_err_to_server(e: crate::agent::r#loop::LoopError) -> ServerError {
+pub(crate) fn backend_err_to_server(e: BackendError) -> ServerError {
     match e {
-        crate::agent::r#loop::LoopError::Provider(p) => crate::agent::r#loop::map_provider_err(p),
-        crate::agent::r#loop::LoopError::Server(s) => s,
+        BackendError::Loop(l) => match l {
+            LoopError::Provider(p) => map_provider_err(p),
+            LoopError::Server(s) => s,
+        },
+        BackendError::Acp(s) => ServerError::Downstream(s),
     }
 }
