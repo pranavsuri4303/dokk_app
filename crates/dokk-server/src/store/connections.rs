@@ -10,6 +10,8 @@ pub struct ConnectionRecord {
     pub kind: String,
     pub url: String,
     pub key_hash: Option<String>,
+    pub key_ciphertext: Option<String>,
+    pub key_hint: Option<String>,
     pub config: Option<serde_json::Value>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,

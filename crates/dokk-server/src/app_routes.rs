@@ -307,6 +307,10 @@ pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
             "/api/v1/connections/{id}/update",
             post(connections::routes::update_connection),
         )
+        .route(
+            "/api/v1/connections/{id}/models",
+            get(connections::discovery::list_connection_models),
+        )
         // Group endpoints (vendor paths, groups.json slice).
         .route("/api/v1/groups/", get(groups::routes::list_groups))
         .route("/api/v1/groups/create", post(groups::routes::create_group))

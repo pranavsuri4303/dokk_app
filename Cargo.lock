@@ -980,6 +980,7 @@ dependencies = [
  "pgvector",
  "rand",
  "reqwest 0.12.28",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

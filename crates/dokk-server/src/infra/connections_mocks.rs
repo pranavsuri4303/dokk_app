@@ -115,6 +115,8 @@ mod tests {
             kind: kind.into(),
             url: url.into(),
             key_hash: None,
+            key_ciphertext: None,
+            key_hint: None,
             config: None,
             created_at: now,
             updated_at: now,

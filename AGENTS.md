@@ -55,6 +55,7 @@ Current cards for the Dokk-native agentic domains (contract slices under `docs/a
 | [`docs/agents/workspaces.md`](docs/agents/workspaces.md) | workspaces, ordered resources, session environments |
 | [`docs/agents/workspace-files.md`](docs/agents/workspace-files.md) | read-only workspace file browser (list/stat/text/raw/search) |
 | [`docs/agents/workspace-changes.md`](docs/agents/workspace-changes.md) | read-only workspace git changes + per-file diff |
+| [`docs/agents/providers.md`](docs/agents/providers.md) | per-user model-agnostic provider connections (encrypted keys, discovery, resolution) |
 | [`docs/agents/search.md`](docs/agents/search.md) | session search |
 | [`docs/agents/compaction.md`](docs/agents/compaction.md) | non-destructive compaction records |
 | [`docs/agents/aux-models.md`](docs/agents/aux-models.md) | per-task aux-model routing |

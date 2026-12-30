@@ -14,6 +14,8 @@ pub struct ConnectionRow {
     kind: String,
     url: String,
     key_hash: Option<String>,
+    key_ciphertext: Option<String>,
+    key_hint: Option<String>,
     config: Option<serde_json::Value>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -27,6 +29,8 @@ impl From<ConnectionRow> for ConnectionRecord {
             kind: r.kind,
             url: r.url,
             key_hash: r.key_hash,
+            key_ciphertext: r.key_ciphertext,
+            key_hint: r.key_hint,
             config: r.config,
             created_at: r.created_at,
             updated_at: r.updated_at,
@@ -50,7 +54,7 @@ impl PgConnectionStore {
 impl ConnectionStore for PgConnectionStore {
     async fn get_connection(&self, id: Uuid) -> Result<Option<ConnectionRecord>, ServerError> {
         let row = sqlx::query_as::<_, ConnectionRow>(
-            "SELECT id, user_id, kind, url, key_hash, config, created_at, updated_at
+            "SELECT id, user_id, kind, url, key_hash, key_ciphertext, key_hint, config, created_at, updated_at
              FROM connections WHERE id = $1",
         )
         .bind(id)
@@ -66,7 +70,7 @@ impl ConnectionStore for PgConnectionStore {
         user_id: Uuid,
     ) -> Result<Option<ConnectionRecord>, ServerError> {
         let row = sqlx::query_as::<_, ConnectionRow>(
-            "SELECT id, user_id, kind, url, key_hash, config, created_at, updated_at
+            "SELECT id, user_id, kind, url, key_hash, key_ciphertext, key_hint, config, created_at, updated_at
              FROM connections WHERE id = $1 AND user_id = $2",
         )
         .bind(id)
@@ -79,7 +83,7 @@ impl ConnectionStore for PgConnectionStore {
 
     async fn list_connections(&self, user_id: Uuid) -> Result<Vec<ConnectionRecord>, ServerError> {
         let rows = sqlx::query_as::<_, ConnectionRow>(
-            "SELECT id, user_id, kind, url, key_hash, config, created_at, updated_at
+            "SELECT id, user_id, kind, url, key_hash, key_ciphertext, key_hint, config, created_at, updated_at
              FROM connections WHERE user_id = $1 ORDER BY created_at, id",
         )
         .bind(user_id)
@@ -94,15 +98,17 @@ impl ConnectionStore for PgConnectionStore {
         record: ConnectionRecord,
     ) -> Result<ConnectionRecord, ServerError> {
         let row = sqlx::query_as::<_, ConnectionRow>(
-            "INSERT INTO connections (id, user_id, kind, url, key_hash, config, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-             RETURNING id, user_id, kind, url, key_hash, config, created_at, updated_at",
+            "INSERT INTO connections (id, user_id, kind, url, key_hash, key_ciphertext, key_hint, config, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             RETURNING id, user_id, kind, url, key_hash, key_ciphertext, key_hint, config, created_at, updated_at",
         )
         .bind(record.id)
         .bind(record.user_id)
         .bind(&record.kind)
         .bind(&record.url)
         .bind(&record.key_hash)
+        .bind(&record.key_ciphertext)
+        .bind(&record.key_hint)
         .bind(&record.config)
         .bind(record.created_at)
         .bind(record.updated_at)
@@ -117,14 +123,16 @@ impl ConnectionStore for PgConnectionStore {
         record: ConnectionRecord,
     ) -> Result<ConnectionRecord, ServerError> {
         let row = sqlx::query_as::<_, ConnectionRow>(
-            "UPDATE connections SET url = $3, key_hash = $4, config = $5, updated_at = $6
+            "UPDATE connections SET url = $3, key_hash = $4, key_ciphertext = $5, key_hint = $6, config = $7, updated_at = $8
              WHERE id = $1 AND user_id = $2
-             RETURNING id, user_id, kind, url, key_hash, config, created_at, updated_at",
+             RETURNING id, user_id, kind, url, key_hash, key_ciphertext, key_hint, config, created_at, updated_at",
         )
         .bind(record.id)
         .bind(record.user_id)
         .bind(&record.url)
         .bind(&record.key_hash)
+        .bind(&record.key_ciphertext)
+        .bind(&record.key_hint)
         .bind(&record.config)
         .bind(record.updated_at)
         .fetch_optional(&self.pool)
@@ -187,6 +195,8 @@ mod tests {
             kind: kind.into(),
             url: url.into(),
             key_hash: None,
+            key_ciphertext: None,
+            key_hint: None,
             config: None,
             created_at: now,
             updated_at: now,
@@ -203,12 +213,16 @@ mod tests {
 
         let mut record = rec(uid, "openai", "https://api.openai.com/v1");
         record.key_hash = Some("deadbeef".into());
+        record.key_ciphertext = Some("v1:abc".into());
+        record.key_hint = Some("••••1234".into());
         record.config = Some(serde_json::json!({"prefix_id": "oai"}));
         let created = store.create_connection(record).await.unwrap();
 
         let found = store.get_connection(created.id).await.unwrap().unwrap();
         assert_eq!(found.kind, "openai");
         assert_eq!(found.key_hash.as_deref(), Some("deadbeef"));
+        assert_eq!(found.key_ciphertext.as_deref(), Some("v1:abc"));
+        assert_eq!(found.key_hint.as_deref(), Some("••••1234"));
         assert_eq!(found.config.unwrap()["prefix_id"], "oai");
         let list = store.list_connections(uid).await.unwrap();
         assert_eq!(list.len(), 1);

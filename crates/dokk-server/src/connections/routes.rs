@@ -10,6 +10,7 @@ use crate::auth::sessions_types::sha256_hex;
 use crate::error::ServerError;
 use crate::store::ConnectionRecord;
 
+use super::crypto;
 use super::types::{
     ConnectionResponse, CreateConnectionRequest, UpdateConnectionRequest, CONNECTION_KINDS,
 };
@@ -45,11 +46,39 @@ fn validate_config(
     }
 }
 
-/// Empty or whitespace-only key = no key; otherwise SHA-256 hex.
-fn hash_key(key: Option<String>) -> Option<String> {
-    key.map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
-        .map(|k| sha256_hex(&k))
+/// Trim and drop empty/whitespace-only keys.
+fn trim_key(key: Option<String>) -> Option<String> {
+    key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty())
+}
+
+/// Masked tail for a key: `••••<last 4 chars>` when longer than 4 chars,
+/// otherwise just `••••` (never the full key).
+fn key_hint(key: &str) -> String {
+    let chars: Vec<char> = key.chars().collect();
+    if chars.len() > 4 {
+        format!(
+            "••••{}",
+            chars[chars.len() - 4..].iter().collect::<String>()
+        )
+    } else {
+        "••••".to_string()
+    }
+}
+
+/// Encrypt a plaintext key for a connection id, returning (ciphertext, hint).
+/// Requires `DOKK_ENCRYPTION_KEY`; refuses to store plaintext when it is absent.
+fn seal_key(connection_id: Uuid, plaintext: &str) -> Result<(String, String), ServerError> {
+    let encryption_key = crate::config::encryption_key()
+        .map_err(|e| ServerError::Internal(format!("DOKK_ENCRYPTION_KEY invalid: {e}")))?;
+    let Some(encryption_key) = encryption_key else {
+        return Err(ServerError::Internal(
+            "DOKK_ENCRYPTION_KEY is not set; refusing to store a plaintext connection key".into(),
+        ));
+    };
+    let aad = crypto::connection_aad(connection_id);
+    let ciphertext = crypto::encrypt(&encryption_key, &aad, plaintext.as_bytes())
+        .map_err(|e| ServerError::Internal(format!("failed to encrypt connection key: {e}")))?;
+    Ok((ciphertext, key_hint(plaintext)))
 }
 
 pub async fn list_connections(
@@ -81,12 +110,22 @@ pub async fn create_connection(
         return Err(ServerError::Conflict("connection already exists".into()));
     }
     let now = Utc::now();
+    let id = Uuid::now_v7();
+    let (key_hash, key_ciphertext, key_hint) = match trim_key(body.key) {
+        Some(plaintext) => {
+            let (ciphertext, hint) = seal_key(id, &plaintext)?;
+            (Some(sha256_hex(&plaintext)), Some(ciphertext), Some(hint))
+        }
+        None => (None, None, None),
+    };
     let record = ConnectionRecord {
-        id: Uuid::now_v7(),
+        id,
         user_id: auth.user_id,
         kind: body.kind,
         url,
-        key_hash: hash_key(body.key),
+        key_hash,
+        key_ciphertext,
+        key_hint,
         config,
         created_at: now,
         updated_at: now,
@@ -140,14 +179,28 @@ pub async fn update_connection(
         Some(c) => validate_config(Some(c))?,
         None => existing.config.clone(),
     };
-    let key_hash = match body.key {
-        Some(k) => hash_key(Some(k)),
-        None => existing.key_hash.clone(),
+    let (key_hash, key_ciphertext, key_hint) = match body.key {
+        Some(k) => {
+            let trimmed = k.trim().to_string();
+            if trimmed.is_empty() {
+                (None, None, None)
+            } else {
+                let (ciphertext, hint) = seal_key(id, &trimmed)?;
+                (Some(sha256_hex(&trimmed)), Some(ciphertext), Some(hint))
+            }
+        }
+        None => (
+            existing.key_hash.clone(),
+            existing.key_ciphertext.clone(),
+            existing.key_hint.clone(),
+        ),
     };
 
     let updated = ConnectionRecord {
         url,
         key_hash,
+        key_ciphertext,
+        key_hint,
         config,
         updated_at: Utc::now(),
         ..existing
@@ -201,12 +254,19 @@ mod tests {
     }
 
     #[test]
-    fn hash_key_hashes_and_clears() {
-        assert_eq!(hash_key(None), None);
-        assert_eq!(hash_key(Some("  ".into())), None);
-        let hash = hash_key(Some("  secret  ".into())).unwrap();
-        assert_eq!(hash, sha256_hex("secret"));
-        assert_ne!(hash, "secret");
-        assert_eq!(hash.len(), 64);
+    fn trim_key_trims_and_clears() {
+        assert_eq!(trim_key(None), None);
+        assert_eq!(trim_key(Some("  ".into())), None);
+        assert_eq!(
+            trim_key(Some("  secret  ".into())).as_deref(),
+            Some("secret")
+        );
+    }
+
+    #[test]
+    fn key_hint_never_reveals_full_key() {
+        assert_eq!(key_hint("sk-test-secret-value"), "••••alue");
+        assert_eq!(key_hint("abcd"), "••••");
+        assert_eq!(key_hint("abc"), "••••");
     }
 }

@@ -8,7 +8,7 @@
     clippy::assert_is_empty
 )]
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 
 use axum::http::StatusCode;
 use axum::Router;
@@ -23,6 +23,18 @@ use crate::infra::{
     MockMessageStore, MockModelStore, MockPinStore, MockSessionStore, MockUserStore,
 };
 use crate::store::ConnectionStore;
+
+/// base64 of 32 fixed bytes, used to exercise the encrypt-at-rest path.
+const TEST_ENC_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+static ENC_ONCE: Once = Once::new();
+
+/// Set `DOKK_ENCRYPTION_KEY` once per test process so key-supplying tests can
+/// encrypt; config.rs tests cover the missing/invalid cases on the pure parser.
+fn ensure_encryption_key() {
+    ENC_ONCE.call_once(|| {
+        std::env::set_var("DOKK_ENCRYPTION_KEY", TEST_ENC_KEY);
+    });
+}
 
 struct ConnHarness {
     app: Router,
@@ -121,6 +133,7 @@ async fn connections_require_auth() {
 
 #[tokio::test]
 async fn create_connection_response_matches_contract() {
+    ensure_encryption_key();
     let h = harness();
     let token = user_token(&h.app, "a@test.local").await;
     let resp = send(
@@ -153,6 +166,7 @@ async fn create_connection_response_matches_contract() {
             "created_at",
             "has_key",
             "id",
+            "key_hint",
             "kind",
             "updated_at",
             "url",
@@ -163,11 +177,13 @@ async fn create_connection_response_matches_contract() {
     assert_eq!(body["url"], "https://api.openai.com/v1");
     assert_eq!(body["config"]["prefix_id"], "oai");
     assert_eq!(body["has_key"], true);
+    assert_eq!(body["key_hint"], "••••alue");
     assert_rfc3339(&body["created_at"]);
     assert_rfc3339(&body["updated_at"]);
     let serialized = body.to_string();
     assert!(!serialized.contains("sk-test-secret-value"), "{serialized}");
     assert!(!serialized.contains("key_hash"), "{serialized}");
+    assert!(!serialized.contains("key_ciphertext"), "{serialized}");
 }
 
 #[tokio::test]
@@ -257,6 +273,7 @@ async fn get_missing_connection_returns_404() {
 
 #[tokio::test]
 async fn update_and_delete_connection_contract() {
+    ensure_encryption_key();
     let h = harness();
     let token = user_token(&h.app, "a@test.local").await;
     let created = body_json(
@@ -363,6 +380,7 @@ async fn update_connection_validation_and_conflict() {
 
 #[tokio::test]
 async fn flow_connection_lifecycle_key_hashed_at_rest() {
+    ensure_encryption_key();
     let h = harness();
     let token = user_token(&h.app, "a@test.local").await;
     let secret = "provider-secret-token-123";
@@ -391,6 +409,10 @@ async fn flow_connection_lifecycle_key_hashed_at_rest() {
         Some(sha256_hex(secret).as_str())
     );
     assert_ne!(stored.key_hash.as_deref(), Some(secret));
+    let ciphertext = stored.key_ciphertext.as_deref().unwrap().to_string();
+    assert!(ciphertext.starts_with("v1:"));
+    assert_ne!(ciphertext, secret);
+    assert_eq!(stored.key_hint.as_deref(), Some("••••-123"));
 
     let list = body_json(
         send(
@@ -429,6 +451,13 @@ async fn flow_connection_lifecycle_key_hashed_at_rest() {
         rotated.key_hash.as_deref(),
         Some(sha256_hex(next_secret).as_str())
     );
+    assert!(rotated
+        .key_ciphertext
+        .as_deref()
+        .unwrap()
+        .starts_with("v1:"));
+    assert_ne!(rotated.key_ciphertext.as_deref(), Some(ciphertext.as_str()));
+    assert_eq!(rotated.key_hint.as_deref(), Some("••••-456"));
 
     let del = send(
         &h.app,

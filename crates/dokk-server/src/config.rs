@@ -7,6 +7,8 @@
 
 use std::env;
 
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+
 /// Resolved server configuration.
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
@@ -110,6 +112,44 @@ fn enforce_env_file_permissions(path: &str) -> Result<(), String> {
 #[cfg(not(unix))]
 fn enforce_env_file_permissions(_path: &str) -> Result<(), String> {
     Ok(())
+}
+
+/// Read `DOKK_ENCRYPTION_KEY` (base64 of exactly 32 bytes) used to encrypt
+/// per-user provider keys at rest. `Ok(None)` when the variable is unset or
+/// empty; `Err` when it is set but not valid base64 or not 32 bytes.
+///
+/// # Errors
+///
+/// Returns an error message when the variable is set but malformed.
+pub fn encryption_key() -> Result<Option<[u8; 32]>, String> {
+    let raw = env::var("DOKK_ENCRYPTION_KEY")
+        .ok()
+        .filter(|v| !v.is_empty());
+    parse_encryption_key(raw.as_deref())
+}
+
+/// Parse a candidate `DOKK_ENCRYPTION_KEY` value (pure, so it is unit-testable
+/// without mutating process env).
+///
+/// # Errors
+///
+/// Returns an error message when `value` is non-empty but not valid base64 or
+/// does not decode to exactly 32 bytes.
+pub fn parse_encryption_key(value: Option<&str>) -> Result<Option<[u8; 32]>, String> {
+    let Some(value) = value.map(str::trim) else {
+        return Ok(None);
+    };
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let bytes = STANDARD
+        .decode(value)
+        .map_err(|_| "DOKK_ENCRYPTION_KEY must be base64 of exactly 32 bytes".to_string())?;
+    let decoded_len = bytes.len();
+    let key: [u8; 32] = bytes.try_into().map_err(|_| {
+        format!("DOKK_ENCRYPTION_KEY must decode to exactly 32 bytes (got {decoded_len})")
+    })?;
+    Ok(Some(key))
 }
 
 /// Initialise the `tracing-subscriber` with the `RUST_LOG` env-var filter.
@@ -246,6 +286,32 @@ mod tests {
             ],
             || assert!(from_env().is_err()),
         );
+    }
+
+    #[test]
+    fn parse_encryption_key_unset_is_none() {
+        assert_eq!(parse_encryption_key(None).unwrap(), None);
+        assert_eq!(parse_encryption_key(Some("")).unwrap(), None);
+        assert_eq!(parse_encryption_key(Some("   ")).unwrap(), None);
+    }
+
+    #[test]
+    fn parse_encryption_key_valid_32_bytes() {
+        let key = parse_encryption_key(Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="))
+            .unwrap()
+            .unwrap();
+        assert_eq!(key.to_vec(), (0u8..32).collect::<Vec<u8>>());
+    }
+
+    #[test]
+    fn parse_encryption_key_invalid_base64() {
+        assert!(parse_encryption_key(Some("not-base64!!!")).is_err());
+    }
+
+    #[test]
+    fn parse_encryption_key_wrong_length() {
+        let err = parse_encryption_key(Some("AAECAwQFBgc=")).unwrap_err();
+        assert!(err.contains("32 bytes"), "{err}");
     }
 
     #[test]

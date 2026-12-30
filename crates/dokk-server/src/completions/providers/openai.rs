@@ -29,6 +29,16 @@ impl OpenAiProvider {
             api_key,
         }
     }
+
+    /// Attach the bearer token only when a key is configured; keyless local
+    /// OpenAI-compatible servers (LM Studio, llama.cpp, vLLM) are valid.
+    fn with_auth(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        if self.api_key.is_empty() {
+            req
+        } else {
+            req.bearer_auth(&self.api_key)
+        }
+    }
 }
 
 #[async_trait]
@@ -40,9 +50,7 @@ impl Provider for OpenAiProvider {
     async fn list_models(&self) -> Result<Vec<ProviderModel>, ProviderError> {
         let url = format!("{}/models", self.base_url.trim_end_matches('/'));
         let resp = self
-            .client
-            .get(&url)
-            .bearer_auth(&self.api_key)
+            .with_auth(self.client.get(&url))
             .send()
             .await
             .map_err(|e| ProviderError::Upstream(e.to_string()))?;
@@ -106,9 +114,7 @@ impl Provider for OpenAiProvider {
             body["tool_choice"] = serde_json::json!(tool_choice);
         }
         let resp = self
-            .client
-            .post(&url)
-            .bearer_auth(&self.api_key)
+            .with_auth(self.client.post(&url))
             .json(&body)
             .send()
             .await

@@ -2141,6 +2141,25 @@
         "x-dokk-note": "Dokk's connections.kind CHECK restricts the set to openai|ollama|mcp|acp (migration 0007). acp is Dokk-native (no OWUI counterpart) and is modeled on the ACP 'local ACP command' provider from T3 Code (agentclientprotocol.com); the vendor 'openapi' tool-server type is not a Dokk connection kind.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:328; backend/open_webui/routers/openai.py:506-515; backend/open_webui/routers/ollama.py:275-289"
       },
+      "ConnectionModelsResponse": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/DiscoveredModel"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "description": "Present and true when the result list was capped.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "type": "object",
+        "x-dokk-note": "Dokk-native discovery envelope for GET /api/v1/connections/{id}/models."
+      },
       "ConnectionResponse": {
         "description": "A stored provider connection. NEVER carries key, key_hash, or any secret material — has_key signals whether a hash is stored. Timestamps are RFC3339 strings (Dokk timestamptz).",
         "properties": {
@@ -2159,9 +2178,9 @@
             "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336 (ToolServerConnection)"
           },
           "has_key": {
-            "description": "True when a key hash is stored. The key and its hash are NEVER serialized.",
+            "description": "True when a key is stored (key_hash/key_ciphertext present). The key, its hash, and its ciphertext are NEVER serialized. False is valid: keyless local OpenAI-compatible servers send no Authorization header.",
             "type": "boolean",
-            "x-dokk-note": "Dokk-native: vendor returns plaintext key fields (configs.py:332; images.py:250; openai.py:514); Dokk returns only presence.",
+            "x-dokk-note": "Dokk-native: vendor returns plaintext key fields (configs.py:332; images.py:250; openai.py:514); Dokk returns only presence + masked hint.",
             "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:332; backend/open_webui/routers/images.py:250"
           },
           "id": {
@@ -2169,6 +2188,15 @@
             "format": "uuid",
             "type": "string",
             "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/images.py:246; backend/open_webui/utils/images/connections.py:106"
+          },
+          "key_hint": {
+            "description": "Masked key tail (e.g. \"••••abcd\"), null when no key is stored. Never the full key.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-dokk-note": "Dokk-native: keys are encrypted at rest (connections.key_ciphertext, AES-256-GCM under DOKK_ENCRYPTION_KEY); key_hint is the only key-derived value ever returned.",
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:332"
           },
           "kind": {
             "$ref": "#/components/schemas/ConnectionKind"
@@ -2199,6 +2227,7 @@
           "url",
           "config",
           "has_key",
+          "key_hint",
           "created_at",
           "updated_at"
         ],
@@ -2246,7 +2275,7 @@
       "CreateConnectionRequest": {
         "properties": {
           "config": {
-            "description": "Free-form provider/connector settings (vendor api_configs entry / ToolServerConnection.config). 400 when present and not a JSON object.",
+            "description": "Free-form provider/connector settings (vendor api_configs entry / ToolServerConnection.config). 400 when present and not a JSON object. Reserved keys: config.prefix (optional user-defined routing prefix, e.g. \"aliyun\") and config.name (optional display label).",
             "type": [
               "object",
               "null"
@@ -2254,12 +2283,12 @@
             "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/openai.py:1032; backend/open_webui/routers/ollama.py:236; backend/open_webui/routers/configs.py:333"
           },
           "key": {
-            "description": "Optional credential. Write-only: trimmed, SHA-256 hex hashed at rest, never returned. Empty string or null = no key.",
+            "description": "Optional credential. Write-only: trimmed; encrypted at rest (AES-256-GCM under DOKK_ENCRYPTION_KEY) into connections.key_ciphertext, with a SHA-256 hex key_hash retained for Open WebUI wire compatibility; never returned. Empty string or null = no key.",
             "type": [
               "string",
               "null"
             ],
-            "x-dokk-note": "Dokk deviation: vendor keeps connection keys plaintext in Config (openai.py:514, :534) and returns them in config reads; Dokk stores only connections.key_hash (sha256 hex, vendor API-key precedent models/users.py:966) and exposes has_key.",
+            "x-dokk-note": "Dokk deviation: vendor keeps connection keys plaintext in Config (openai.py:514, :534) and returns them in config reads; Dokk encrypts keys at rest (connections.key_ciphertext) and exposes only has_key + key_hint.",
             "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/openai.py:1030; backend/open_webui/routers/ollama.py:234; backend/open_webui/routers/configs.py:332"
           },
           "kind": {
@@ -2434,6 +2463,27 @@
         ],
         "type": "object",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:988-998"
+      },
+      "DiscoveredModel": {
+        "properties": {
+          "id": {
+            "description": "Upstream model id. Ollama ids carry the 'ollama:' prefix to match the native model convention.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Optional display name.",
+            "type": "string"
+          },
+          "owned_by": {
+            "description": "Optional owner (OpenAI /models).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "x-dokk-note": "Dokk-native flattened model row; carries no secret material."
       },
       "DokkUser": {
         "description": "Owned-server user row: Dokk subset of vendor UserModel (models/users.py:194-228) matching the Dokk users table columns. Omitted vendor fields without a Dokk column: username, profile_banner_image_url, bio, gender, date_of_birth, timezone, presence_state, status_emoji, status_message, status_expires_at, info, settings, oauth, scim, archived_by, last_active_at, updated_at, created_at.",
@@ -7354,7 +7404,7 @@
             "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:325-336"
           },
           "key": {
-            "description": "Omitted or null = unchanged. Empty string clears the stored key. Any non-empty value replaces the SHA-256 hash. Never returned.",
+            "description": "Omitted or null = unchanged. Empty string clears the stored key (key_hash/key_ciphertext/key_hint → NULL). Any non-empty value rotates the encrypted key and SHA-256 hash. Never returned.",
             "type": [
               "string",
               "null"
@@ -12023,6 +12073,55 @@
         "summary": "Get one connection the caller owns",
         "x-dokk-note": "Dokk-native; vendor has no per-connection lookup route.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/images.py:245-253 (ImageConnection); backend/open_webui/routers/configs.py:325-336 (ToolServerConnection)"
+      }
+    },
+    "/api/v1/connections/{id}/models": {
+      "get": {
+        "description": "Owned-server endpoint (AuthUser). Calls the upstream with the connection's decrypted key when one is stored (Bearer for openai) or without an Authorization header for keyless local endpoints (LM Studio, llama.cpp, vLLM), with a ~10s timeout: openai → GET {url}/models, ollama → GET {url}/api/tags. mcp/acp → 400 unsupported; upstream failure → 502. The key is never returned or logged. Results are capped (truncated=true when capped).",
+        "operationId": "listConnectionModels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/images/connections.py:106"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionModelsResponse"
+                }
+              }
+            },
+            "description": "Upstream models (no secret material)."
+          },
+          "400": {
+            "description": "Unsupported kind, or an openai connection with no stored key."
+          },
+          "401": {
+            "description": "Missing/invalid credential."
+          },
+          "404": {
+            "description": "Connection missing or owned by another user."
+          },
+          "502": {
+            "description": "Upstream unreachable or returned an unexpected response."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Discover the models offered by one of the caller's connections",
+        "x-dokk-note": "Dokk-native discovery surface; the vendor probes providers via POST /openai/verify (routers/openai.py:1028-1121) and POST /ollama/verify (routers/ollama.py:232-273) rather than listing models per connection."
       }
     },
     "/api/v1/connections/{id}/update": {
