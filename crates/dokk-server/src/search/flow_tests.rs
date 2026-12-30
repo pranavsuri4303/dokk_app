@@ -11,8 +11,11 @@ mod tests {
 
     use crate::error::ServerError;
     use crate::infra::search_mocks::{MockSearchMessage, MockSessionSearchStore};
+    use crate::infra::MockWorkspaceStore;
     use crate::knowledge::embedder::DeterministicEmbedder;
-    use crate::store::{SearchHit, SessionSearchStore};
+    use crate::store::{
+        SearchHit, SessionSearchStore, WorkspaceRecord, WorkspaceResourceRecord, WorkspaceStore,
+    };
 
     use super::super::service::{highlight_spans, SearchService, DEFAULT_LIMIT, MAX_LIMIT};
     use super::super::types::{SearchQuery, SearchResult, SearchScope};
@@ -41,6 +44,38 @@ mod tests {
             fields: None,
             limit: None,
         }
+    }
+
+    async fn workspace_with_sessions(
+        store: &MockWorkspaceStore,
+        owner: Uuid,
+        sessions: &[Uuid],
+    ) -> Uuid {
+        let id = Uuid::now_v7();
+        let now = Utc::now();
+        store
+            .create(
+                WorkspaceRecord {
+                    id,
+                    user_id: owner,
+                    title: "ws".into(),
+                    created_at: now,
+                    updated_at: now,
+                },
+                vec![WorkspaceResourceRecord {
+                    id: Uuid::now_v7(),
+                    workspace_id: id,
+                    path: "/work/ws".into(),
+                    is_main: true,
+                    position: 0,
+                }],
+            )
+            .await
+            .unwrap();
+        for session in sessions {
+            store.attach_session(id, *session).await.unwrap();
+        }
+        id
     }
 
     fn ids(result: &SearchResult) -> Vec<Uuid> {
@@ -350,6 +385,60 @@ mod tests {
         let unassociated = svc.search(Uuid::nil(), q).await.unwrap();
         assert!(unassociated.matches.is_empty());
         assert!(unassociated.complete);
+    }
+
+    #[tokio::test]
+    async fn workspaces_scope_filters_to_sessions_accounted_to_the_callers_workspaces() {
+        let owner = Uuid::now_v7();
+        let other = Uuid::now_v7();
+        let (s1, s2) = (Uuid::now_v7(), Uuid::now_v7());
+        let workspaces = Arc::new(MockWorkspaceStore::default());
+        let w1 = workspace_with_sessions(&workspaces, owner, &[s1]).await;
+        let w2 = workspace_with_sessions(&workspaces, owner, &[s2]).await;
+        let foreign = workspace_with_sessions(&workspaces, other, &[Uuid::now_v7()]).await;
+
+        let svc = SearchService::with_embedder(
+            Arc::new(MockSessionSearchStore::with_messages(vec![
+                message(s1, None, "user", "needle one", Utc::now()).for_user(owner),
+                message(s2, None, "user", "needle two", Utc::now()).for_user(owner),
+            ])),
+            Arc::new(DeterministicEmbedder),
+        )
+        .with_workspaces(workspaces.clone());
+
+        let mut q = query("needle");
+        q.scope = Some(SearchScope::Workspaces {
+            workspace_ids: Some(vec![w1]),
+        });
+        let scoped = svc.search(owner, q).await.unwrap();
+        assert_eq!(
+            scoped
+                .matches
+                .iter()
+                .map(|m| m.session_id)
+                .collect::<Vec<_>>(),
+            vec![s1]
+        );
+
+        // A foreign workspace id is ignored (never leaks its sessions); with
+        // no caller-owned workspace left in scope the result is empty.
+        let mut q = query("needle");
+        q.scope = Some(SearchScope::Workspaces {
+            workspace_ids: Some(vec![foreign]),
+        });
+        assert!(svc.search(owner, q).await.unwrap().matches.is_empty());
+
+        // Both caller workspaces widen the scope to both sessions.
+        let mut q = query("needle");
+        q.scope = Some(SearchScope::Workspaces {
+            workspace_ids: Some(vec![w1, w2]),
+        });
+        let both = svc.search(owner, q).await.unwrap();
+        assert_eq!(both.matches.len(), 2);
+        assert!(both
+            .matches
+            .iter()
+            .all(|m| m.session_id == s1 || m.session_id == s2));
     }
 
     #[tokio::test]

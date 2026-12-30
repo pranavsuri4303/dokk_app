@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use crate::error::ServerError;
 use crate::knowledge::embedder::{default_embedder, Embedder, DEFAULT_EMBED_MODEL};
-use crate::store::{NewMessageEmbedding, SearchHit, SessionSearchStore, EMBEDDING_DIM};
+use crate::store::{
+    NewMessageEmbedding, SearchHit, SessionSearchStore, WorkspaceStore, EMBEDDING_DIM,
+};
 
 use super::rank::merge_ranked;
 use super::types::{
@@ -38,6 +40,7 @@ const INDEXED_FIELDS: [&str; 3] = ["prompt", "response", "tool-result"];
 pub struct SearchService {
     store: Arc<dyn SessionSearchStore>,
     embedder: Arc<dyn Embedder>,
+    workspaces: Option<Arc<dyn WorkspaceStore>>,
 }
 
 impl SearchService {
@@ -46,12 +49,25 @@ impl SearchService {
         Self {
             store,
             embedder: default_embedder(),
+            workspaces: None,
         }
     }
 
     #[must_use]
     pub fn with_embedder(store: Arc<dyn SessionSearchStore>, embedder: Arc<dyn Embedder>) -> Self {
-        Self { store, embedder }
+        Self {
+            store,
+            embedder,
+            workspaces: None,
+        }
+    }
+
+    /// Attach the workspace store that resolves `workspaces` scope to the
+    /// sessions accounted to the caller's workspaces.
+    #[must_use]
+    pub fn with_workspaces(mut self, workspaces: Arc<dyn WorkspaceStore>) -> Self {
+        self.workspaces = Some(workspaces);
+        self
     }
 
     /// Run a hybrid session search over the live message table plus the
@@ -84,26 +100,7 @@ impl SearchService {
                 "limit must be between 1 and {MAX_LIMIT}"
             )));
         }
-        let fields = match query.fields.as_deref() {
-            None => None,
-            Some([]) => {
-                return Err(ServerError::InvalidRequest(
-                    "fields must not be empty".to_string(),
-                ))
-            }
-            Some(list) => {
-                let mut set = BTreeSet::new();
-                for field in list {
-                    if !CONTRACT_FIELDS.contains(&field.as_str()) {
-                        return Err(ServerError::InvalidRequest(format!(
-                            "invalid field: {field}"
-                        )));
-                    }
-                    set.insert(field.as_str());
-                }
-                Some(set)
-            }
-        };
+        let fields = Self::resolve_fields(query.fields.as_deref())?;
         let scope = query.scope.unwrap_or(SearchScope::Global);
         let session_filter = match &scope {
             SearchScope::Session { session_id: None } => {
@@ -121,10 +118,14 @@ impl SearchService {
             }
             SearchScope::Workspaces { .. } | SearchScope::Global => None,
         };
-        // No session↔workspace association exists yet, so none is in scope.
-        if matches!(&scope, SearchScope::Workspaces { .. }) {
-            return Ok(empty_result());
-        }
+        let workspace_filter = match &scope {
+            SearchScope::Workspaces { .. } => match self.workspace_sessions(user_id, &scope).await?
+            {
+                Some(allowed) if !allowed.is_empty() => Some(allowed),
+                _ => return Ok(empty_result()),
+            },
+            _ => None,
+        };
         let kind_filter: Option<Vec<&str>> = fields.as_ref().map(|set| {
             set.iter()
                 .copied()
@@ -135,7 +136,8 @@ impl SearchService {
             return Ok(empty_result());
         }
         // Over-fetch only when post-filters can drop hits, so the page is full.
-        let filtered = session_filter.is_some() || kind_filter.is_some();
+        let filtered =
+            session_filter.is_some() || kind_filter.is_some() || workspace_filter.is_some();
         let fetch_limit = if filtered { MAX_LIMIT + 1 } else { limit + 1 };
 
         let mut lexical = self.store.search(user_id, q, fetch_limit).await?;
@@ -153,6 +155,10 @@ impl SearchService {
         if let Some(kinds) = kind_filter.as_ref() {
             lexical.retain(|hit| kinds.contains(&hit.kind.as_str()));
         }
+        if let Some(allowed) = workspace_filter.as_ref() {
+            lexical.retain(|hit| allowed.contains(&hit.session_id));
+            semantic.retain(|hit| allowed.contains(&hit.session_id));
+        }
         let limit_usize = usize::try_from(limit).unwrap_or(usize::MAX);
         let (hits, has_more) = merge_ranked(lexical, semantic, limit_usize);
 
@@ -167,6 +173,52 @@ impl SearchService {
             complete,
             progress,
         })
+    }
+
+    fn resolve_fields(fields: Option<&[String]>) -> Result<Option<BTreeSet<&str>>, ServerError> {
+        match fields {
+            None => Ok(None),
+            Some([]) => Err(ServerError::InvalidRequest(
+                "fields must not be empty".to_string(),
+            )),
+            Some(list) => {
+                let mut set = BTreeSet::new();
+                for field in list {
+                    if !CONTRACT_FIELDS.contains(&field.as_str()) {
+                        return Err(ServerError::InvalidRequest(format!(
+                            "invalid field: {field}"
+                        )));
+                    }
+                    set.insert(field.as_str());
+                }
+                Ok(Some(set))
+            }
+        }
+    }
+
+    /// Sessions accounted to the caller-owned workspaces in a `workspaces`
+    /// scope. `None` when no workspace store is wired (treated as empty).
+    async fn workspace_sessions(
+        &self,
+        user_id: uuid::Uuid,
+        scope: &SearchScope,
+    ) -> Result<Option<BTreeSet<uuid::Uuid>>, ServerError> {
+        let SearchScope::Workspaces {
+            workspace_ids: Some(ids),
+        } = scope
+        else {
+            return Ok(None);
+        };
+        let Some(workspaces) = self.workspaces.as_ref() else {
+            return Ok(None);
+        };
+        let mut allowed = BTreeSet::new();
+        for id in ids {
+            if workspaces.get(*id, user_id).await?.is_some() {
+                allowed.extend(workspaces.list_session_ids(*id).await?);
+            }
+        }
+        Ok(Some(allowed))
     }
 
     /// Backfill the embedding index, then return semantic hits; never fails.

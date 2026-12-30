@@ -43,9 +43,9 @@ Server-side surfaces only; client/FFI/UI layers have not started.
 | approvals | ✅ | ✅ durable request/decide/cancel + realtime notices | -- | -- | -- | -- | ✅ approval card + decide |
 | acp | partial | ✅ ACP connector + demo agent + approval bridge + permission modes (v2; v1 fallback, real-agent quirks, registry, worktrees deferred) | -- | -- | -- | -- | ✅ tool-call + approval surface + mode selector |
 | mcp | ✅ | ✅ live stdio/HTTP client, status/reconnect, `mcp__<server>__<tool>` tools in the loop + capability-policy approval gating (boot reconcile pending) | -- | -- | -- | -- | -- |
-| workspaces | ✅ | ✅ CRUD/resources/rename/delete + `workspace_sessions` attach/list/detach (search workspace scope still empty) | -- | -- | -- | -- | -- |
+| workspaces | ✅ | ✅ CRUD/resources/rename/delete + `workspace_sessions` attach/list/detach | -- | -- | -- | -- | -- |
 | workspace-files | ✅ | ✅ read-only list/stat/text/raw/search with path confinement + caps | -- | -- | -- | -- | -- |
-| search | ✅ | ✅ hybrid lexical + pgvector semantic (`message_embeddings`, embedder backfill/coverage); workspace scope pending | -- | -- | -- | -- | -- |
+| search | ✅ | ✅ hybrid lexical + pgvector semantic (`message_embeddings`, embedder backfill/coverage); `workspaces` scope via `workspace_sessions` | -- | -- | -- | -- | -- |
 | compaction | ✅ | ✅ summarizer via aux/provider, token meter, shadow-history helper (loop wiring pending) | -- | -- | -- | -- | -- |
 | aux-models | ✅ | ✅ catalog/effort validation + resolve helper; compaction consumes the route (loop title/translation pending) | -- | -- | -- | -- | -- |
 | forge | ✅ | -- (Mac-local git lane not started) | -- | -- | -- | -- | -- |
