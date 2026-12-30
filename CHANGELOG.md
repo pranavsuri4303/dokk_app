@@ -16,6 +16,10 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 - Session search `workspaces` scope now filters to sessions accounted to the caller's workspaces (`workspace_sessions`)
 - Web Files inspector (U15–U18): lazy file tree, document preview (Markdown via `marked`+`dompurify`, paged text, images/PDF via blob URLs, CSV table), read-only code viewer (line numbers, wrap, copy, find, diff styling), clickable `path:line` file links in assistant/tool messages, desktop column + mobile sheet
 - Apple A-FILES: `WorkspaceFilesResource` in `dokk-client` + MockTransport tests, flat `DokkWorkspaceFile*` UniFFI records + `DokkController` methods, SwiftUI `WorkspaceFilesView`/`FilePreviewView` + bridge/mock + chat toolbar sheet
+- Server `workspace-changes` domain (S14): owner-checked read-only git changes list (branch/head/status/numstat) and per-file unified diff with path/ref confinement, caps and honest non-git handling
+- Web Diff tab (U10) in the Files inspector: changed-file list with status/add/del counts, unified diff viewer, untracked toggle, error/empty states
+- Sessions client + FFI: `SessionsResource::list_events` (wire tests) and flat `DokkSessionEvent`/`DokkSessionEventsPage` `list_session_events` replacing the R6 stub
+- Tailnet deploy track (R3/R4-tailnet): `dokk-deploy` helper (checksum, backup, atomic swap, health + rollback), host provisioning script, secret bootstrap, backup systemd timer, `release.yml` `deploy-server` job for stable tags, ops docs
 - ACP external-agent connector (stdio JSON-RPC, approval bridge, demo agent) + permission modes
 - T3-inspired web sidebar, approval cards, tool-call rows, permission-mode selector
 - Version tooling (`scripts/version.py`, `make version-check`) + tag-driven release workflow

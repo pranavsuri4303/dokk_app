@@ -311,3 +311,28 @@ lead's sessions domain; integrated on `feat/wave-a-engines`:
 - **Next:** S14/U10 diffs (`workspace-changes`), R3/R4 tailnet deploy, FFI
   binding regeneration + Swift verification on a machine with the iOS SDK,
   web event-log replay UI, MCP boot reconcile.
+
+## 15. W-C status (2026-12-30)
+
+- **Sessions client + FFI** — `SessionsResource::list_events` (wire tests) and
+  flat `DokkSessionEvent`/`DokkSessionEventsPage` + `list_session_events`
+  replace the R6 stubs; wire coverage `sessions 1/1/1/0`.
+- **S14/U10 workspace-changes + Diff tab** — owner-checked read-only git
+  changes list + per-file diff (`numstat`, 2 MiB diff cap, 2000-file cap, 10 s
+  timeout, path/ref confinement, non-git root honest); web Changes/Diff tab
+  in the Files inspector. Contract slice adds 3 schemas / 2 operations (27
+  slices, 202 schemas, 275 operations). Client/FFI for workspace-changes still
+  pending.
+- **R3/R4 tailnet deploy** — deploy helper, provisioning script, secret
+  bootstrap, backup timer, `release.yml` `deploy-server` job (stable tags,
+  self-hosted `dokk-deploy` runner, production environment), ops/release docs.
+  Operator-run steps remain (sudo provisioning on rocket-server, 1Password,
+  runner registration, reviewer env, staging/rollback drill); no live host
+  access from the dev box.
+- **Apple verified** — Xcode 26.6 installed; `make ffi` rebuilt the XCFramework
+  + bindings; `swift build` OK (DokkMac + DokkiOS); `swift test` 50 tests / 11
+  suites green (includes `WorkspaceFilesModel` + `WorkspaceFilePreviewModel`).
+  Machine note: `xcode-select` still points at CommandLineTools, so builds use
+  `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` until the operator
+  runs `sudo xcode-select -s ...`; SwiftPM needs full-access sandbox for its
+  nested compiler sandboxes/caches.

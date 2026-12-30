@@ -32,6 +32,7 @@ REQUIRED_CARDS = [
     REPO / "docs/agents/mcp.md",
     REPO / "docs/agents/workspaces.md",
     REPO / "docs/agents/workspace-files.md",
+    REPO / "docs/agents/workspace-changes.md",
     REPO / "docs/agents/search.md",
     REPO / "docs/agents/compaction.md",
     REPO / "docs/agents/aux-models.md",
