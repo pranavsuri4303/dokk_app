@@ -92,6 +92,70 @@ export interface ModelListItem {
     name: string;
 }
 
+/** `GET /api/v1/models/create` request body (models.json `ModelForm` subset the server accepts). */
+export interface CreateModelRequest {
+    id: string;
+    name: string;
+    base_model_id?: string;
+    meta?: Record<string, unknown>;
+    params?: Record<string, unknown>;
+    is_active?: boolean;
+}
+
+/**
+ * Per-user provider connections (connections.json). Wire fields are snake_case
+ * to match the OWUI-shaped contract; keys are write-only and never echoed.
+ */
+export type ConnectionKind = "openai" | "ollama" | "mcp" | "acp";
+
+/** Free-form connection config; `name` (label) and `prefix` are the reserved keys the UI uses. */
+export interface ConnectionConfig {
+    name?: string;
+    prefix?: string;
+    [key: string]: unknown;
+}
+
+/** `ConnectionResponse` — never carries `key`, `key_hash`, or secret material. */
+export interface ConnectionResponse {
+    id: string;
+    user_id: string;
+    kind: ConnectionKind;
+    url: string;
+    config: ConnectionConfig | null;
+    has_key: boolean;
+    key_hint: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+/** `POST /api/v1/connections` body; `key` is write-only. */
+export interface CreateConnectionRequest {
+    kind: ConnectionKind;
+    url: string;
+    key?: string | null;
+    config?: ConnectionConfig | null;
+}
+
+/** `POST /api/v1/connections/{id}/update` body; omitted/null fields are unchanged. */
+export interface UpdateConnectionRequest {
+    url?: string | null;
+    key?: string | null;
+    config?: ConnectionConfig | null;
+}
+
+/** One discovered upstream model (connections.json `DiscoveredModel`). */
+export interface DiscoveredModel {
+    id: string;
+    name?: string;
+    owned_by?: string;
+}
+
+/** `GET /api/v1/connections/{id}/models` response envelope. */
+export interface ConnectionModelsResponse {
+    models: DiscoveredModel[];
+    truncated?: boolean;
+}
+
 export interface CompletionMessage {
     role: "user" | "assistant" | "system";
     content: string;

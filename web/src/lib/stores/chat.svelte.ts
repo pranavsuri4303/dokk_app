@@ -4,12 +4,7 @@ import { flattenHistory, getChat } from "../api/chatsApi";
 import { listModels } from "../api/modelsApi";
 import { citationFromSource, toolNameFromItem } from "../api/realtimeDecode";
 import type { RealtimeEvent } from "../api/realtimeDecode";
-import type {
-    AppMessage,
-    CompletionChunk,
-    CompletionMessage,
-    ModelSummary,
-} from "../api/types";
+import type { AppMessage, CompletionMessage, ModelSummary } from "../api/types";
 import { randomUuidV4 } from "../util/ids";
 import { auth } from "./auth.svelte";
 import { chatList } from "./chatList.svelte";
@@ -25,6 +20,9 @@ interface RunCompletionArgs {
     history: CompletionMessage[];
     controller: AbortController;
 }
+
+/** Hard cap on a single completion so `streaming` can never hang. */
+const STREAM_TIMEOUT_MS = 120_000;
 
 class ChatStore {
     activeChatId = $state<string | null>(null);
@@ -46,6 +44,7 @@ class ChatStore {
     private conversationEpoch = 0;
     private sendEpoch = 0;
     private activeKnownChatIds: Set<string> | null = null;
+    private streamTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor() {
         realtime.subscribe((event) => this.handleRealtimeEvent(event));
@@ -188,6 +187,11 @@ class ChatStore {
         this.activeKnownChatIds = new Set(
             chatList.chats.map((chat) => chat.id),
         );
+        this.clearStreamTimer();
+        this.streamTimer = setTimeout(
+            () => this.onStreamTimeout(token),
+            STREAM_TIMEOUT_MS,
+        );
         void this.runCompletion({
             token,
             assistantId,
@@ -215,6 +219,7 @@ class ChatStore {
         this.sendController?.abort();
         this.sendController = null;
         this.activeKnownChatIds = null;
+        this.clearStreamTimer();
         if (this.assistantId) this.markMessageDone(this.assistantId);
         this.assistantId = null;
         this.streaming = false;
@@ -253,12 +258,11 @@ class ChatStore {
                 void response.body?.cancel().catch(() => undefined);
                 return;
             }
-            if (useSocket) {
-                // Socket events are authoritative; drain the REST body.
-                void response.body?.cancel().catch(() => undefined);
-            } else {
-                await this.consumeSse(response, assistantId, token);
-            }
+            // Always drain the SSE body: it now carries the server-assigned
+            // chat_id/title so a brand-new chat is adopted deterministically
+            // even when socket events are lost or delayed. Socket deltas stay
+            // the content source when a socket is connected (`appendDeltas`).
+            await this.consumeSse(response, assistantId, token, !useSocket);
         } catch (error) {
             if (isAbortError(error) || this.sendToken !== token) return;
             if (error instanceof ApiError && error.status === 401) {
@@ -273,8 +277,11 @@ class ChatStore {
         response: Response,
         assistantId: string,
         token: string,
+        appendDeltas: boolean,
     ): Promise<void> {
         const body = response.body;
+        let sseChatId: string | null = null;
+        let sseTitle: string | null = null;
         if (!body) {
             if (this.sendToken === token)
                 this.finishStream(this.activeChatId ?? "", null, token);
@@ -302,9 +309,23 @@ class ChatStore {
                         break;
                     }
                     try {
-                        const parsed = JSON.parse(payload) as CompletionChunk;
-                        const delta = parsed.choices?.[0]?.delta?.content ?? "";
-                        if (delta && this.sendToken === token) {
+                        const parsed = JSON.parse(payload) as Record<
+                            string,
+                            unknown
+                        >;
+                        if (
+                            typeof parsed.chat_id === "string" &&
+                            parsed.chat_id
+                        ) {
+                            sseChatId = parsed.chat_id;
+                        }
+                        if (typeof parsed.title === "string" && parsed.title) {
+                            sseTitle = parsed.title;
+                        }
+                        const choices = parsed.choices as
+                            Array<{ delta?: { content?: string } }> | undefined;
+                        const delta = choices?.[0]?.delta?.content ?? "";
+                        if (appendDeltas && delta && this.sendToken === token) {
                             this.appendToAssistant(assistantId, delta);
                         }
                     } catch {
@@ -326,7 +347,11 @@ class ChatStore {
             reader.releaseLock();
         }
         if (this.sendToken !== token) return;
-        this.finishStream(this.activeChatId ?? "", null, token);
+        this.finishStream(
+            sseChatId ?? this.activeChatId ?? "",
+            sseTitle,
+            token,
+        );
     }
 
     private handleRealtimeEvent(event: RealtimeEvent): void {
@@ -430,6 +455,7 @@ class ChatStore {
         this.sendToken = null;
         this.sendController = null;
         this.assistantId = null;
+        this.clearStreamTimer();
 
         let adoptedChatId = chatId;
         let refreshList = true;
@@ -462,6 +488,7 @@ class ChatStore {
         this.sendController?.abort();
         this.sendController = null;
         this.activeKnownChatIds = null;
+        this.clearStreamTimer();
         this.streaming = false;
         this.error = message || "The response failed.";
     }
@@ -470,21 +497,29 @@ class ChatStore {
         knownChatIds: Set<string>,
         epoch: number,
     ): Promise<void> {
-        await chatList.load();
-        if (
-            this.conversationEpoch !== epoch ||
-            this.activeChatId !== null ||
-            this.streaming
-        ) {
-            return;
-        }
-        const created = chatList.chats.find(
-            (chat) => !knownChatIds.has(chat.id),
-        );
-        if (created) {
-            this.activeChatId = created.id;
-            this.title = created.title;
-            void realtime.joinChat(created.id).catch(() => undefined);
+        // The new chat may not be committed yet when the terminal frame lands,
+        // so retry the list diff briefly before giving up on adoption.
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            await chatList.load();
+            if (
+                this.conversationEpoch !== epoch ||
+                this.activeChatId !== null ||
+                this.streaming
+            ) {
+                return;
+            }
+            const created = chatList.chats.find(
+                (chat) => !knownChatIds.has(chat.id),
+            );
+            if (created) {
+                this.activeChatId = created.id;
+                this.title = created.title;
+                void realtime.joinChat(created.id).catch(() => undefined);
+                return;
+            }
+            if (attempt < 2) {
+                await new Promise((resolve) => setTimeout(resolve, 250));
+            }
         }
     }
 
@@ -533,6 +568,19 @@ class ChatStore {
             this.messages.find((message) => message.id === messageId)
                 ?.content ?? null
         );
+    }
+
+    private clearStreamTimer(): void {
+        if (this.streamTimer !== null) {
+            clearTimeout(this.streamTimer);
+            this.streamTimer = null;
+        }
+    }
+
+    /** Watchdog: finalize a stalled send so `streaming` never sticks. */
+    private onStreamTimeout(token: string): void {
+        if (this.sendToken !== token) return;
+        this.finishStream(this.activeChatId ?? "", null, token);
     }
 }
 

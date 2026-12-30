@@ -5,11 +5,12 @@
   import SidebarItem from '../molecules/SidebarItem.svelte';
   import SearchField from '../molecules/SearchField.svelte';
   import { sidebar } from '$stores/sidebar.svelte';
+  import { relativeTime } from '$lib/util/time';
 
   type ChatItem = {
     id: string;
     title: string;
-    updatedAt?: string;
+    updatedAtSec?: number;
   };
 
   let {
@@ -22,7 +23,8 @@
     chatsError = null,
     onretrychats,
     userName = '',
-    onsignout
+    onsignout,
+    onsettings
   }: {
     chats?: ChatItem[];
     activeChatId?: string;
@@ -34,6 +36,7 @@
     onretrychats?: () => void;
     userName?: string;
     onsignout?: () => void;
+    onsettings?: () => void;
   } = $props();
 
   let searchValue = $state('');
@@ -138,6 +141,9 @@
           <SidebarItem
             label={chat.title}
             icon={sidebar.expanded ? undefined : 'chat'}
+            meta={sidebar.expanded && chat.updatedAtSec
+              ? relativeTime(chat.updatedAtSec)
+              : ''}
             active={chat.id === activeChatId}
             muted={!sidebar.expanded}
             onclick={() => onselectchat?.(chat.id)}
@@ -147,7 +153,12 @@
     </section>
 
     <section class="dokk-sidebar__footer">
-      <SidebarItem label="Settings" icon="settings" muted={!sidebar.expanded} />
+      <SidebarItem
+        label="Providers"
+        icon="settings"
+        muted={!sidebar.expanded}
+        onclick={() => onsettings?.()}
+      />
       <SidebarItem
         label={userName || 'User'}
         icon="user"
@@ -426,7 +437,8 @@
   }
 
   .dokk-sidebar[data-expanded='false'] :global(.dokk-sidebar-item__label),
-  .dokk-sidebar[data-expanded='false'] :global(.dokk-sidebar-item__badge) {
+  .dokk-sidebar[data-expanded='false'] :global(.dokk-sidebar-item__badge),
+  .dokk-sidebar[data-expanded='false'] :global(.dokk-sidebar-item__meta) {
     position: absolute;
     width: 1px;
     height: 1px;

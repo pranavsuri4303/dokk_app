@@ -7,8 +7,10 @@
   import ChatBubble from '../molecules/ChatBubble.svelte';
   import Composer from '../molecules/Composer.svelte';
   import EmptyState from '../molecules/EmptyState.svelte';
+  import Markdown from '../molecules/Markdown.svelte';
   import Select from '../molecules/Select.svelte';
   import FilePathText from '../files/FilePathText.svelte';
+  import { parseFileTokens } from '$lib/files/kind';
   import type { AppMessage, ApprovalView, ModelSummary } from '$lib/api/types';
 
   type ChatViewStatus = 'ready' | 'loading' | 'error';
@@ -32,6 +34,7 @@
     onstop,
     onretry,
     onretrymodels,
+    onopenproviders,
     onapprove,
     onreject,
     onpermissionmodechange,
@@ -56,6 +59,7 @@
     onstop: () => void;
     onretry: () => void;
     onretrymodels?: () => void;
+    onopenproviders?: () => void;
     onapprove?: (id: string) => void;
     onreject?: (id: string) => void;
     onpermissionmodechange?: (mode: string) => void;
@@ -90,6 +94,10 @@
     }
   }
 
+  function hasFileReference(text: string): boolean {
+    return parseFileTokens(text).some((segment) => segment.type === 'link');
+  }
+
   const modelOptions = $derived(
     models.map((model) => ({
       value: model.id,
@@ -110,7 +118,7 @@
     <h1 id="dokk-chat-title" class="dokk-chat__title">{title || 'New chat'}</h1>
     <div class="dokk-chat__controls">
       <div class="dokk-chat__model">
-        {#if modelsError}
+        {#if modelsError && models.length === 0}
           <span class="dokk-chat__model-error" role="alert">Models unavailable</span>
           {#if onretrymodels}
             <Button variant="ghost" size="sm" onclick={onretrymodels}>Retry</Button>
@@ -118,15 +126,28 @@
         {:else if modelsLoading && models.length === 0}
           <Spinner size="sm" />
           <span class="sr-only">Loading models</span>
+        {:else if models.length === 0}
+          <span class="dokk-chat__model-hint" role="status">No models</span>
+          {#if onopenproviders}
+            <Button variant="ghost" size="sm" onclick={onopenproviders}>
+              Providers
+            </Button>
+          {/if}
+          {#if onretrymodels}
+            <Button variant="ghost" size="sm" onclick={onretrymodels}>Refresh</Button>
+          {/if}
         {:else}
           <Select
             value={selectedModelId}
             options={modelOptions}
             placeholder="Model"
-            disabled={streaming || models.length === 0}
+            disabled={streaming}
             ariaLabel="Model"
             onchange={onmodelchange}
           />
+          {#if modelsError}
+            <span class="dokk-chat__model-error" role="alert">Models unavailable</span>
+          {/if}
         {/if}
       </div>
       {#if onpermissionmodechange}
@@ -183,6 +204,14 @@
               {#if message.content}
                 {#if bubbleRole(message.role) === 'user'}
                   {message.content}
+                {:else if message.role === 'assistant' && message.done}
+                  {#if hasFileReference(message.content)}
+                    <FilePathText text={message.content} {onopenfile} />
+                  {:else}
+                    <Markdown text={message.content} />
+                  {/if}
+                {:else if message.role === 'assistant'}
+                  <span class="dokk-chat__streaming">{message.content}</span>
                 {:else}
                   <FilePathText text={message.content} {onopenfile} />
                 {/if}
@@ -277,6 +306,11 @@
     color: var(--dokk-color-danger-400);
   }
 
+  .dokk-chat__model-hint {
+    font: var(--dokk-style-caption);
+    color: var(--dokk-semantic-onSurfaceMuted);
+  }
+
   .dokk-chat__body {
     flex: 1;
     min-height: 0;
@@ -325,6 +359,10 @@
     align-items: center;
     gap: var(--dokk-spacing-sm);
     color: var(--dokk-semantic-onSurfaceSecondary);
+  }
+
+  .dokk-chat__streaming {
+    white-space: pre-wrap;
   }
 
   .dokk-chat__state {

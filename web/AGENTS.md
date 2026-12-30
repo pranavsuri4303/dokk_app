@@ -16,6 +16,10 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 - `src/lib/stores/workspaceChanges.svelte.ts` — Changes/Diff panel state
 - `src/lib/api/workspaceFilesApi.ts` — S13 workspace-files REST client
 - `src/lib/api/workspaceChangesApi.ts` — S14 workspace-changes REST client
+- `src/lib/api/connectionsApi.ts` — per-user provider-connections REST client (keys write-only)
+- `src/lib/stores/connections.svelte.ts` — Providers settings state (list, create/edit/delete, model discovery, add-to-models)
+- `src/lib/components/settings/` — Providers panel (`ProvidersPanel` + `ConnectionForm` + `ModelPickerList`); opened from the sidebar/gear and the empty-models hint
+- `src/lib/providers/catalog.ts` — `PROVIDER_PRESETS` (import only; do not delete)
 - `src/routes/gallery/+page.svelte` — component and variant viewing page
 - `src/lib/stores/theme.svelte.ts` — five dark themes via `data-theme`
 - `design/generated/tokens.css`
@@ -34,12 +38,15 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 
 - Same-origin proxy to the owned server. Do not log secrets.
 - `session_id` on completions is the socket sid when a socket exists.
+- Completion SSE frames carry `chat_id` (and `title` when set) so a brand-new chat is adopted deterministically from the terminal frame — never rely on a socket `done` event alone; socket deltas remain the content source when connected.
 - Tokens from `tokens.css` only. Missing token → design-system.
 - Icons from `Icon.svelte` and the generated Lucide catalog only.
 - Dark is the default (`html.dark`). Theme ids: `zinc` (default), `graphite`, `slate`, `ember`, `tide`.
 - Interactive overlays use Bits UI, styled with the same scoped `dokk-*` CSS as the other components.
 - Follow `.agents/skills/dokk-ui/SKILL.md`.
 - Chat history is a DAG; flatten before rendering a thread.
+- Provider keys are write-only: sent once on create/rotate, `""` clears; only `has_key`/`key_hint` are ever returned and the key is never retained in the store.
+- Added discovered models use `${prefix}:${discoveredId}` (OpenAI-compatible) or the discovered `ollama:<name>` id (Ollama) as both `id` and `base_model_id`, with `meta.connection_id` set to the connection id.
 - Files panel Markdown preview uses the approved `marked` + `dompurify` deps only (dynamically imported, output sanitized). No CodeMirror/pdf.js/xterm this cut.
 
 ## Gates

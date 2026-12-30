@@ -6,7 +6,7 @@
   type ChatItem = {
     id: string;
     title: string;
-    updatedAt?: string;
+    updatedAtSec?: number;
   };
 
   let {
@@ -20,6 +20,7 @@
     onretrychats,
     userName = '',
     onsignout,
+    onsettings,
     children
   }: {
     chats?: ChatItem[];
@@ -32,6 +33,7 @@
     onretrychats?: () => void;
     userName?: string;
     onsignout?: () => void;
+    onsettings?: () => void;
     children?: import('svelte').Snippet;
   } = $props();
 </script>
@@ -48,6 +50,7 @@
     {onretrychats}
     {userName}
     {onsignout}
+    {onsettings}
   />
 
   <main class="dokk-shell__main">

@@ -9,6 +9,7 @@
     muted = false,
     href = '',
     badge = '',
+    meta = '',
     onclick
   }: {
     label: string;
@@ -17,6 +18,7 @@
     muted?: boolean;
     href?: string;
     badge?: string;
+    meta?: string;
     onclick?: (e: MouseEvent) => void;
   } = $props();
 </script>
@@ -38,6 +40,9 @@
       </span>
     {/if}
     <span class="dokk-sidebar-item__label">{label}</span>
+    {#if meta}
+      <span class="dokk-sidebar-item__meta">{meta}</span>
+    {/if}
     {#if badge}
       <span class="dokk-sidebar-item__badge">{badge}</span>
     {/if}
@@ -59,6 +64,9 @@
       </span>
     {/if}
     <span class="dokk-sidebar-item__label">{label}</span>
+    {#if meta}
+      <span class="dokk-sidebar-item__meta">{meta}</span>
+    {/if}
     {#if badge}
       <span class="dokk-sidebar-item__badge">{badge}</span>
     {/if}
@@ -126,5 +134,11 @@
     background: var(--dokk-semantic-surfaceContainerHigh);
     padding: 1px 6px;
     border-radius: var(--dokk-radius-pill);
+  }
+
+  .dokk-sidebar-item__meta {
+    flex-shrink: 0;
+    font: var(--dokk-style-caption);
+    color: var(--dokk-comp-sidebar-item-fg-muted);
   }
 </style>

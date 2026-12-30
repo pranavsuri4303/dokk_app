@@ -18,12 +18,35 @@
 
   let draft = $state('');
 
+  function textarea(): HTMLTextAreaElement | null {
+    if (typeof document === 'undefined') return null;
+    return document.getElementById('dokk-composer-input') as HTMLTextAreaElement | null;
+  }
+
+  function autoGrow() {
+    const el = textarea();
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }
+
+  function resetHeight() {
+    const el = textarea();
+    if (!el) return;
+    el.style.height = '';
+  }
+
   function submit() {
     if (streaming || disabled) return;
     const text = draft.trim();
     if (!text) return;
     draft = '';
+    resetHeight();
     onsend(text);
+  }
+
+  function handleInput() {
+    autoGrow();
   }
 
   function handleSubmit(event: SubmitEvent) {
@@ -52,6 +75,7 @@
       {placeholder}
       disabled={disabled || streaming}
       rows={2}
+      oninput={handleInput}
       onkeydown={handleKeydown}
     />
     <div class="dokk-composer__actions">
@@ -77,6 +101,7 @@
       {/if}
     </div>
   </div>
+  <p class="dokk-composer__hint">Enter to send · Shift+Enter for a new line</p>
 </form>
 
 <style>
@@ -116,5 +141,13 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--dokk-spacing-sm);
+  }
+
+  .dokk-composer__hint {
+    margin: var(--dokk-spacing-xs) auto 0;
+    max-width: var(--dokk-layout-content-maxWidth);
+    font: var(--dokk-style-caption);
+    color: var(--dokk-semantic-onSurfaceMuted);
+    text-align: right;
   }
 </style>
