@@ -233,3 +233,26 @@ or later `dokk-protocol`; new artifacts use DSH-inspired `workspace-files` /
 `DokkWorkspaceFile*`; README/architecture drop OWUI branding while vendor
 citations + legal notices stay. Wave placement: S13 after S3; U15–U18 in W-C
 (U15/U16 first); A-FILES + S14 in W-D.
+
+## 13. W-A status (2026-12-30)
+
+Landed in `feat/wave-a-engines` (subagent quota interrupted the lanes; the
+integrator completed/verified the wiring):
+
+- **S1/S2 MCP** — live stdio + streamable-HTTP client, per-server runtime with
+  reconnect/backoff + status union, `mcp__<server>__<tool>` tools registered in
+  the agent loop (lazy mount before a turn). Open: MCP tool approval gating,
+  boot-time reconcile, atomic generation swap, per-user runtime isolation.
+- **S3 workspace↔session** — `workspace_sessions` (migration 0009),
+  attach/list/detach + ownership negatives, `GET /workspaces/{id}/sessions`.
+- **S4 search** — `message_embeddings` (migration 0008) + embedder backfill,
+  hybrid lexical/semantic ranking, best-effort fallback. Open: workspaces scope
+  join.
+- **S5 compaction** — model summarizer via aux/provider, chars/4 token meter,
+  range derivation, `shadow_history` helper. Open: loop wiring of the shadow
+  history.
+- **S6 aux** — catalog + per-model effort validation + `resolve` helper.
+
+Next: TD-8 `dokk-owui` → `dokk-client` rename + README cleanup, session-event
+HTTP read path, AgentBackend/capability-registry seams, contract→client types,
+then file-viewer slices (S13/U15–U18/A-FILES).

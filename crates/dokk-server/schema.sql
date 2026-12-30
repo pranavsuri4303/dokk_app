@@ -307,6 +307,22 @@ CREATE TABLE public.mcp_servers (
 );
 
 --
+-- Name: message_embeddings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.message_embeddings (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    message_id uuid NOT NULL,
+    chat_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    kind text NOT NULL,
+    content text NOT NULL,
+    model text DEFAULT 'all-minilm'::text NOT NULL,
+    embedding public.vector(384) NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: messages; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -524,6 +540,33 @@ CREATE TABLE public.workspace_resources (
 );
 
 --
+-- Name: workspace_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.workspace_sessions (
+    seq bigint NOT NULL,
+    workspace_id uuid NOT NULL,
+    session_id uuid NOT NULL
+);
+
+--
+-- Name: workspace_sessions_seq_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.workspace_sessions_seq_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: workspace_sessions_seq_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.workspace_sessions_seq_seq OWNED BY public.workspace_sessions.seq;
+
+--
 -- Name: workspaces; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -534,6 +577,12 @@ CREATE TABLE public.workspaces (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
+--
+-- Name: workspace_sessions seq; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspace_sessions ALTER COLUMN seq SET DEFAULT nextval('public.workspace_sessions_seq_seq'::regclass);
 
 --
 -- Name: _sqlx_migrations _sqlx_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -697,6 +746,20 @@ ALTER TABLE ONLY public.mcp_servers
     ADD CONSTRAINT mcp_servers_pkey PRIMARY KEY (id);
 
 --
+-- Name: message_embeddings message_embeddings_message_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.message_embeddings
+    ADD CONSTRAINT message_embeddings_message_id_key UNIQUE (message_id);
+
+--
+-- Name: message_embeddings message_embeddings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.message_embeddings
+    ADD CONSTRAINT message_embeddings_pkey PRIMARY KEY (id);
+
+--
 -- Name: messages messages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -828,6 +891,20 @@ ALTER TABLE ONLY public.group_members
 
 ALTER TABLE ONLY public.workspace_resources
     ADD CONSTRAINT workspace_resources_pkey PRIMARY KEY (id);
+
+--
+-- Name: workspace_sessions workspace_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspace_sessions
+    ADD CONSTRAINT workspace_sessions_pkey PRIMARY KEY (seq);
+
+--
+-- Name: workspace_sessions workspace_sessions_session_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspace_sessions
+    ADD CONSTRAINT workspace_sessions_session_id_key UNIQUE (session_id);
 
 --
 -- Name: workspaces workspaces_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -993,6 +1070,24 @@ CREATE INDEX ix_knowledge_user_id ON public.knowledge USING btree (user_id);
 CREATE INDEX ix_mcp_servers_user ON public.mcp_servers USING btree (user_id);
 
 --
+-- Name: ix_message_embeddings_chat; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_message_embeddings_chat ON public.message_embeddings USING btree (chat_id);
+
+--
+-- Name: ix_message_embeddings_embedding; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_message_embeddings_embedding ON public.message_embeddings USING hnsw (embedding public.vector_cosine_ops);
+
+--
+-- Name: ix_message_embeddings_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_message_embeddings_user ON public.message_embeddings USING btree (user_id);
+
+--
 -- Name: ix_messages_chat_created; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1117,6 +1212,12 @@ CREATE INDEX ix_tool_servers_user_id ON public.tool_servers USING btree (user_id
 --
 
 CREATE INDEX ix_workspace_resources_workspace ON public.workspace_resources USING btree (workspace_id);
+
+--
+-- Name: ix_workspace_sessions_workspace; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_workspace_sessions_workspace ON public.workspace_sessions USING btree (workspace_id);
 
 --
 -- Name: ix_workspaces_user; Type: INDEX; Schema: public; Owner: -
@@ -1346,6 +1447,27 @@ ALTER TABLE ONLY public.mcp_servers
     ADD CONSTRAINT mcp_servers_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
+-- Name: message_embeddings message_embeddings_chat_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.message_embeddings
+    ADD CONSTRAINT message_embeddings_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES public.chats(id) ON DELETE CASCADE;
+
+--
+-- Name: message_embeddings message_embeddings_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.message_embeddings
+    ADD CONSTRAINT message_embeddings_message_id_fkey FOREIGN KEY (message_id) REFERENCES public.messages(id) ON DELETE CASCADE;
+
+--
+-- Name: message_embeddings message_embeddings_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.message_embeddings
+    ADD CONSTRAINT message_embeddings_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
 -- Name: messages messages_chat_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1491,6 +1613,20 @@ ALTER TABLE ONLY public.tool_servers
 
 ALTER TABLE ONLY public.workspace_resources
     ADD CONSTRAINT workspace_resources_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id) ON DELETE CASCADE;
+
+--
+-- Name: workspace_sessions workspace_sessions_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspace_sessions
+    ADD CONSTRAINT workspace_sessions_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.chats(id) ON DELETE CASCADE;
+
+--
+-- Name: workspace_sessions workspace_sessions_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspace_sessions
+    ADD CONSTRAINT workspace_sessions_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id) ON DELETE CASCADE;
 
 --
 -- Name: workspaces workspaces_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -

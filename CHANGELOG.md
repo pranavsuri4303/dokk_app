@@ -7,6 +7,13 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 ## [Unreleased]
 
 ### Added
+- ACP external-agent connector (stdio JSON-RPC, approval bridge, demo agent) + permission modes
+- T3-inspired web sidebar, approval cards, tool-call rows, permission-mode selector
+- Version tooling (`scripts/version.py`, `make version-check`) + tag-driven release workflow
+- Live MCP client (stdio + streamable-HTTP), runtime status/reconnect, `mcp__<server>__<tool>` tools in the agent loop
+- Hybrid session search: trigram lexical + pgvector semantic (`message_embeddings`, embedder backfill/progress)
+- Compaction summarizer + token meter + shadow-history helper; aux-model catalog/effort validation + resolve
+- Workspace session accounting (`workspace_sessions`) + `GET /workspaces/{id}/sessions`
 - Per-domain API contract slices with vendor citations + `make contract` aggregator
 - Release machinery: parallel platform builds, manifest + checksums (`make release`)
 - CI: wasm32 readiness, Swift build/test, secret scan, branch policy, token grep

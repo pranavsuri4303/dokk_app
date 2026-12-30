@@ -41,11 +41,11 @@ Server-side surfaces only; client/FFI/UI layers have not started.
 | agent | ✅ | ✅ loop/tools/RAG + session-event log | -- | -- | -- | -- | -- |
 | approvals | ✅ | ✅ durable request/decide/cancel + realtime notices | -- | -- | -- | -- | ✅ approval card + decide |
 | acp | partial | ✅ ACP connector + demo agent + approval bridge + permission modes (v2; v1 fallback, real-agent quirks, registry, worktrees deferred) | -- | -- | -- | -- | ✅ tool-call + approval surface + mode selector |
-| mcp | ✅ | partial — registry/status; live client + tool discovery pending | -- | -- | -- | -- | -- |
-| workspaces | ✅ | partial — CRUD/resources; session listing empty until association | -- | -- | -- | -- | -- |
-| search | ✅ | partial — lexical trigram FTS; pgvector semantic pending | -- | -- | -- | -- | -- |
-| compaction | ✅ | partial — placeholder summary/record; summarizer + shadow replacement pending | -- | -- | -- | -- | -- |
-| aux-models | ✅ | partial — routing over prefs/shared config; catalog validation pending | -- | -- | -- | -- | -- |
+| mcp | ✅ | ✅ live stdio/HTTP client, status/reconnect, `mcp__<server>__<tool>` tools in the loop (tool-approval gating + boot reconcile pending) | -- | -- | -- | -- | -- |
+| workspaces | ✅ | ✅ CRUD/resources/rename/delete + `workspace_sessions` attach/list/detach (search workspace scope still empty) | -- | -- | -- | -- | -- |
+| search | ✅ | ✅ hybrid lexical + pgvector semantic (`message_embeddings`, embedder backfill/coverage); workspace scope pending | -- | -- | -- | -- | -- |
+| compaction | ✅ | ✅ summarizer via aux/provider, token meter, shadow-history helper (loop wiring pending) | -- | -- | -- | -- | -- |
+| aux-models | ✅ | ✅ catalog/effort validation + resolve helper; compaction consumes the route (loop title/translation pending) | -- | -- | -- | -- | -- |
 | forge | ✅ | -- (Mac-local git lane not started) | -- | -- | -- | -- | -- |
 
 ## Still stub on the client
