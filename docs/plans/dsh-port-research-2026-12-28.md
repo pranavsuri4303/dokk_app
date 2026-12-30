@@ -211,6 +211,34 @@ unresolved).
 controls as tool-loop/approval invariants now; treat NOCA controllers as an optional
 later provider for remote or sandboxed targets.
 
+### 1.8 T3 Code — provider-agnostic control plane (best-of synthesis)
+
+T3 Code ([t3.codes](https://t3.codes), MIT) is a **control plane, not a harness**: it
+drives external ACP agents (Claude Code, Codex, Grok Build, OpenCode, Antigravity,
+Kiro, Pi, Muse Code, fx, GitHub Copilot, or any [ACP](https://agentclientprotocol.com)
+agent) through one interface across desktop / web / iOS / Android, with a host-vs-clients
+split and remote-first access (T3 Connect over LAN/Tailscale). Adopt these, mapped to Dokk:
+
+1. **ACP connectors** — extend Dokk's `Provider` seam to drive external ACP agents
+   alongside direct LLM providers (OpenAI/Ollama) and the native loop; a new `connections`
+   kind `acp` (registry agent or a local command like `dsh --profile acp`).
+2. **Model picker** — provider→model→options, models auto-reported by the backend,
+   custom models, queued mid-thread switching, per-provider/per-model remembered options.
+3. **Native mobile remote-control** — Dokk's iOS/Android app becomes a full remote
+   (approve steps, review PRs, steer threads, browse files, git, terminal, diffs) over a
+   pairing/Tailscale link to the server.
+4. **Devices** — control iOS simulators / Android emulators (computer-use on mobile
+   targets, complementing desktop CUA).
+5. **Source-control + secrets connectors** — GitHub/GitLab/Forgejo/Bitbucket/Azure
+   DevOps/Linear/Jira and 1Password references (extends `forge` + credentials).
+6. **Permission modes** — Supervised / Auto-accept edits / Auto / Full access per thread
+   (already covered by durable approvals + NOCA controls + sandbox modes).
+
+**Synthesis:** Dokk keeps its server-owned loop (DSH) + security controls (NOCA), and
+adds T3's provider-agnostic connectors, model picker, native mobile remote-control, and
+device control. The loop stays Dokk-owned; external ACP agents are *additional backends*
+behind the same seam, not a replacement for it.
+
 ---
 
 ## 2. UI & design-system porting pipeline
