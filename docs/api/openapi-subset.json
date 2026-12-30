@@ -968,7 +968,7 @@
             "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:24-25 (defaultModel); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:31-32 (AuxiliaryTaskPreference.model); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:224-245 (select)"
           },
           "reasoningEffort": {
-            "description": "Effort policy or override: `lowest` uses the least effort the selected model supports, `inherit` permits the shared auxiliary effort, and any other value is a model-advertised effort id (adapter `info.reasoning.efforts`) rejected before dispatch when unsupported.",
+            "description": "Effort policy or override: `lowest` uses the least effort the selected model supports, `inherit` permits the shared auxiliary effort, and any other value is a model-advertised effort id (adapter `info.reasoning.efforts`) rejected before dispatch when unsupported. Dokk reads per-model advertised efforts from `meta.reasoning.efforts` (ascending preference order) when present on the model row, else provider defaults `low`/`medium`/`high` for openai/ollama and none for demo/acp; `lowest` resolves to the first advertised effort and a model with no advertised effort resolves to no concrete effort.",
             "examples": [
               "lowest",
               "inherit"
@@ -1035,7 +1035,7 @@
             "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:31-32 (AuxiliaryTaskPreference.model); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/slot.ts:18-27 (Config.model); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:227-232 (select)"
           },
           "reasoningEffort": {
-            "description": "Override the effort for this task only; omitted inherits the task's declared policy.",
+            "description": "Override the effort for this task only; omitted inherits the task's declared policy. On save, explicit ids are validated per selected model and `lowest`/`inherit` are always accepted; symbolic `primary`/`auxiliary`/omitted routes are validated against the known shared target or the canonical `low`/`medium`/`high` set, and the concrete per-model effort falls back to the task policy at dispatch.",
             "minLength": 1,
             "type": "string",
             "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/types.ts:33 (reasoningEffort); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/slot.ts:21-27 (Config.reasoningEffort); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/preference.ts:10-11 (reasoningEffort)"
@@ -2036,7 +2036,11 @@
           },
           "model": {
             "description": "Model that wrote the summary; DSH logs the summarize call's model in the `compaction/summary` event so which model wrote a summary has a durable answer.",
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-dokk-note": "Dokk resolves the summarizer via the `compaction` aux-model route and the configured provider catalog; null records the deterministic non-destructive fallback checkpoint when no summarizer is configured or the call fails.",
             "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:64-70 (model); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/types.ts:44-47 (summarizationModel)"
           },
           "omittedSeqs": {
@@ -2065,7 +2069,11 @@
               "start",
               "end"
             ],
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-dokk-note": "Dokk derives the span as the inclusive 0-based surface-position interval {start, end} covering the shadowed messages; null when the session had nothing to shadow.",
             "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:128-136 (shadowedRange)"
           },
           "summary": {
@@ -2076,6 +2084,7 @@
           "tokenCount": {
             "description": "Estimated token count of the shadowed (replaced) content — DSH's `shadowedTokenCount`.",
             "type": "integer",
+            "x-dokk-note": "Dokk estimates shadowed tokens with a characters/4 heuristic over the rendered text (role plus content) of the replaced messages.",
             "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:61 (shadowedTokenCount); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:139-140 (shadowedTokenCount)"
           }
         },
@@ -2121,14 +2130,15 @@
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/config.py:190-200 (get_all); :174-188 (get_namespace)"
       },
       "ConnectionKind": {
-        "description": "Connector kind. openai and ollama are model-provider connectors; mcp is a tool-server connector (vendor ToolServerConnection.type 'mcp' at routers/configs.py:328).",
+        "description": "Connector kind. openai and ollama are model-provider connectors; mcp is a tool-server connector (vendor ToolServerConnection.type 'mcp' at routers/configs.py:328); acp is a Dokk-native external-agent connector (a local ACP command: executable + literal args + display name in config, or an ACP registry entry).",
         "enum": [
           "openai",
           "ollama",
-          "mcp"
+          "mcp",
+          "acp"
         ],
         "type": "string",
-        "x-dokk-note": "Dokk's connections.kind CHECK restricts the set to openai|ollama|mcp (migration 0001). The vendor 'openapi' tool-server type is not a Dokk connection kind.",
+        "x-dokk-note": "Dokk's connections.kind CHECK restricts the set to openai|ollama|mcp|acp (migration 0007). acp is Dokk-native (no OWUI counterpart) and is modeled on the ACP 'local ACP command' provider from T3 Code (agentclientprotocol.com); the vendor 'openapi' tool-server type is not a Dokk connection kind.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:328; backend/open_webui/routers/openai.py:506-515; backend/open_webui/routers/ollama.py:275-289"
       },
       "ConnectionResponse": {
@@ -5298,7 +5308,7 @@
         ],
         "type": "object",
         "x-dokk-note": "undocumented — do not rely: object, created, connection_type, preset, pipe, provider, loaded, router, action_ids, filter_ids — they exist on some branches (cited ranges) but are outside the contract.",
-        "x-needs-human": "A12 models-shape: the interim contract (docs/api/openapi-subset.json components.Model) lists base_model_id as a TOP-LEVEL field of /api/v1/models items. Vendor source places it under `info` (utils/models.py:224, :279/:288; top-level base_model_id only exists on /api/v1/models/list & /model ModelAccessResponse items, models/models.py:228). Dokk code already reads info.base_model_id (crates/dokk-owui/src/resources.rs:22-31). Integrator must reconcile before Phase 0.6 merge.",
+        "x-needs-human": "A12 models-shape: the interim contract (docs/api/openapi-subset.json components.Model) lists base_model_id as a TOP-LEVEL field of /api/v1/models items. Vendor source places it under `info` (utils/models.py:224, :279/:288; top-level base_model_id only exists on /api/v1/models/list & /model ModelAccessResponse items, models/models.py:228). Dokk code already reads info.base_model_id (crates/dokk-client/src/resources.rs:22-31). Integrator must reconcile before Phase 0.6 merge.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/models.py:82-89 (get_all_base_models = function + openai + ollama dicts), :171-184 (router models: {id, name, info:{meta}, object, created, owned_by:'router', router:true}), :214-246 (override merge: model['name']=custom name, model['info']=custom_model.model_dump() at :224 — base_model_id lives INSIDE info), :253-293 (preset models: {id, name, object:'model', created, owned_by, connection_type, preset:true, [pipe, provider, loaded], info, action_ids, filter_ids})"
       },
       "ModelMeta": {
@@ -5599,7 +5609,7 @@
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:2504-2513"
       },
       "PinModel": {
-        "description": "Vendor PinModel (models/pins.py:28-33). UNIT WARNING: created_at is epoch NANOSECONDS — the pydantic field carries the comment '# timestamp in epoch nanoseconds' (:33) and the writer uses time.time_ns() (:60); it is NEVER overwritten after insert. This is a THIRD unit in the contract family (chats rows/commands: seconds; nested chat.timestamp: milliseconds; pins: nanoseconds) — dokk-owui must convert once, explicitly, with a unit test, exactly like rule 1's seconds/milliseconds split.",
+        "description": "Vendor PinModel (models/pins.py:28-33). UNIT WARNING: created_at is epoch NANOSECONDS — the pydantic field carries the comment '# timestamp in epoch nanoseconds' (:33) and the writer uses time.time_ns() (:60); it is NEVER overwritten after insert. This is a THIRD unit in the contract family (chats rows/commands: seconds; nested chat.timestamp: milliseconds; pins: nanoseconds) — dokk-client must convert once, explicitly, with a unit test, exactly like rule 1's seconds/milliseconds split.",
         "properties": {
           "created_at": {
             "description": "Epoch NANOSECONDS (time.time_ns() at insert; :33 comment). Divide by 1_000_000 for seconds. Sort key of GET (ascending, :116).",
@@ -6556,6 +6566,76 @@
         "type": "object",
         "x-dokk-note": "These observed events map 1:1 to rows in the owned server's `session_events` table, while the DAG `messages` table stays the chat-threading source and the turn loop itself is server-side (R8).",
         "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:83-89 (turn flow); dsh@0.4.0-rc.1 docs/architecture.md:125-133 (session log); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent)"
+      },
+      "SessionEventView": {
+        "description": "One durable session-log row as read by a client: identity, per-session monotonic sequence, the writer-defined event kind, the opaque JSON payload, and the append timestamp. Mirrors the `session_events` table columns (`id`, `session_id`, `seq`, `kind`, `payload`, `created_at`).",
+        "properties": {
+          "createdAt": {
+            "description": "ISO 8601 UTC timestamp when the event row was appended.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "Event row id (uuid v7).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Writer-defined event kind, e.g. `tool/call`, `tool/result`, `approval/request`, `approval/decided`.",
+            "type": "string"
+          },
+          "payload": {
+            "description": "Opaque JSON payload for the event kind (for example the tool-call batch or tool result)."
+          },
+          "seq": {
+            "description": "Per-session monotonic sequence assigned by the log adapter; the cursor for `after_seq`.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sessionId": {
+            "description": "Session (chat) id this event belongs to.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sessionId",
+          "seq",
+          "kind",
+          "payload",
+          "createdAt"
+        ],
+        "type": "object",
+        "x-dokk-note": "Event kinds and payloads are owned by the writing domains (agent loop, ACP runtime, approvals); this view is a lossless projection of the stored row, not a discriminated union yet.",
+        "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:125-133 (session log); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent envelope)"
+      },
+      "SessionEventsView": {
+        "description": "One cursor page of a session's append-only event log. `events` is ordered by ascending `seq`; `nextSeq` is the cursor for the next read — the last returned event's seq, or the supplied `after_seq` when the page is empty, or null when the session has no events and no cursor was supplied.",
+        "properties": {
+          "events": {
+            "description": "Events with `seq > after_seq`, ascending.",
+            "items": {
+              "$ref": "#/components/schemas/SessionEventView"
+            },
+            "type": "array"
+          },
+          "nextSeq": {
+            "description": "Cursor for the next `after_seq` read (last returned seq, or the supplied cursor on an empty page); null when the session has no events yet.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "events",
+          "nextSeq"
+        ],
+        "type": "object"
       },
       "SetBannersForm": {
         "properties": {
@@ -8401,6 +8481,248 @@
         "x-dokk-note": "Dokk names DSH's `WorkspaceView.workspaceId` as `id` and folds the default environment into the row so one read renders a project.",
         "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:180-212 (Workspace); dsh@0.4.0-rc.1 packages/workspace/workspace/src/spec.ts:42-54 (workspaceRecord); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:28-47 (WorkspaceView)"
       },
+      "WorkspaceFileEntry": {
+        "description": "One directory entry. Symlinks are never followed: a symlink is reported as `file` with no `size`.",
+        "properties": {
+          "hidden": {
+            "description": "True when the name is dot-prefixed.",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "Entry kind; symlinks report `file`.",
+            "enum": [
+              "file",
+              "directory"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Base name.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Workspace-relative POSIX path (relative to the containing root).",
+            "type": "string"
+          },
+          "size": {
+            "description": "Byte length, present only for regular files.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "kind",
+          "hidden"
+        ],
+        "type": "object",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/types.ts:10-40 (DirectoryEntry)"
+      },
+      "WorkspaceFileSearchMatch": {
+        "description": "One search match.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "file",
+              "directory"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Base name.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Workspace-relative POSIX path.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/types.ts:60-80 (SearchMatch)"
+      },
+      "WorkspaceFileStat": {
+        "description": "File or directory metadata read model.",
+        "properties": {
+          "absolutePath": {
+            "description": "Resolved physical absolute path.",
+            "type": "string"
+          },
+          "bytes": {
+            "description": "Byte length, present only for files.",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "file",
+              "directory"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "Workspace-relative POSIX path (relative to the containing root).",
+            "type": "string"
+          },
+          "version": {
+            "description": "Deterministic signature `{mtime_millis}-{bytes}` (0 for directories).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "absolutePath",
+          "kind",
+          "version"
+        ],
+        "type": "object",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:80-110 (stat)"
+      },
+      "WorkspaceFileText": {
+        "description": "One paged text window plus the file's stat facts.",
+        "properties": {
+          "absolutePath": {
+            "description": "Resolved physical absolute path.",
+            "type": "string"
+          },
+          "bytes": {
+            "description": "File byte length.",
+            "type": "integer"
+          },
+          "eof": {
+            "description": "True only when the file's last line is included in this page.",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "file"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "description": "Number of lines in this page.",
+            "type": "integer"
+          },
+          "offset": {
+            "description": "1-based first line of this page.",
+            "type": "integer"
+          },
+          "path": {
+            "description": "Workspace-relative POSIX path.",
+            "type": "string"
+          },
+          "text": {
+            "description": "The page text, lines joined by `\\n`, no trailing newline.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Deterministic signature `{mtime_millis}-{bytes}`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "absolutePath",
+          "kind",
+          "bytes",
+          "version",
+          "offset",
+          "lines",
+          "text",
+          "eof"
+        ],
+        "type": "object",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:130-170 (readText)"
+      },
+      "WorkspaceFilesListing": {
+        "description": "One-level directory listing, entries sorted by name.",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceFileEntry"
+            },
+            "type": "array"
+          },
+          "incomplete": {
+            "description": "True when `respectIgnore` was requested and could not be honored (no gitignore parser).",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "Workspace-relative POSIX path of the listed directory (empty string for the main root).",
+            "type": "string"
+          },
+          "truncated": {
+            "description": "True when more than 2000 entries qualified.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "entries",
+          "truncated",
+          "incomplete"
+        ],
+        "type": "object",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:20-60 (list)"
+      },
+      "WorkspaceFilesSearchRequest": {
+        "description": "Bounded name/path search request body.",
+        "properties": {
+          "excludedPaths": {
+            "description": "Workspace-relative prefixes to skip, including their subtrees.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "includeHidden": {
+            "description": "Include dot-prefixed entries. Default false.",
+            "type": "boolean"
+          },
+          "query": {
+            "description": "Case-insensitive substring matched against name and relative path; must not be blank.",
+            "type": "string"
+          },
+          "respectGitignore": {
+            "description": "Request honoring `.gitignore`; best-effort, sets `incomplete: true`. Default false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:230-280 (search)"
+      },
+      "WorkspaceFilesSearchResult": {
+        "description": "Bounded search result, matches sorted by path.",
+        "properties": {
+          "incomplete": {
+            "description": "True when `respectGitignore` was requested and could not be honored.",
+            "type": "boolean"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceFileSearchMatch"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "description": "True when a walk bound (500 dirs / 5000 files / 200 matches) was hit.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "matches",
+          "truncated",
+          "incomplete"
+        ],
+        "type": "object",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:230-280 (search)"
+      },
       "WorkspacePermissions": {
         "properties": {
           "knowledge": {
@@ -8474,7 +8796,7 @@
     }
   },
   "info": {
-    "description": "GENERATED by scripts/gen-contract.py from per-domain slices at docs/api/domains/*.json — DO NOT EDIT BY HAND. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3). Source slices: 24 domain files.",
+    "description": "GENERATED by scripts/gen-contract.py from per-domain slices at docs/api/domains/*.json — DO NOT EDIT BY HAND. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3). Source slices: 26 domain files.",
     "title": "Dokk — Open WebUI v0.14.3 API contract (generated)",
     "version": "0.14.3-subset.2",
     "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
@@ -8578,7 +8900,7 @@
         },
         "x-dokk-note": {
           "date": "2026-12-23",
-          "observation": "dokk verify (Lane 1.6 live suite, 2026-12-23) against rocket-server.falcon-lydian.ts.net:8443 (OWUI v0.14.3, PKCE session): the REST SSE stream_try_collect() on the new-chat path (parent_id:null, chat_id omitted, session_id omitted) returns ZERO chunks in 30 seconds. The dokk ask command also shows no text deltas ('tool-only or empty response') but the server persists the assistant reply (observed 2026-12-23, TD-4: server persisted DOKK-LIVE-OK but CLI printed no deltas). This confirms the socket-authoritative contract: REST SSE on the new-chat path produces no delta-carrying chunks. The socket round-trip probe (session_id=sid) is SKIPped in this run because the realtime feature is not enabled in dokk-cli — add `features = [\"realtime\"]` to the dokk-owui dep for the socket comparison. Conclusion: text deltas on the new-chat path require the socket.io transport; REST SSE is either empty or carries non-delta frames only.",
+          "observation": "dokk verify (Lane 1.6 live suite, 2026-12-23) against rocket-server.falcon-lydian.ts.net:8443 (OWUI v0.14.3, PKCE session): the REST SSE stream_try_collect() on the new-chat path (parent_id:null, chat_id omitted, session_id omitted) returns ZERO chunks in 30 seconds. The dokk ask command also shows no text deltas ('tool-only or empty response') but the server persists the assistant reply (observed 2026-12-23, TD-4: server persisted DOKK-LIVE-OK but CLI printed no deltas). This confirms the socket-authoritative contract: REST SSE on the new-chat path produces no delta-carrying chunks. The socket round-trip probe (session_id=sid) is SKIPped in this run because the realtime feature is not enabled in dokk-cli — add `features = [\"realtime\"]` to the dokk-client dep for the socket comparison. Conclusion: text deltas on the new-chat path require the socket.io transport; REST SSE is either empty or carries non-delta frames only.",
           "resolution": "2026-12-23 integrator live capture (dokk verify, probe fixed in 0144d51: observe past REST SSE close, 90s socket window): socket-deltas PASS — 20 events, 16 delta chars, exact reply 'SOCKET-TEST-PASS' over /ws/socket.io while REST SSE carried 0 chunks on the SAME new-chat request. Conclusion: on the vendor-native new-chat path text deltas route EXCLUSIVELY via socket.io; REST SSE is silent (server still persists the reply). Socket-first streaming (rule 2/3) is the correct client architecture; REST-only consumers cannot show new-chat text (CLI ask follow-up tracked as TD-6).",
           "server": "rocket-server.falcon-lydian.ts.net:8443 (OWUI v0.14.3, vendor dd63cdd5)",
           "summary": "2026-12-23 Lane 1.6 live evidence: TD-4 REST SSE delta visibility confirmed.",
@@ -9556,7 +9878,7 @@
     },
     "/api/v1/aux-models/{task}": {
       "put": {
-        "description": "Sets the route override for one task (`model` and/or `reasoningEffort`; omitted fields follow the task's declared policy). DSH's independent preference row registers a live `{model, reasoningEffort}` pair for the task, and the next operation samples it once per call through the task's slot; `resolve()` returns the captured route plus an effort policy, and an unsupported effort for the selected model is rejected before dispatch (`UNSUPPORTED_REASONING_EFFORT`). `compaction` routes the compaction summarizer; per DSH it uses its own summarizer route, not the generic auxiliary slot.",
+        "description": "Sets the route override for one task (`model` and/or `reasoningEffort`; omitted fields follow the task's declared policy). DSH's independent preference row registers a live `{model, reasoningEffort}` pair for the task, and the next operation samples it once per call through the task's slot; `resolve()` returns the captured route plus an effort policy, and an unsupported effort for the selected model is rejected before dispatch (`UNSUPPORTED_REASONING_EFFORT`). `compaction` routes the compaction summarizer; per DSH it uses its own summarizer route, not the generic auxiliary slot. Dokk validation on this route: exact routes must resolve in the caller's available catalog (404 otherwise); explicit efforts must be supported by the selected model (400 `UNSUPPORTED_REASONING_EFFORT`), with symbolic `primary`/`auxiliary`/omitted routes checked against the deterministically known shared target when there is one, else the canonical `low`/`medium`/`high` set. The response is the stored effective route; per-model effort fallback is applied by the resolver at dispatch.",
         "operationId": "setAuxModelRoute",
         "parameters": [
           {
@@ -9592,13 +9914,13 @@
             "description": "Effective route for the task after applying the override."
           },
           "400": {
-            "description": "Task id is not one of AuxModelTask, or the requested reasoning effort is not supported by the selected model (DSH rejects an unsupported effort before dispatch, `UNSUPPORTED_REASONING_EFFORT`, auxiliary-model/src/index.ts:79-89)."
+            "description": "Task id is not one of AuxModelTask, or the requested reasoning effort is not supported by the selected model (DSH rejects an unsupported effort before dispatch, `UNSUPPORTED_REASONING_EFFORT`, auxiliary-model/src/index.ts:79-89). Dokk returns 400 for any task id outside AuxModelTask, for empty provider/model or effort fields, and for an explicit effort the selected model does not advertise (or that is outside the canonical set on a symbolic route)."
           },
           "401": {
             "description": "Missing or invalid bearer credential."
           },
           "404": {
-            "description": "Task id is not registered as an auxiliary task on this server."
+            "description": "Dokk: the exact `{provider, model}` route does not resolve to an available model — global models plus models owned by the caller; models owned by other users are excluded so their ids are not leaked. Every declared AuxModelTask is registered on this server, so task ids outside the enum are 400, not 404."
           },
           "422": {
             "description": "Malformed JSON body or wrong value type (axum Json rejection)."
@@ -9610,7 +9932,7 @@
           }
         ],
         "summary": "Set one auxiliary task's model/effort route",
-        "x-dokk-note": "Dokk-native PUT mapping of DSH's independent `auxiliary-model-<task>` preference row; the response is the effective route after applying the override. The live provider catalog check (candidate availability via `isModelInCatalog` and per-model `reasoningEffort` support rejected with `UNSUPPORTED_REASONING_EFFORT`) is a later lane; this wave resolves routing without contacting a provider.",
+        "x-dokk-note": "Dokk-native PUT mapping of DSH's independent `auxiliary-model-<task>` preference row; the response is the effective route after applying the override. The catalog check is local to the owned server's model table (global plus caller-owned models; no provider call, no network): an exact route outside that catalog is 404 and an unsupported explicit effort is 400 (`UNSUPPORTED_REASONING_EFFORT`). A live provider `isModelInCatalog` check against adapter listings remains a later lane; `meta.reasoning.efforts` on a model row is the per-model effort override this slice reads.",
         "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:46-93 (AuxiliarySelection / capture); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:132 (bindSlot); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:190-194 (registerPreference); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:224-245 (select); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/slot.ts:17-39 (Config / apply); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:36-45 (Config)"
       },
       "x-dokk-note": "Dokk-native per-task settings route on the owned server; DSH persists the same override in the task's `auxiliary-model-<task>` preference row."
@@ -14354,7 +14676,7 @@
           }
         ],
         "summary": "List knowledge bases visible to the user (page of 30)",
-        "x-needs-human": "A12 knowledge-double-slash: Dokk sets KNOWLEDGE_PATH = '/api/v1/knowledge/' (crates/dokk-owui/src/resources.rs:18-20) and the transport joins it onto a base URL that ends in '/'. Vendor registers exactly '/api/v1/knowledge/' (prefix + '/' route) — no route exists for '/api/v1/knowledge' (no-slash) or '/api/v1/knowledge//' (double-slash); both depend on Starlette redirect_slashes (on by default; main.py:611-619 does not disable it) or on Tailscale-serve path normalization, neither of which is asserted by vendor source. Verify LIVE in Lane 1.6: (1) GET /api/v1/knowledge → expect 307→'/api/v1/knowledge/'; (2) GET /api/v1/knowledge// → expect 404, confirm the proxy does not silently rewrite; (3) reqwest preserves Authorization across the 307. Until then Dokk MUST request the exact registered '/api/v1/knowledge/' form.",
+        "x-needs-human": "A12 knowledge-double-slash: Dokk sets KNOWLEDGE_PATH = '/api/v1/knowledge/' (crates/dokk-client/src/resources.rs:18-20) and the transport joins it onto a base URL that ends in '/'. Vendor registers exactly '/api/v1/knowledge/' (prefix + '/' route) — no route exists for '/api/v1/knowledge' (no-slash) or '/api/v1/knowledge//' (double-slash); both depend on Starlette redirect_slashes (on by default; main.py:611-619 does not disable it) or on Tailscale-serve path normalization, neither of which is asserted by vendor source. Verify LIVE in Lane 1.6: (1) GET /api/v1/knowledge → expect 307→'/api/v1/knowledge/'; (2) GET /api/v1/knowledge// → expect 404, confirm the proxy does not silently rewrite; (3) reqwest preserves Authorization across the 307. Until then Dokk MUST request the exact registered '/api/v1/knowledge/' form.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/knowledge.py:176-225 (get_knowledge_bases, @router.get('/')); PAGE_ITEM_COUNT=30 at :65; response_model=KnowledgeAccessListResponse at :176; group/user scoping :190-194; write_access computation :213-220"
       }
     },
@@ -19070,6 +19392,66 @@
       },
       "x-dokk-note": "Dokk-native session-scoped read route on the owned server; DSH reconstructs the same facts from durable `compaction/*` session events."
     },
+    "/api/v1/sessions/{id}/events": {
+      "get": {
+        "description": "Owned-server endpoint. Returns the caller-owned session's durable events with `seq > after_seq` in ascending `seq` order, plus the `nextSeq` cursor for the following read. `seq` is per-session and monotonic starting at 0, assigned by the log adapter; callers never set it. Omitting `after_seq` starts from the first event. A negative cursor is rejected with 400; an unknown session or one owned by another user is 404. The events are the append-only facts the server writes while a turn runs (native provider loop or ACP session), so a reconnecting client can rebuild tool-call history and approval decisions from the same log. This route is read-only and never writes, mutates, or deletes events.",
+        "operationId": "listSessionEvents",
+        "parameters": [
+          {
+            "description": "Session id (the Dokk chat id).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "x-dokk-note": "Dokk server session id is the chat id; `session_id` is never fabricated (rule 3)."
+          },
+          {
+            "description": "Exclusive cursor: return only events with `seq > after_seq`. Omit to read from the first event (seq 0). Use `nextSeq` from the previous page as the next cursor; when no events have been written yet, `nextSeq` is null and the next read should omit the cursor.",
+            "in": "query",
+            "name": "after_seq",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "x-dokk-note": "The cursor is monotonic per session, so a client that missed realtime frames can replay everything after the last seq it applied."
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionEventsView"
+                }
+              }
+            },
+            "description": "One cursor page of the session's durable events, ascending by `seq`, plus the next cursor."
+          },
+          "400": {
+            "description": "Invalid cursor: `after_seq` is negative or not an integer."
+          },
+          "401": {
+            "description": "Missing or invalid Dokk session credential."
+          },
+          "404": {
+            "description": "The session does not exist or is not owned by the caller."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List a session's durable event log after a cursor",
+        "x-dokk-note": "Dokk adds this HTTP read path over the durable `session_events` table; DSH reconstructs session history from its in-process session log/events rather than exposing a dedicated list route.",
+        "x-source": "dsh@0.4.0-rc.1 docs/architecture.md:125-133 (session log); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:499-506 (SessionEvent); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:357-386 (tool/call, tool/result)"
+      }
+    },
     "/api/v1/tools/": {
       "get": {
         "description": "VENDOR REFERENCE ONLY (mined for R3 completeness; not implemented on the owned server in this lane). Vendor merges local Python tools (skipped when ENABLE_TOOLS is off, :121) with OpenAPI (:162-205) and MCP (:208-248) tool-server rows synthesized from the global tool_server.connections config; non-admins only see rows they can access (:250-260). Each MCP row id is `server:mcp:{info.id}` (:223); name is info.name or 'MCP Tool Server' (:231); meta carries description (:233) and optional profile_image_url (:234); timestamps are synthesized int(time.time()) seconds (:236-237); `authenticated` appears only for oauth_2.1* auth types (:239-244) and auth_type='system_oauth' only when the SSO session expired (:157-160). Owned-server implementation belongs to the agentic-loop lane (rule 3: server-side MCP); until then Dokk talks to the vendor route on rocket-server.",
@@ -21254,6 +21636,350 @@
         "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-controller/src/commands.ts:78-93 (rename); dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:146-148 (setTitle); dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:220-225 (setTitle); dsh@0.4.0-rc.1 packages/api/workspace-controller/src/types.ts:106-115 (WorkspaceRenameRequest)"
       }
     },
+    "/api/v1/workspaces/{id}/file/raw": {
+      "get": {
+        "description": "Read a window of raw bytes from a regular file. The complete file must be at most 32 MiB (`too-large` otherwise). The response is `application/octet-stream` with a `Content-Length` header equal to the returned byte count.",
+        "operationId": "readWorkspaceFileRaw",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "0-based byte offset. Default 0; must be non-negative.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Byte length. Default 2 MiB, capped at 2 MiB.",
+            "in": "query",
+            "name": "length",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Raw bytes."
+          },
+          "400": {
+            "description": "`bad-request` (missing path, negative offset or length), `too-large`, or `not-regular-file`."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "403": {
+            "description": "`outside-workspace`: escape or final-symlink rejection."
+          },
+          "404": {
+            "description": "`not-found`: unknown workspace id, or the file does not exist."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Raw byte window",
+        "x-dokk-note": "`offset` is a 0-based byte offset (default 0); `length` defaults to and caps at 2 MiB. A window past EOF returns fewer (or zero) bytes, never an error. Content is `application/octet-stream` with `Content-Length`; content is never logged.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:180-215 (readBytes)"
+      }
+    },
+    "/api/v1/workspaces/{id}/file/stat": {
+      "get": {
+        "description": "Return metadata for one file or directory. A final symlink is rejected even when it points inside a root; directory symlinks in the middle of the path are followed only when their target stays inside a root.",
+        "operationId": "statWorkspaceFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace-relative or absolute path of the entry.",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceFileStat"
+                }
+              }
+            },
+            "description": "The entry's metadata."
+          },
+          "400": {
+            "description": "`bad-request` (missing `path`) or a malformed query."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "403": {
+            "description": "`outside-workspace`: escape or final-symlink rejection."
+          },
+          "404": {
+            "description": "`not-found`: unknown workspace id, or the entry does not exist."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "File or directory metadata",
+        "x-dokk-note": "`version` is the deterministic signature `{mtime_millis}-{bytes}` (0 for directories); `bytes` is present only for files.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:80-110 (stat)"
+      }
+    },
+    "/api/v1/workspaces/{id}/file/text": {
+      "get": {
+        "description": "Read one page of a UTF-8 text file. Lines are split on `\\n` and joined without a trailing newline; `lines` counts the returned lines, `eof` is true only when the file's last line is included, and an `offset` past the end returns empty text with `eof: true`.",
+        "operationId": "readWorkspaceFileText",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1-based first line. Default 1; must be at least 1.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Maximum lines. Default 5000, capped at 5000.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceFileText"
+                }
+              }
+            },
+            "description": "The page plus the file's stat facts."
+          },
+          "400": {
+            "description": "`bad-request` (missing path, offset < 1, limit < 1), `too-large`, `not-text`, or `not-regular-file`."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "403": {
+            "description": "`outside-workspace`: escape or final-symlink rejection."
+          },
+          "404": {
+            "description": "`not-found`: unknown workspace id, or the file does not exist."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Paged UTF-8 text window",
+        "x-dokk-note": "`offset` is a 1-based line number (default 1); `limit` defaults to and caps at 5000 lines; a page caps at 2 MiB of text. Files larger than 32 MiB are refused (`too-large`); a NUL byte or non-UTF-8 content is `not-text`.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:130-170 (readText)"
+      }
+    },
+    "/api/v1/workspaces/{id}/files": {
+      "get": {
+        "description": "List the direct children of one directory inside the workspace's roots. Entries are never followed through symlinks: a symlink is reported as `file` with no `size`. Hidden (dot-prefixed) entries are omitted unless `hidden=true`, and the built-in ignore directories are always skipped. When more than 2000 entries qualify, only 2000 are returned and `truncated` is true.",
+        "operationId": "listWorkspaceFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Directory to list, workspace-relative to the main root or an absolute path inside a root. Defaults to the main root.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Include dot-prefixed entries. Default false.",
+            "in": "query",
+            "name": "hidden",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Request honoring `.gitignore`; best-effort, sets `incomplete: true`. Default false.",
+            "in": "query",
+            "name": "respectIgnore",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceFilesListing"
+                }
+              }
+            },
+            "description": "The directory listing."
+          },
+          "400": {
+            "description": "`not-directory` (path is not a directory) or a malformed query."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "403": {
+            "description": "`outside-workspace`: the path escapes the workspace's roots (traversal, absolute outside, or symlink escape)."
+          },
+          "404": {
+            "description": "`not-found`: unknown workspace id, or the directory does not exist."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One-level directory listing",
+        "x-dokk-note": "Dokk returns entries sorted by name and skips the built-in ignore directories (`.git`, `node_modules`, `dist`, `build`, `target`, `.next`) by default; `respectIgnore` is best-effort (no gitignore parser is added), so requesting it sets `incomplete: true`.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:20-60 (list); dsh@0.4.0-rc.1 packages/api/workspace-files/src/types.ts:10-40 (DirectoryEntry)"
+      }
+    },
+    "/api/v1/workspaces/{id}/files/search": {
+      "post": {
+        "description": "Walk the workspace's roots and return entries whose name or workspace-relative path contains the query (case-insensitive). A blank query is `bad-request`. `excludedPaths` are workspace-relative prefixes that are skipped (including their subtrees). Hidden entries are skipped unless `includeHidden` is true.",
+        "operationId": "searchWorkspaceFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceFilesSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceFilesSearchResult"
+                }
+              }
+            },
+            "description": "Matches, sorted by path."
+          },
+          "400": {
+            "description": "`bad-request` (blank query) or malformed JSON body."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "404": {
+            "description": "`not-found`: unknown workspace id."
+          },
+          "422": {
+            "description": "Malformed JSON body, missing required field (query), or wrong value type (axum Json rejection)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Bounded name/path search",
+        "x-dokk-note": "The walk is bounded (500 dirs / 5000 files / 200 matches) and never follows symlinks; the built-in ignore directories are always skipped. `respectGitignore` is best-effort, so requesting it sets `incomplete: true`.",
+        "x-source": "dsh@0.4.0-rc.1 packages/api/workspace-files/src/index.ts:230-280 (search)"
+      }
+    },
     "/api/v1/workspaces/{id}/resources": {
       "put": {
         "description": "Replace the complete resource list of the workspace's owned default environment. The list must hold at least one directory, never repeat a directory, and its first entry is the main directory where new sessions start (DSH stores a non-empty tuple whose first entry is main). A directory the record already stores keeps its stored path without a filesystem check; any other directory must be an existing directory under a fully qualified spelling and is resolved through `fs.realpath` to its physical path, because the sandbox refuses a write root that passes through a symlink. Nothing is written on error. No session log changes: a session following the environment takes the new directories when its next turn starts, and changing the order moves no existing session.",
@@ -21362,6 +22088,121 @@
         "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:204-218 (sessionIds); dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:128-144 (sessionIds); dsh@0.4.0-rc.1 packages/session/session-environment/src/index.ts:160-176 (followedAtTurnStart); dsh@0.4.0-rc.1 packages/session/session-environment/src/index.ts:184-205 (read); dsh@0.4.0-rc.1 packages/session/session-environment/src/follow.ts:21-25 (otherDirectories); dsh@0.4.0-rc.1 packages/session/session-environment/src/directories.ts:43-50 (usableDirectories); dsh@0.4.0-rc.1 packages/core/session/src/types.ts:98-158 (SessionHeader)"
       }
     },
+    "/api/v1/workspaces/{id}/sessions/{session_id}": {
+      "delete": {
+        "description": "Remove one session from this workspace's session account. Idempotent: a session this workspace does not account resolves without writing and returns `false` (DSH `detachSession`). The session must exist and be owned by the caller, and the workspace must be owned by the caller. Removing an association changes the workspace record, so its `updatedAt` advances; a no-op does not. Never deletes the session, its messages, or any directory; the session simply no longer appears in this workspace's `sessionIds` or session list.",
+        "operationId": "detachWorkspaceSession",
+        "parameters": [
+          {
+            "description": "Workspace id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Session (chat) id.",
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Bare JSON true when an association was removed, false when the session was not accounted by this workspace."
+          },
+          "400": {
+            "description": "Workspace id or session id is not a valid UUID."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "404": {
+            "description": "Unknown workspace id, or a session that does not exist or is not owned by the caller."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Remove a session from a workspace's session account",
+        "x-dokk-note": "Dokk-native HTTP mapping of DSH's in-process `Workspace.detachSession`: DSH detaches a session when the session is deleted or a webhook run ends, and never touches the session's own stored log. Dokk returns the bare boolean for whether an association was removed; the session and its history are never deleted.",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:191-195 (detachSession); dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:253-261 (detachSession); dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:886-905 (forgetDeletedSessions)"
+      },
+      "put": {
+        "description": "Account one session to a workspace. A session this workspace does not account yet is prepended to its ordered session account; a session already accounted by this workspace resolves without writing and keeps its position (DSH `attachSession`: an already accounted id resolves without writing). A session another workspace accounts is refused with 409 and nothing is written (DSH `WorkspaceSessionOwnedError`). The session must exist and be owned by the caller. Attaching or detaching a session changes the workspace record, so its `updatedAt` advances; a no-op write does not. The response is the session's followed-environment read model (`SessionEnvironment`), computed from the workspace's current default environment: `environmentId` is the workspace id, `mainDirectory` is the workspace's main directory, and `directories` are the environment's other directories in order, excluding the main directory and directories inside it, repeated entries, and directories contained by another listed directory.",
+        "operationId": "attachWorkspaceSession",
+        "parameters": [
+          {
+            "description": "Workspace id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Session (chat) id.",
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionEnvironment"
+                }
+              }
+            },
+            "description": "The session's followed-environment read model after the attach."
+          },
+          "400": {
+            "description": "Workspace id or session id is not a valid UUID."
+          },
+          "401": {
+            "description": "Missing or invalid bearer credential."
+          },
+          "404": {
+            "description": "Unknown workspace id, or a session that does not exist or is not owned by the caller."
+          },
+          "409": {
+            "description": "The session is already accounted by another workspace; detach it there first."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account a session to a workspace, prepending it to the workspace's session order",
+        "x-dokk-note": "Dokk-native HTTP mapping of DSH's in-process `Workspace.attachSession`: DSH attaches a session when the session controller creates or forks it and exposes no standalone attach remote, so Dokk lets an owned client account an existing chat explicitly under the workspace path. The association is the workspace's ordered session account; the session follows the workspace's default environment. Dokk stores no `environment/change` event, and a chat stores no `cwd`, so the session's main folder in the returned read model is the workspace's main directory and other directories are filtered lexically only (filesystem existence checks belong to `dokk-local`).",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:150-165 (attachSession); dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:227-237 (attachSession); dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:28-40 (WorkspaceSessionOwnedError); dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:984-994 (resolveBySession); dsh@0.4.0-rc.1 packages/api/session-controller/src/commands.ts:158-169 (create attach)"
+      }
+    },
     "/auth/sessions/{session_id}": {
       "get": {
         "description": "Dokk opens {base}/auth/sessions/{session_id} in the system browser. The human (logged into Open WebUI) approves; the authorize handler mints a session_code JWT with expiry 60 s (sessions.py:287, dt.timedelta(seconds=60)) and returns redirect_uri = the registered loopback URI with query {code, state} (sessions.py:302-305). The browser then GETs Dokk's 127.0.0.1 callback carrying code + state. Consequences for Dokk: the loopback listener must accept a second (favicon etc.) and garbage requests without consuming the handshake, loop until a valid state arrives (A14), and exchange promptly — the code dies 60 s after approval.",
@@ -21400,7 +22241,7 @@
         },
         "security": [],
         "summary": "Liveness probe — process up, no dependency checks",
-        "x-needs-human": "A12 health double-slash: Dokk's current code reaches this via a joined path (crates/dokk-owui/src/resources.rs:16-20 area was the offender per the audit). Vendor registers the EXACT route '/health' (main.py:3233); '/health/' and '//health' are NOT registered. Inference from Starlette defaults (redirect_slashes on, main.py:611-619 does not disable it): '/health/' would 307→'/health', while a leaked '//health' (double leading slash from base+suffix joins) does not match any candidate rewrite → 404. Whether the tailnet exposure (Tailscale serve / rocket-server proxy at :8443) normalizes or collapses duplicate slashes BEFORE FastAPI sees them is not vendor-asserted. Lane 1.6 must verify: GET /health (expect 200 {'status': true}), GET /health/ (expect 307), and whatever path variant Dokk's URL join actually produces.",
+        "x-needs-human": "A12 health double-slash: Dokk's current code reaches this via a joined path (crates/dokk-client/src/resources.rs:16-20 area was the offender per the audit). Vendor registers the EXACT route '/health' (main.py:3233); '/health/' and '//health' are NOT registered. Inference from Starlette defaults (redirect_slashes on, main.py:611-619 does not disable it): '/health/' would 307→'/health', while a leaked '//health' (double leading slash from base+suffix joins) does not match any candidate rewrite → 404. Whether the tailnet exposure (Tailscale serve / rocket-server proxy at :8443) normalizes or collapses duplicate slashes BEFORE FastAPI sees them is not vendor-asserted. Lane 1.6 must verify: GET /health (expect 200 {'status': true}), GET /health/ (expect 307), and whatever path variant Dokk's URL join actually produces.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/main.py:3233-3235 (@app.get('/health'); return {'status': True} at :3235)"
       }
     },

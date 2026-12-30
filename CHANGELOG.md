@@ -7,6 +7,12 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 ## [Unreleased]
 
 ### Added
+- Rename `dokk-owui` → `dokk-client` (TD-8): `DokkClient`, `DokkClientError`, `DokkClientModel*`; skill `dokk-wire-check`; OWUI removed from user-facing architecture
+- Explicit `AgentBackend` seam: native provider loop + ACP session behind one turn executor feeding the same event log and approvals
+- Capability registry for model-facing tools (native + MCP sources) with `auto`/`ask`/`deny` approval policy at the execution boundary
+- Session event-log HTTP read path: `GET /api/v1/sessions/{id}/events?after_seq=` (owner-checked cursor read)
+- Contract → TypeScript client types: `scripts/gen-contract-types.py` + generated `web/src/lib/api/generated/contract.ts` + drift check in `make check`
+- Server `workspace-files` domain (S13): read-only workspace list/stat/text/raw/search with path confinement and caps
 - ACP external-agent connector (stdio JSON-RPC, approval bridge, demo agent) + permission modes
 - T3-inspired web sidebar, approval cards, tool-call rows, permission-mode selector
 - Version tooling (`scripts/version.py`, `make version-check`) + tag-driven release workflow

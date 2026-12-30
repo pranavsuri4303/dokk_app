@@ -256,3 +256,42 @@ integrator completed/verified the wiring):
 Next: TD-8 `dokk-owui` → `dokk-client` rename + README cleanup, session-event
 HTTP read path, AgentBackend/capability-registry seams, contract→client types,
 then file-viewer slices (S13/U15–U18/A-FILES).
+
+## 14. Architecture wave (W-B) status — 2026-12-30
+
+Swarmed as four lanes (rename / agent-seam / typegen / workspace-files) plus the
+lead's sessions domain; integrated on `feat/wave-a-engines`:
+
+- **TD-8 rename** — `crates/dokk-owui` → `crates/dokk-client`, `DokkClient`,
+  `DokkClientError` (the wire error; UniFFI `DokkError` stays flat and unchanged),
+  `DokkClientModel*`; skill `dokk-wire-check`; gates/baselines/cards/README/
+  architecture updated. Remaining optional: `dokk-domain` → `dokk-protocol`,
+  Apple target names.
+- **AgentBackend seam + capability registry** — `agent/backend.rs`
+  (`AgentBackend`, `TurnRequest`, `BackendSelection`), one turn executor in
+  `completions/stream.rs`; `agent/capability.rs` (`CapabilityRegistry`,
+  `ApprovalPolicy` auto/ask/deny, sources native/MCP/workspace-files/git).
+  MCP tools ask under supervised/auto-accept-edits and auto-run under
+  auto/full-access; native tools keep their declared policy (default auto).
+  The loop consults policy before execution; `Ask` → durable approval,
+  `Deny` → blocked result. Open: ACP-side capability listing; boot reconcile.
+- **Session event log read path** — new `sessions` domain:
+  `GET /api/v1/sessions/{id}/events?after_seq=` (owner-checked, 0-based seq
+  cursor, `nextSeq`); contract slice + card + flow/HTTP tests. Open: `limit`/
+  `hasMore` pagination.
+- **Contract → TS types** — `scripts/gen-contract-types.py` generates
+  `web/src/lib/api/generated/contract.ts` (199 schemas / 273 operations from 26
+  slices) + `web/src/lib/api/generated/contract.check.ts`; 32 self-tests;
+  `make contract-types-check` wired into `CHECK_LINUX_GATES`. Known divergence:
+  `UserInfoResponse` in groups/users is merged (warned); reconcile slices then
+  flip `--strict-conflicts`. Rust/Swift codegen deferred.
+- **S13 `workspace-files` server domain** — read-only
+  `GET /api/v1/workspaces/{id}/files`, `.../file/stat`, `.../file/text`,
+  `.../file/raw`, `POST .../files/search`; workspace ownership, roots from
+  ordered resources, traversal/symlink confinement, caps (2000 entries, 5000
+  lines / 2 MiB text page, 2 MiB raw window, 32 MiB file, search 500 dirs /
+  5000 files / 200 matches), error codes `<code>: message` on the standard
+  envelope. No new tables or deps.
+- **Next:** web U15–U18 (Files inspector/tree, preview, code viewer, file
+  links), then A-FILES (Apple FFI + SwiftUI), S14/U10 diffs, R3/R4 tailnet
+  deploy.

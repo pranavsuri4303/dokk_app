@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "prettier --check src/",
+    "types:contract": "python3 ../scripts/gen-contract-types.py",
+    "types:contract:check": "python3 ../scripts/gen-contract-types.py --check",
     "test": "playwright test",
     "audit:computed-styles": "node scripts/audit-computed-styles.mjs",
     "audit:axe": "playwright test tests/axe.spec.ts",

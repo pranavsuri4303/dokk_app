@@ -6,7 +6,7 @@ PYTHON ?= python3
 # This Mac lacks the `docker compose` plugin; use the standalone `docker-compose`.
 DOCKER_COMPOSE ?= docker-compose
 
-.PHONY: help fmt fmt-check lint test test-db tokens tokens-check version-check icons icons-check contract contract-check contract-aggregate-check secret-check check check-linux cli ffi release app ios-sim clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server demo server-smoke web-check ci-db-reset ci-linux
+.PHONY: help fmt fmt-check lint test test-db tokens tokens-check version-check icons icons-check contract contract-check contract-types contract-types-check contract-aggregate-check secret-check check check-linux cli ffi release app ios-sim clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server demo server-smoke web-check ci-db-reset ci-linux
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -51,6 +51,13 @@ contract: ## Regenerate the aggregated OpenAPI contract from per-domain slices
 
 contract-check: ## Lane-safe: validate domain slices (aggregate freshness is main-only, R3)
 	$(PYTHON) scripts/gen-contract.py --check-domains
+
+contract-types: ## Regenerate web TS client types from the domain contract slices
+	$(PYTHON) scripts/gen-contract-types.py
+
+contract-types-check: ## Fail if generated web TS contract types drift (plus generator self-tests)
+	$(PYTHON) scripts/gen-contract-types.py --check
+	$(PYTHON) -m unittest scripts/test_gen_contract_types.py
 
 contract-aggregate-check: ## Main/integrator only: fail if the generated aggregate is stale
 	$(PYTHON) scripts/gen-contract.py --check
@@ -120,7 +127,7 @@ PLAYWRIGHT_INSTALL_FLAGS ?= --with-deps
 web-check: ## Web app gates (Node 22): build + svelte-check + prettier + token/a11y audits
 	cd web && npm ci && npx playwright install chromium $(PLAYWRIGHT_INSTALL_FLAGS) && npm run build && npm run check && npm run lint && npm run audit:computed-styles && npm run audit:axe
 
-CHECK_LINUX_GATES = fmt-check lint test tokens-check version-check icons-check contract-check secret-check citations-check migration-safety-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check contrast-check ui-tokens-check shell-check agents-check
+CHECK_LINUX_GATES = fmt-check lint test tokens-check version-check icons-check contract-check contract-types-check secret-check citations-check migration-safety-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check contrast-check ui-tokens-check shell-check agents-check
 
 check-linux: $(CHECK_LINUX_GATES) ## Linux gate bundle (make check without swift-lint)
 

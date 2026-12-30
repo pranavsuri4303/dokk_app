@@ -14,6 +14,7 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 - `src/lib/stores/theme.svelte.ts` — five dark themes via `data-theme`
 - `design/generated/tokens.css`
 - `src/lib/icons/catalog.ts` — generated Lucide catalog; do not hand-edit
+- `src/lib/api/generated/contract.ts` — generated contract types from `docs/api/domains/`; do not hand-edit (see [`docs/api/codegen.md`](../docs/api/codegen.md))
 
 ## Own
 
@@ -21,7 +22,7 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 
 ## Never touch
 
-`vendor/`, generated `tokens.css` by hand, server crates.
+`vendor/`, generated `tokens.css` or `src/lib/api/generated/contract.ts` by hand, server crates.
 
 ## Seams
 
@@ -40,7 +41,7 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 make web-check
 ```
 
-From `web/`: `npm run build`, `npm run check`, `npm run lint`, `npm test`.
+From `web/`: `npm run build`, `npm run check`, `npm run lint`, `npm run types:contract:check`, `npm test`.
 
 ## Stop
 
