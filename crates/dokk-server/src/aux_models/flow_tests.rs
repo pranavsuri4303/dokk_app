@@ -5,11 +5,13 @@
 mod tests {
     use std::sync::Arc;
 
+    use chrono::Utc;
     use serde_json::json;
     use uuid::Uuid;
 
     use crate::error::ServerError;
-    use crate::infra::{MockAuxModelStore, MockConfigStore};
+    use crate::infra::{MockAuxModelStore, MockConfigStore, MockModelStore};
+    use crate::store::ModelRecord;
 
     use super::super::service::AuxModelService;
     use super::super::types::{
@@ -17,10 +19,32 @@ mod tests {
         EFFORT_INHERIT, EFFORT_LOWEST, SHARED_CONFIG_KEY,
     };
 
-    fn service() -> (AuxModelService, Arc<MockConfigStore>) {
+    fn catalog_model(id: &str) -> ModelRecord {
+        let now = Utc::now();
+        ModelRecord {
+            id: id.into(),
+            user_id: None,
+            base_model_id: None,
+            name: id.into(),
+            meta: None,
+            params: None,
+            is_active: true,
+            created_at: now,
+            updated_at: now,
+        }
+    }
+
+    async fn service() -> (AuxModelService, Arc<MockConfigStore>) {
         let store = Arc::new(MockAuxModelStore::default());
         let configs = Arc::new(MockConfigStore::default());
-        (AuxModelService::new(store, configs.clone()), configs)
+        let models = Arc::new(MockModelStore::default());
+        for id in ["claude-haiku", "gpt-4.1-mini", "gpt-4.1", "deepseek-flash"] {
+            models.insert(catalog_model(id)).await;
+        }
+        (
+            AuxModelService::with_catalog(store, configs.clone(), models),
+            configs,
+        )
     }
 
     fn exact(provider: &str, model: &str) -> AuxModelSource {
@@ -47,7 +71,7 @@ mod tests {
 
     #[tokio::test]
     async fn set_pref_then_resolve_then_override() {
-        let (svc, _configs) = service();
+        let (svc, _configs) = service().await;
         let user = Uuid::now_v7();
         let primary = conversation("openai", "gpt-4.1");
         let task = AuxModelTask::SessionTitle;
@@ -114,7 +138,7 @@ mod tests {
 
     #[tokio::test]
     async fn shared_config_resolves_auxiliary_tasks_and_inherits_effort() {
-        let (svc, configs) = service();
+        let (svc, configs) = service().await;
         let user = Uuid::now_v7();
         let primary = conversation("openai", "gpt-4.1");
 
@@ -214,7 +238,7 @@ mod tests {
 
     #[tokio::test]
     async fn shared_exact_route_and_automatic_primary_fallback() {
-        let (svc, configs) = service();
+        let (svc, configs) = service().await;
         let user = Uuid::now_v7();
         let primary = conversation("openai", "gpt-4.1");
 
@@ -253,7 +277,7 @@ mod tests {
 
     #[tokio::test]
     async fn list_declaration_order_and_user_isolation() {
-        let (svc, _configs) = service();
+        let (svc, _configs) = service().await;
         let owner = Uuid::now_v7();
         let other = Uuid::now_v7();
         let pinned = exact("openai", "gpt-4.1-mini");
@@ -331,7 +355,7 @@ mod tests {
 
     #[tokio::test]
     async fn invalid_overrides_are_rejected_and_bad_shared_config_surfaces() {
-        let (svc, configs) = service();
+        let (svc, configs) = service().await;
         let user = Uuid::now_v7();
 
         let empty_provider = AuxModelSelection {

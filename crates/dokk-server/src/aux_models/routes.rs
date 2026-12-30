@@ -13,9 +13,10 @@ use super::service::AuxModelService;
 use super::types::{AuxModelRoute, AuxModelSelection, AuxModelTask};
 
 fn service(state: &AppState) -> AuxModelService {
-    AuxModelService::new(
+    AuxModelService::with_catalog(
         state.stores.aux_models.clone(),
         state.stores.configs.clone(),
+        state.stores.models.clone(),
     )
 }
 
