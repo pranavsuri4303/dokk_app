@@ -82,21 +82,30 @@ pub async fn create_session_request(
 
 /// `GET /auth/sessions/{session_id}` — HTML approval page.
 ///
-/// The logged-in user is identified from the `dokk_session` browser cookie;
-/// without it the page returns 401 (sign in first).
+/// Returns a styled, self-contained page. An unauthenticated browser gets a
+/// same-origin sign-in form (fetch → `/api/v1/auths/signin`, then reload);
+/// an authenticated browser gets the Approve/Deny forms; an unknown or
+/// expired session gets a friendly error page. Never returns raw JSON.
 #[allow(clippy::missing_errors_doc)]
 pub async fn approval_page(
     State(state): State<AppState>,
     axum::extract::Path(session_id): axum::extract::Path<Uuid>,
     headers: axum::http::HeaderMap,
 ) -> Result<Html<String>, ServerError> {
-    crate::auth::middleware::authenticate_cookie(&state, &headers).await?;
-    let session = state
-        .stores
-        .sessions
-        .get_session(session_id)
-        .await?
-        .ok_or_else(|| ServerError::NotFound("session not found".into()))?;
+    use crate::auth::approval_page;
+
+    let Some(session) = state.stores.sessions.get_session(session_id).await? else {
+        return Ok(Html(approval_page::error_page(
+            "Request not found",
+            "This sign-in request no longer exists or has already been completed.",
+        )));
+    };
+    if session.expires_at <= Utc::now() {
+        return Ok(Html(approval_page::error_page(
+            "Request expired",
+            "This sign-in request has expired. Try again from the app.",
+        )));
+    }
 
     let name = session
         .data
@@ -104,27 +113,17 @@ pub async fn approval_page(
         .and_then(|v| v.as_str())
         .unwrap_or("Unknown app");
 
-    // Minimal HTML approval page. In production this would be styled.
-    let html = format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8"><title>Dokk — Authorize</title></head>
-<body>
-<h1>Authorize Application</h1>
-<p><strong>{name}</strong> wants to access your Dokk account.</p>
-<form method="post" action="/api/v1/auths/sessions/{session_id}/authorize">
-  <input type="hidden" name="action" value="approve">
-  <button type="submit">Approve</button>
-</form>
-<form method="post" action="/api/v1/auths/sessions/{session_id}/authorize">
-  <input type="hidden" name="action" value="deny">
-  <button type="submit">Deny</button>
-</form>
-</body>
-</html>"#,
-    );
+    let Some(auth) = crate::auth::middleware::authenticate_cookie(&state, &headers)
+        .await
+        .ok()
+    else {
+        return Ok(Html(approval_page::signin_page(name)));
+    };
 
-    Ok(Html(html))
+    match state.stores.users.get_user(auth.user_id).await? {
+        Some(user) => Ok(Html(approval_page::approve_page(name, session_id, &user))),
+        None => Ok(Html(approval_page::signin_page(name))),
+    }
 }
 
 /// `POST /api/v1/auths/sessions/{session_id}/authorize` — handle browser

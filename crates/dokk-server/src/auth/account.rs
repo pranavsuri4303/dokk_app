@@ -104,6 +104,7 @@ impl From<UserRecord> for ProfileResponse {
 /// `POST /api/v1/auths/signup` — register a user; first user becomes admin.
 pub async fn signup(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Json(form): Json<SignupForm>,
 ) -> Result<Response, ServerError> {
     let email = form.email.trim().to_lowercase();
@@ -169,12 +170,13 @@ pub async fn signup(
     }
 
     let (access, refresh, _sid) = issue_browser_session(&state, &user, version).await?;
-    Ok(auth_response(user, &access, refresh))
+    Ok(auth_response(user, &access, refresh, is_https(&headers)))
 }
 
 /// `POST /api/v1/auths/signin` — verify password, issue tokens + cookie.
 pub async fn signin(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Json(form): Json<SigninForm>,
 ) -> Result<Response, ServerError> {
     let email = form.email.trim().to_lowercase();
@@ -199,7 +201,7 @@ pub async fn signin(
     }
 
     let (access, refresh, _sid) = issue_browser_session(&state, &user, cred.version).await?;
-    Ok(auth_response(user, &access, refresh))
+    Ok(auth_response(user, &access, refresh, is_https(&headers)))
 }
 
 /// `GET /api/v1/auths/me` — authenticated profile.
@@ -280,7 +282,7 @@ async fn issue_browser_session(
 }
 
 /// Build the signup/signin HTTP response with the session cookie.
-fn auth_response(user: UserRecord, access: &str, refresh: String) -> Response {
+fn auth_response(user: UserRecord, access: &str, refresh: String, secure: bool) -> Response {
     let expires_at = (Utc::now() + Duration::seconds(tokens::access_token_max_age())).timestamp();
     let body = AuthResponse {
         token: access.to_string(),
@@ -293,8 +295,9 @@ fn auth_response(user: UserRecord, access: &str, refresh: String) -> Response {
         role: user.role,
         profile_image_url: user.profile_image_url,
     };
+    let secure_flag = if secure { "; Secure" } else { "" };
     let cookie = format!(
-        "{SESSION_COOKIE}={access}; HttpOnly; Path=/; SameSite=Lax; Max-Age={}",
+        "{SESSION_COOKIE}={access}; HttpOnly; Path=/; SameSite=Lax; Max-Age={}{secure_flag}",
         tokens::access_token_max_age()
     );
     let mut resp = Json(body).into_response();
@@ -302,6 +305,19 @@ fn auth_response(user: UserRecord, access: &str, refresh: String) -> Response {
         resp.headers_mut().insert(SET_COOKIE, val);
     }
     resp
+}
+
+/// A request is HTTPS when Caddy terminates TLS and sets `x-forwarded-proto`.
+/// Plain-http local dev has no such header, so the cookie stays non-`Secure`.
+fn is_https(headers: &axum::http::HeaderMap) -> bool {
+    headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+        == Some("https")
 }
 
 /// Conservative email check mirroring vendor `validate_email_format`
