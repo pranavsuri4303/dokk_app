@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-31
+
 ### Added
 - Rename `dokk-owui` → `dokk-client` (TD-8): `DokkClient`, `DokkClientError`, `DokkClientModel*`; skill `dokk-wire-check`; OWUI removed from user-facing architecture
 - Explicit `AgentBackend` seam: native provider loop + ACP session behind one turn executor feeding the same event log and approvals
@@ -47,16 +49,12 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
   app over generated UniFFI bindings; `@Observable` migration
 - Server ops: `scripts/db-backup.sh` / `db-restore.sh`, `make restore-drill` + CI job,
   `docs/ops-runbook.md`; migration expand/contract hard gate via `deployed-migration` marker
-
-### Fixed
-- `dokk ask` new conversations use the vendor-native new-chat path
-  (`parent_id: null`, no fabricated chat_id) — live-verified vs rocket-server
-
-## [0.1.0] - unreleased
-
-### Added
 - Shared Rust core: `dokk-owui` (PKCE auth primitives, chats list/get with DAG
   flattening, models list, SSE completions), `dokk-core` UniFFI boundary,
   `dokk-cli` (`dokk` binary), `dokk-local` macOS tools scaffold
 - SwiftUI macOS/iOS skeletons with single-source design tokens
 - XCFramework packaging (`make ffi`)
+
+### Fixed
+- `dokk ask` new conversations use the vendor-native new-chat path
+  (`parent_id: null`, no fabricated chat_id) — live-verified vs rocket-server
