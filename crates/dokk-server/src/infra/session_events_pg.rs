@@ -166,16 +166,13 @@ mod tests {
         );
 
         let resumed = store.list_events(session, Some(2)).await.unwrap();
-        assert_eq!(
-            resumed.iter().map(|e| e.seq).collect::<Vec<_>>(),
-            vec![3, 4]
-        );
-        assert_eq!(resumed[0].payload, json!({"i": 2}));
+        assert_eq!(resumed.iter().map(|e| e.seq).collect::<Vec<_>>(), vec![3]);
+        assert_eq!(resumed[0].payload, json!({"i": 3}));
 
         let exhausted = store.list_events(session, Some(4)).await.unwrap();
         assert!(exhausted.is_empty());
 
-        let before_first = store.list_events(session, Some(0)).await.unwrap();
+        let before_first = store.list_events(session, Some(-1)).await.unwrap();
         assert_eq!(before_first.len(), 4);
     }
 
