@@ -400,23 +400,81 @@
       },
       "UserInfoResponse": {
         "type": "object",
-        "description": "Vendor user projection returned by group member routes; owned by the users domain (users/admin lane).",
-        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:328-339; backend/open_webui/models/users.py:322-325",
-        "required": ["id", "name", "email", "role"],
-        "allOf": [{ "$ref": "#/components/schemas/UserStatus" }],
-        "properties": {
-          "id": { "type": "string", "format": "uuid" },
-          "name": { "type": "string" },
-          "email": { "type": "string" },
-          "role": { "type": "string" },
-          "profile_banner_image_url": { "type": ["string", "null"] },
-          "bio": { "type": ["string", "null"] },
-          "last_active_at": { "type": ["integer", "null"] },
-          "timezone": { "type": ["string", "null"] },
-          "groups": { "type": ["array", "null"], "items": {} },
-          "is_active": { "type": "boolean" },
-          "archived_at": { "type": ["integer", "null"] }
-        }
+        "description": "Reduced public user view (groups list + is_active computed at routers/users.py:926-934, :905-913).",
+        "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:328-339",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UserStatus"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "email",
+              "role",
+              "groups",
+              "is_active"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "profile_banner_image_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bio": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_active_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Unix SECONDS."
+              },
+              "timezone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                },
+                "description": "Group refs [{id, name}] (routers/users.py:910, :931)."
+              },
+              "is_active": {
+                "type": "boolean",
+                "description": "last_active_at within 180 s AND not archived (models/users.py:1011-1020)."
+              },
+              "archived_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Unix SECONDS."
+              }
+            }
+          }
+        ]
       },
       "GroupMemberInfo": {
         "type": "object",

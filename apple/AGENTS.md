@@ -9,6 +9,7 @@ Native UI over generated UniFFI bindings and `DokkTheme` tokens. Floors: macOS 2
 - `Shared/DokkBridge.swift` — UI protocol + mock
 - `Bridge/DokkCoreBridge.swift` — real bridge
 - `Shared/Features/Chat/` — streaming exemplar
+- `Shared/Features/Files/` — read-only workspace-files browser (`WorkspaceFilesView` / `FilePreviewView`)
 - `Package.swift`, `project.yml`, `project-ios.yml`
 
 ## Own
@@ -27,6 +28,7 @@ Native UI over generated UniFFI bindings and `DokkTheme` tokens. Floors: macOS 2
 - Icons from `DokkIcon` and the generated Lucide catalog. Native `List`/`Label` chrome uses the same names.
 - Dark is the default. Follow `.agents/skills/dokk-ui/SKILL.md` and `.agents/skills/dokk-swiftui/SKILL.md`.
 - One public view/model per file.
+- Workspace files ride `DokkBridgeProtocol` (`listWorkspaceFiles` / `statWorkspaceFile` / `readWorkspaceFileText` / `readWorkspaceFileRaw` / `searchWorkspaceFiles`); wire types stay behind the flat `DokkWorkspace*` records (P2).
 
 ## Gates
 

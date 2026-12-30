@@ -9,6 +9,7 @@ Read-only filesystem browser over a workspace's ordered roots (main directory fi
 
 - `crates/dokk-server/src/workspace_files/` — `confine.rs` (path confinement), `service.rs`, `routes.rs`, `types.rs`, `errors.rs`, flow tests (`flow_tests.rs`), wire tests (`http_tests.rs`).
 - `docs/api/domains/workspace-files.json`.
+- Apple seam (A-FILES): `crates/dokk-client/src/resources/workspace-files.rs` (client resource + wire tests), `crates/dokk-core/src/ffi/workspace_files.rs` (flat `DokkWorkspace*` records + `DokkController` methods), `apple/Shared/Features/Files/**` (read-only `WorkspaceFilesView` / `FilePreviewView`).
 - No store port, no tables, no migrations: the domain reads `WorkspaceStore` and the filesystem directly.
 
 ## Endpoints

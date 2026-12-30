@@ -11,3 +11,5 @@ pub mod types;
 mod flow_tests;
 #[cfg(test)]
 mod semantic_tests;
+#[cfg(test)]
+mod workspace_scope_tests;

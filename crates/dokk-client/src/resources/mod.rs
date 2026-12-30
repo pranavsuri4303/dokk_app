@@ -55,6 +55,8 @@ mod tools;
 mod users;
 mod utils;
 mod videos;
+#[path = "workspace-files.rs"]
+mod workspace_files;
 
 pub use activity::ActivityResource;
 pub use analytics::AnalyticsResource;
@@ -110,7 +112,7 @@ pub use runtimes::RuntimesResource;
 pub use saml::SamlResource;
 pub use scim::ScimResource;
 pub use search::SearchResource;
-pub use sessions::SessionsResource;
+pub use sessions::{SessionEvent, SessionEventsPage, SessionsResource};
 pub use skills::SkillsResource;
 pub use system_model::SystemModelResource;
 pub use tasks::TasksResource;
@@ -124,6 +126,11 @@ pub use users::{
 };
 pub use utils::UtilsResource;
 pub use videos::VideosResource;
+pub use workspace_files::{
+    WorkspaceFileEntry, WorkspaceFileSearchMatch, WorkspaceFileStat, WorkspaceFileText,
+    WorkspaceFilesListing, WorkspaceFilesResource, WorkspaceFilesSearchRequest,
+    WorkspaceFilesSearchResult,
+};
 
 use serde::de::DeserializeOwned;
 
@@ -194,7 +201,6 @@ mod stub_tests {
         assert_stub!(PipelinesResource, "Wave 2c-2");
         assert_stub!(SystemModelResource, "Wave 2c-2");
         assert_stub!(TemplatesResource, "Wave 2c-2");
-        assert_stub!(SessionsResource, "Wave 2c-2");
         assert_stub!(ActivityResource, "Wave 2c-3");
         assert_stub!(MfaResource, "Wave 2c-3");
         assert_stub!(MachinesResource, "Wave 2c-3");

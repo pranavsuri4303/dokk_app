@@ -364,6 +364,8 @@ pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
         .merge(crate::mcp::routes::router())
         // Workspaces (workspaces.json slice).
         .merge(crate::workspaces::routes::router())
+        // Workspace changes (workspace-changes.json slice).
+        .merge(crate::workspace_changes::routes::router())
         // Workspace files (workspace-files.json slice).
         .merge(crate::workspace_files::routes::router())
         // Session search (search.json slice).

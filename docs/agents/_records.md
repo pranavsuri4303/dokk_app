@@ -30,6 +30,15 @@ Rules for every record:
 | `DokkFolder` | record | `ffi/records.rs` | Sidebar folder node: `id`, `name`, `parent_id`, `is_expanded`, `created_at_unix_s`, `updated_at_unix_s`. Timestamps are wire seconds (`models/folders.py:122-123`). |
 | `DokkPin` | record | `ffi/records.rs` | Pin row: `resource_type`, `resource_id`, `title`, `icon`, `created_at_unix_s`. Wire ns → s in `map_pin` (`/ 1_000_000_000`). |
 | `DokkKnowledge` | record | `ffi/records.rs` | Knowledge-base row: `id`, `name`, `description`. |
+| `DokkWorkspaceFileEntry` | record | `ffi/workspace_files.rs` | Directory entry: `name`, `path`, `kind`, `hidden`, optional `size`. |
+| `DokkWorkspaceFileListing` | record | `ffi/workspace_files.rs` | One-level listing: `path`, `entries`, `truncated`, `incomplete`. |
+| `DokkWorkspaceFileStat` | record | `ffi/workspace_files.rs` | File/directory metadata: `path`, `absolute_path`, `kind`, optional `bytes`, `version`. |
+| `DokkWorkspaceFileText` | record | `ffi/workspace_files.rs` | Paged text window: `path`, `absolute_path`, `kind`, `bytes`, `version`, `offset`, `lines`, `text`, `eof`. |
+| `DokkWorkspaceFileBytes` | record | `ffi/workspace_files.rs` | Raw byte window; `Vec<u8>` → Swift `Data`. |
+| `DokkWorkspaceFileSearchMatch` | record | `ffi/workspace_files.rs` | Search match: `path`, `name`, `kind`. |
+| `DokkWorkspaceFileSearchResult` | record | `ffi/workspace_files.rs` | Bounded search result: `matches`, `truncated`, `incomplete`. |
+| `DokkSessionEvent` | record | `ffi/sessions.rs` | Durable session-log row: `id`, `session_id`, `seq`, `kind`, `payload_json` (opaque payload serialized as a JSON string), `created_at` (ISO 8601 UTC string, wire format preserved — not an epoch; see below). |
+| `DokkSessionEventsPage` | record | `ffi/sessions.rs` | One cursor page: `events` (ascending `seq`), `next_seq` (last returned seq, supplied cursor on an empty page, or `None` when no events exist yet). |
 
 Rust-side helpers (`AuthReaction`, `classify_auth_detail`, `DETAIL_*`) are
 **not** FFI types and do not need registry entries.
@@ -71,6 +80,7 @@ Rust-side helpers (`AuthReaction`, `classify_auth_detail`, `DETAIL_*`) are
 | Message `timestamp` | seconds | rule 1; DAG message rows | `DokkMessage.timestamp_unix_s` |
 | Pin `created_at` | **nanoseconds** | `models/pins.py:33` ("epoch nanoseconds"), `:60` (`time.time_ns()`) | `dokk-client` normalizes ns→s; `created_at_unix_s` |
 | Session `expires_at` / `refresh_expires_at` | explicit units stored | `SessionTokens` (`expires_at_unix_ms`, audit A4) | `_unix_ms` |
+| Session event `createdAt` | ISO 8601 UTC string | contract slice `docs/api/domains/sessions.json` (`SessionEventView.createdAt`, `date-time`) | `DokkSessionEvent.created_at` (ISO string preserved, not an epoch) |
 
 Conversion is always explicit at one layer (`dokk-client` normalization or the FFI
 mapper) — never by magnitude heuristic (audit A4).

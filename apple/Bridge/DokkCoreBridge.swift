@@ -9,7 +9,7 @@ import Foundation
     /// session controller + Keychain store + event-listener stream; Lane 1.5b
     /// maps the protocol surface onto it.
     public struct DokkCoreBridge: DokkBridgeProtocol {
-        private let controller: DokkController?
+        let controller: DokkController?
 
         public init() {
             controller = nil

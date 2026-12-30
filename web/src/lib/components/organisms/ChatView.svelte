@@ -1,12 +1,14 @@
 <script lang="ts">
   import Button from '../atoms/Button.svelte';
   import Icon from '../atoms/Icon.svelte';
+  import IconButton from '../atoms/IconButton.svelte';
   import Spinner from '../atoms/Spinner.svelte';
   import ApprovalCard from '../molecules/ApprovalCard.svelte';
   import ChatBubble from '../molecules/ChatBubble.svelte';
   import Composer from '../molecules/Composer.svelte';
   import EmptyState from '../molecules/EmptyState.svelte';
   import Select from '../molecules/Select.svelte';
+  import FilePathText from '../files/FilePathText.svelte';
   import type { AppMessage, ApprovalView, ModelSummary } from '$lib/api/types';
 
   type ChatViewStatus = 'ready' | 'loading' | 'error';
@@ -24,6 +26,7 @@
     approvals = [],
     decidingApprovalId = null,
     permissionMode = 'supervised',
+    filesOpen = false,
     onmodelchange,
     onsend,
     onstop,
@@ -31,7 +34,9 @@
     onretrymodels,
     onapprove,
     onreject,
-    onpermissionmodechange
+    onpermissionmodechange,
+    ontogglefiles,
+    onopenfile
   }: {
     title: string;
     messages: AppMessage[];
@@ -45,6 +50,7 @@
     approvals?: ApprovalView[];
     decidingApprovalId?: string | null;
     permissionMode?: string;
+    filesOpen?: boolean;
     onmodelchange: (id: string) => void;
     onsend: (text: string) => void;
     onstop: () => void;
@@ -53,6 +59,8 @@
     onapprove?: (id: string) => void;
     onreject?: (id: string) => void;
     onpermissionmodechange?: (mode: string) => void;
+    ontogglefiles?: () => void;
+    onopenfile?: (path: string, line: number | null) => void;
   } = $props();
 
   let scrollContainer: HTMLDivElement | undefined = $state();
@@ -133,6 +141,18 @@
           />
         </div>
       {/if}
+      {#if ontogglefiles}
+        <div class="dokk-chat__files">
+          <IconButton
+            icon="panelRight"
+            label="Toggle files panel"
+            size="sm"
+            variant="ghost"
+            pressed={filesOpen}
+            onclick={ontogglefiles}
+          />
+        </div>
+      {/if}
     </div>
   </header>
 
@@ -161,7 +181,11 @@
             <span class="sr-only">{speaker(message.role)}:</span>
             <ChatBubble role={bubbleRole(message.role)}>
               {#if message.content}
-                {message.content}
+                {#if bubbleRole(message.role) === 'user'}
+                  {message.content}
+                {:else}
+                  <FilePathText text={message.content} {onopenfile} />
+                {/if}
               {:else if !message.done}
                 <span class="dokk-chat__thinking" role="status">
                   <Spinner size="sm" />

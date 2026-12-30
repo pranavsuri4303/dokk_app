@@ -10,7 +10,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "prettier --check src/",
     "types:contract": "python3 ../scripts/gen-contract-types.py",
-    "types:contract:check": "python3 ../scripts/gen-contract-types.py --check",
+    "types:contract:check": "python3 ../scripts/gen-contract-types.py --check --strict-conflicts",
     "test": "playwright test",
     "audit:computed-styles": "node scripts/audit-computed-styles.mjs",
     "audit:axe": "playwright test tests/axe.spec.ts",
@@ -32,6 +32,8 @@
     "vite": "^6.0.0"
   },
   "dependencies": {
-    "bits-ui": "^2.24.3"
+    "bits-ui": "^2.24.3",
+    "dompurify": "^3.5.2",
+    "marked": "^18.4.5"
   }
 }

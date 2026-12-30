@@ -316,43 +316,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn workspaces_scope_requires_ids_and_matches_no_session() {
-        let svc = service_with(vec![message(
-            Uuid::now_v7(),
-            None,
-            "user",
-            "needle",
-            Utc::now(),
-        )]);
-
-        let mut q = query("needle");
-        q.scope = Some(SearchScope::Workspaces {
-            workspace_ids: None,
-        });
-        assert!(matches!(
-            svc.search(Uuid::nil(), q).await.unwrap_err(),
-            ServerError::InvalidRequest(_)
-        ));
-
-        let mut q = query("needle");
-        q.scope = Some(SearchScope::Workspaces {
-            workspace_ids: Some(Vec::new()),
-        });
-        let empty = svc.search(Uuid::nil(), q).await.unwrap();
-        assert!(empty.matches.is_empty());
-        assert!(empty.complete);
-        assert!(!empty.has_more);
-
-        let mut q = query("needle");
-        q.scope = Some(SearchScope::Workspaces {
-            workspace_ids: Some(vec![Uuid::now_v7()]),
-        });
-        let unassociated = svc.search(Uuid::nil(), q).await.unwrap();
-        assert!(unassociated.matches.is_empty());
-        assert!(unassociated.complete);
-    }
-
-    #[tokio::test]
     async fn excerpts_are_bounded_and_highlights_use_utf16_offsets() {
         let content = format!(
             "🚀 deploy needle {} needle {}",

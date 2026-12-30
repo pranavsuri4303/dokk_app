@@ -40,7 +40,9 @@ mod ffi;
 
 pub use ffi::{
     classify_auth_detail, AuthReaction, DokkChat, DokkController, DokkError, DokkFolder,
-    DokkKnowledge, DokkMessage, DokkModel, DokkPin, DETAIL_ACCESS_PROHIBITED, DETAIL_DEFAULT,
-    DETAIL_INVALID_TOKEN, DETAIL_INVALID_TOKEN_SESSION, DETAIL_NOT_AUTHENTICATED, DETAIL_NOT_FOUND,
-    DETAIL_UNAUTHORIZED,
+    DokkKnowledge, DokkMessage, DokkModel, DokkPin, DokkSessionEvent, DokkSessionEventsPage,
+    DokkWorkspaceFileBytes, DokkWorkspaceFileEntry, DokkWorkspaceFileListing,
+    DokkWorkspaceFileSearchMatch, DokkWorkspaceFileSearchResult, DokkWorkspaceFileStat,
+    DokkWorkspaceFileText, DETAIL_ACCESS_PROHIBITED, DETAIL_DEFAULT, DETAIL_INVALID_TOKEN,
+    DETAIL_INVALID_TOKEN_SESSION, DETAIL_NOT_AUTHENTICATED, DETAIL_NOT_FOUND, DETAIL_UNAUTHORIZED,
 };

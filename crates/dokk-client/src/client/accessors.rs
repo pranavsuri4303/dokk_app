@@ -61,6 +61,12 @@ impl DokkClient {
         resources::FilesResource::new(self.transport.clone(), self.auth.clone())
     }
 
+    /// `workspace-files` domain accessor (read-only workspace browser).
+    #[must_use]
+    pub fn workspace_files(&self) -> resources::WorkspaceFilesResource {
+        resources::WorkspaceFilesResource::new(self.transport.clone(), self.auth.clone())
+    }
+
     /// `search` domain accessor (R6 stub until Wave 2a-1).
     #[must_use]
     pub fn search(&self) -> resources::SearchResource {
@@ -211,7 +217,7 @@ impl DokkClient {
         resources::TemplatesResource::new(self.transport.clone(), self.auth.clone())
     }
 
-    /// `sessions` domain accessor (R6 stub until Wave 2c-2).
+    /// `sessions` domain accessor (read-only durable session event log).
     #[must_use]
     pub fn sessions(&self) -> resources::SessionsResource {
         resources::SessionsResource::new(self.transport.clone(), self.auth.clone())

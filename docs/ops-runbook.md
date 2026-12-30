@@ -10,6 +10,56 @@ Migrations run when the binary boots (`sqlx::migrate!`); there is no separate
 migrate command. A backup is one `pg_dump` custom-format archive: schema,
 data, and the `_sqlx_migrations` journal.
 
+## Automated deploy + tailnet exposure (R3)
+
+**Tailnet-only for now** — no public `dokk.pranav-suri.com`, no Caddy/cloudflared/
+DNS. The owned server stays bound to `127.0.0.1:18080` and is reached over the
+tailnet via `tailscale serve` (see [`deploy/tailscale-serve.md`](../../deploy/tailscale-serve.md)).
+
+| Piece | What happens |
+|---|---|
+| `deploy-server` job | `.github/workflows/release.yml`; stable tags only, `environment: production` (operator reviewer), runner `[self-hosted, linux, dokk-deploy]` |
+| `dokk-deploy` helper | `/usr/local/sbin/dokk-deploy` — verifies SHA-256 → pre-deploy `pg_dump` → stage `/opt/dokk/releases/<id>` → atomic `/opt/dokk/current` swap → `systemctl restart dokk-server` → poll `/health` → auto-rollback on failure → prune to 5 releases → log `/var/log/dokk/deploy.log` |
+| Provisioning | `sudo scripts/provision-linux-host.sh` (idempotent): users/dirs/Postgres/systemd/sudoers/logrotate/env — one-time operator step |
+| Secrets | `sudo scripts/bootstrap-secrets.sh` — generates (or seeds via `DOKK_ENV_SEED_FILE`) JWT + DB password, writes `/etc/dokk/dokk.env` (0600; dir `/etc/dokk` 0711 so the DynamicUser server can stat it), mirrors to 1Password when `op` is signed in; never echoes values (R9) |
+
+### Deploy
+
+Production deploy is triggered by pushing a stable `vX.Y.Z` tag; the operator
+approves via the `production` environment review. Manual fallback:
+
+```sh
+sudo /usr/local/sbin/dokk-deploy /path/to/dokk-server-<v>-linux-x86_64.tar.gz <sha256> --version <git-sha>
+# dry-run (no root needed):
+scripts/deploy/dokk-deploy.sh artifact.tar.gz <sha256> --dry-run
+```
+
+### Rollback (automated + manual)
+
+The helper rolls back automatically when `systemctl restart` or the `/health`
+probe fails (restores the previous `/opt/dokk/current` target and restarts).
+Manual rollback to a known-good release:
+
+```sh
+sudo systemctl stop dokk-server
+sudo ln -sfn /opt/dokk/releases/<previous-id> /opt/dokk/current.new
+sudo mv -T /opt/dokk/current.new /opt/dokk/current
+sudo systemctl start dokk-server
+curl -fsS http://127.0.0.1:18080/health   # {"status":"ok"}
+```
+
+If a migration is implicated, restore the pre-deploy dump (`dokk-deploy` leaves
+one in `/var/backups/dokk/pre-deploy-*.dump`) with the old binary; never point an
+older binary at a newer schema (migrations are forward-only).
+
+### Backups + rotation
+
+`dokk-backup.timer` (daily, `03:30` UTC ±10 min jitter) runs
+`/usr/local/sbin/dokk-backup`: `pg_dump -Fc` to `/var/backups/dokk/daily/`
+(keep 14) and, on Sundays, promotes a copy to `/var/backups/dokk/weekly/`
+(keep 4). Dumps are 0600. Pre-deploy backups are separate. Off-host copy is TBD
+(decision D8); `make restore-drill` proves the restore path.
+
 ## Commands
 
 | Command | Does |

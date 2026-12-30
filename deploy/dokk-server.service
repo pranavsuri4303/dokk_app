@@ -5,7 +5,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/dokk-server
+# Release layout: /opt/dokk/current -> /opt/dokk/releases/<id> (atomic symlink swap
+# by /usr/local/sbin/dokk-deploy). A /usr/local/bin/dokk-server symlink points at
+# the same binary for backward-compat manual rollback.
+ExecStart=/opt/dokk/current/dokk-server
 EnvironmentFile=/etc/dokk/dokk.env
 # Pin the path so config.rs can enforce 0600 on the env file.
 Environment=DOKK_ENV_FILE=/etc/dokk/dokk.env

@@ -95,38 +95,28 @@ Policy, in order:
    value sets, incompatible array items, or a duplicate `METHOD /path` across
    slices. These fail even in default merge mode.
 4. **`--strict-conflicts`** → any divergent same-name duplicate fails instead of
-   merging. This is the **intended future gate** once the divergence below is
-   reconciled; it is not enabled yet because the current tree has one known
-   divergence.
+   merging. **Enabled in the gate** (`make contract-types-check` and
+   `web`'s `types:contract:check`) once the last divergence (`UserInfoResponse`)
+   was reconciled on 2026-12-30.
 
 ### Known divergences and dedupes (current tree)
 
 | Schema | Slices | Status |
 | --- | --- | --- |
-| `UserInfoResponse` | `groups.json`, `users.json` | **Divergent → merged** (warning + `// MERGED` marker). |
+| `UserInfoResponse` | `groups.json`, `users.json` | Reconciled 2026-12-30 — `groups.json` now mirrors the users-owned canonical definition → deduped; strict gate green. |
 | `UserStatus` | `groups.json`, `users.json` | Annotation-only difference → deduped. |
 | `FileModelResponse` | `files.json`, `knowledge.json` | Nullable encoding + annotations differ; canonical shapes equal → deduped. |
 | `FileMetadataResponse` | `files.json`, `knowledge.json` | Nullable encoding + annotations differ; canonical shapes equal → deduped. |
 | `User`, `AccessGrant` | `knowledge.json`, `models.json` | Byte-identical → deduped. |
 
-`UserInfoResponse` details:
-
-- `groups.json` declares `required: [id, name, email, role]`, an optional
-  nullable `groups` array with untyped items, and `id` with `format: uuid`;
-- `users.json` puts the body in an inline `allOf` member with
-  `required: [id, name, email, role, groups, is_active]` and `groups` as a
-  required array of objects;
-- merged result: `UserStatus & { id; name; email; role; ...optional body }`
-  (`required` intersection, `groups?: Array<Record<string, unknown>> | null`,
-  `is_active?`, `id` keeps the `uuid` format note, description prefers
-  `users.json`). Because it is a widening merge, do not rely on `groups` or
-  `is_active` being required on the merged type.
-
-`groups.json`'s own description says the users domain owns `UserInfoResponse`.
-**Slice-owner follow-up:** reconcile `groups.json` to reference the users-domain
-definition (for example a `$ref` to the users schema or an identical shape) so
-the duplicate becomes annotation-only, then flip the gate to
-`--strict-conflicts`. Do not hand-edit slices as part of codegen work.
+`UserInfoResponse` history: `groups.json` previously declared a reduced shape
+(optional nullable untyped `groups`, `required: [id, name, email, role]`) while
+`users.json` owns the full body (`allOf` inline object with required `groups`
+array-of-objects and `is_active`). On 2026-12-30 `groups.json` was reconciled to
+the users-owned canonical definition (its own description already said the users
+domain owns the schema), so the duplicate is now identical and dedupes under
+`--strict-conflicts`. Keep the two slices in lockstep; the strict gate fails
+loudly if they diverge again. Do not hand-edit slices as part of codegen work.
 
 ## Representation choices and known limits
 
@@ -204,9 +194,10 @@ CHECK_LINUX_GATES = fmt-check lint test tokens-check version-check icons-check c
 That makes `make check`, `make check-linux`, and both CI paths
 (`.github/workflows/ci.yml` and `scripts/ci-linux.sh`, which call
 `make check-linux`) enforce drift plus generator self-tests. No new line is
-needed in `scripts/ci-linux.sh`. Once slice owners reconcile `UserInfoResponse`,
-switch the hook to `$(PYTHON) scripts/gen-contract-types.py --check --strict-conflicts`
-and add `--strict-conflicts` to `types:contract:check` in `web/package.json`.
+needed in `scripts/ci-linux.sh`. The hook is
+`$(PYTHON) scripts/gen-contract-types.py --check --strict-conflicts` (and
+`--strict-conflicts` is in `types:contract:check` in `web/package.json`) since
+the `UserInfoResponse` reconciliation.
 
 ## Adding or changing a contract slice
 

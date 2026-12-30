@@ -13,7 +13,7 @@ use super::service::SearchService;
 use super::types::{SearchQuery, SearchResult};
 
 fn service(state: &AppState) -> SearchService {
-    SearchService::new(state.stores.search.clone())
+    SearchService::new(state.stores.search.clone()).with_workspaces(state.stores.workspaces.clone())
 }
 
 /// Session-search routes for the integrator to merge.

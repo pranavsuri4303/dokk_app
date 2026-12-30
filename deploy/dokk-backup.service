@@ -1,0 +1,15 @@
+[Unit]
+Description=Dokk database backup (one-shot pg_dump)
+Requires=postgresql.service
+After=postgresql.service
+
+[Service]
+Type=oneshot
+# Runs as root because /etc/dokk/dokk.env is 0600 root:root. The script reads
+# the database URL itself and never puts secrets on argv.
+ExecStart=/usr/local/sbin/dokk-backup
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes

@@ -12,6 +12,57 @@ public protocol DokkBridgeProtocol: Sendable {
     func fetchChats() async -> [DokkChat]
     func fetchMessages(chatId: String) async -> [DokkMessage]
     func send(prompt: String, chatId: String, modelId: String) async -> AsyncStream<DokkStreamEvent>
+
+    // Workspace files (read-only browser)
+    func listWorkspaceFiles(
+        workspaceId: String, path: String?, hidden: Bool?, respectIgnore: Bool?
+    ) async throws -> DokkWorkspaceFileListing
+    func statWorkspaceFile(workspaceId: String, path: String) async throws -> DokkWorkspaceFileStat
+    func readWorkspaceFileText(
+        workspaceId: String, path: String, offset: UInt64?, limit: UInt64?
+    ) async throws -> DokkWorkspaceFileText
+    func readWorkspaceFileRaw(
+        workspaceId: String, path: String, offset: UInt64?, length: UInt64?
+    ) async throws -> DokkWorkspaceFileBytes
+    func searchWorkspaceFiles(
+        workspaceId: String, query: String, excludedPaths: [String], includeHidden: Bool?,
+        respectGitignore: Bool?
+    ) async throws -> DokkWorkspaceFileSearchResult
+}
+
+/// Defaults so existing test doubles and the no-framework stub conform without
+/// reimplementing the whole browser surface; real bridges override them.
+extension DokkBridgeProtocol {
+    public func listWorkspaceFiles(
+        workspaceId _: String, path _: String?, hidden _: Bool?, respectIgnore _: Bool?
+    ) async throws -> DokkWorkspaceFileListing {
+        throw DokkError.NotConfigured
+    }
+
+    public func statWorkspaceFile(
+        workspaceId _: String, path _: String
+    ) async throws -> DokkWorkspaceFileStat {
+        throw DokkError.NotConfigured
+    }
+
+    public func readWorkspaceFileText(
+        workspaceId _: String, path _: String, offset _: UInt64?, limit _: UInt64?
+    ) async throws -> DokkWorkspaceFileText {
+        throw DokkError.NotConfigured
+    }
+
+    public func readWorkspaceFileRaw(
+        workspaceId _: String, path _: String, offset _: UInt64?, length _: UInt64?
+    ) async throws -> DokkWorkspaceFileBytes {
+        throw DokkError.NotConfigured
+    }
+
+    public func searchWorkspaceFiles(
+        workspaceId _: String, query _: String, excludedPaths _: [String],
+        includeHidden _: Bool?, respectGitignore _: Bool?
+    ) async throws -> DokkWorkspaceFileSearchResult {
+        throw DokkError.NotConfigured
+    }
 }
 
 /// Stream events delivered during a completion. This stays hand-written until
@@ -106,5 +157,65 @@ public struct MockDokkBridge: DokkBridgeProtocol {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    // MARK: - Workspace files (canned fixtures, no secrets)
+
+    public func listWorkspaceFiles(
+        workspaceId _: String, path: String?, hidden _: Bool?, respectIgnore _: Bool?
+    ) async throws -> DokkWorkspaceFileListing {
+        DokkWorkspaceFileListing(
+            path: path ?? "",
+            entries: [
+                DokkWorkspaceFileEntry(
+                    name: "README.md", path: "README.md", kind: "file", hidden: false,
+                    size: 204),
+                DokkWorkspaceFileEntry(
+                    name: "Sources", path: "Sources", kind: "directory", hidden: false,
+                    size: nil),
+                DokkWorkspaceFileEntry(
+                    name: ".gitignore", path: ".gitignore", kind: "file", hidden: true,
+                    size: 12),
+            ],
+            truncated: false,
+            incomplete: false
+        )
+    }
+
+    public func statWorkspaceFile(
+        workspaceId _: String, path: String
+    ) async throws -> DokkWorkspaceFileStat {
+        DokkWorkspaceFileStat(
+            path: path, absolutePath: "/workspace/\(path)", kind: "file", bytes: 204,
+            version: "1700000000000-204")
+    }
+
+    public func readWorkspaceFileText(
+        workspaceId _: String, path: String, offset: UInt64?, limit _: UInt64?
+    ) async throws -> DokkWorkspaceFileText {
+        DokkWorkspaceFileText(
+            path: path, absolutePath: "/workspace/\(path)", kind: "file", bytes: 34,
+            version: "1700000000000-34", offset: Int64(offset ?? 1), lines: 2,
+            text: "# Dokk\n\nA native AI workspace.", eof: true)
+    }
+
+    public func readWorkspaceFileRaw(
+        workspaceId _: String, path _: String, offset _: UInt64?, length _: UInt64?
+    ) async throws -> DokkWorkspaceFileBytes {
+        DokkWorkspaceFileBytes(bytes: Data([0x89, 0x50, 0x4E, 0x47]))
+    }
+
+    public func searchWorkspaceFiles(
+        workspaceId _: String, query: String, excludedPaths _: [String],
+        includeHidden _: Bool?, respectGitignore _: Bool?
+    ) async throws -> DokkWorkspaceFileSearchResult {
+        DokkWorkspaceFileSearchResult(
+            matches: [
+                DokkWorkspaceFileSearchMatch(
+                    path: "Sources/\(query).swift", name: "\(query).swift", kind: "file")
+            ],
+            truncated: false,
+            incomplete: false
+        )
     }
 }
