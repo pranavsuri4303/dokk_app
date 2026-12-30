@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-echo "==> Ensuring dev Postgres is up (pgvector on :5433)…"
+echo "==> Resetting dev Postgres (fresh demo: signup enabled, demo models seeded)…"
+docker-compose -f docker-compose.dev.yml down -v
 docker-compose -f docker-compose.dev.yml up -d --wait
 
 echo "==> Starting dokk-server on http://127.0.0.1:18080 …"
