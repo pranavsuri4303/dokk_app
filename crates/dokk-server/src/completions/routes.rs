@@ -8,17 +8,17 @@ use axum::response::IntoResponse;
 use axum::Json;
 use chrono::Utc;
 use serde::Deserialize;
-use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::acp::AcpAgent;
 use crate::app::AppState;
 use crate::auth::middleware::AuthUser;
 use crate::error::ServerError;
-use crate::store::MessageRecord;
+use crate::store::{MessageRecord, ModelRecord};
 
-use super::providers::{self, Provider, ProviderMessage};
+use super::providers::{self, ProviderMessage};
 use super::sse::{self, RealtimeEmit};
-use super::stream::{loop_err_to_server, spawn_agentic_stream, ChatContext};
+use super::stream::{loop_err_to_server, spawn_acp_stream, spawn_agentic_stream, ChatContext};
 
 /// Body of `POST /api/chat/completions`.
 #[derive(Debug, Deserialize)]
@@ -53,7 +53,7 @@ pub async fn chat_completions(
     auth: AuthUser,
     Json(body): Json<CompletionRequest>,
 ) -> Result<axum::response::Response, ServerError> {
-    let provider = resolve_provider_for_model(&state, &body.model).await?;
+    let model = resolve_model(&state, &body.model).await?;
     let ctx = create_or_validate_chat(&state, &auth, &body).await?;
     let turn = persist_placeholder_messages(&state, &auth, &body, &ctx).await?;
 
@@ -69,12 +69,61 @@ pub async fn chat_completions(
     };
     emit.emit_turn(turn).await;
 
-    // Initial messages; RAG context is injected as a leading system message.
     let user_query = body
         .messages
         .last()
         .map(|m| m.content.clone())
         .unwrap_or_default();
+
+    let tools = crate::agent::tool::ToolRegistry::default();
+    let approvals = crate::approvals::service::ApprovalService::new(
+        state.stores.approvals.clone(),
+        state.stores.realtime.clone(),
+    );
+    let events = state.stores.session_events.clone();
+
+    // ACP agent backend: session-oriented, separate from the provider loop.
+    if let Some(agent) = acp_agent_for_model(&model) {
+        if do_stream {
+            return Ok(spawn_acp_stream(
+                state,
+                auth.user_id,
+                request_id,
+                model_id,
+                ctx,
+                agent,
+                approvals,
+                events,
+                user_query,
+                emit,
+            )
+            .into_response());
+        }
+        let outcome = crate::acp::run_acp_session(
+            &agent,
+            &user_query,
+            auth.user_id,
+            ctx.chat_id,
+            None,
+            None,
+            &approvals,
+            events.as_ref(),
+        )
+        .await
+        .map_err(ServerError::Downstream)?;
+        let resp = sse::non_streaming_response_from_content(
+            request_id,
+            model_id,
+            &outcome.content,
+            outcome.finish_reason,
+        );
+        let output = sse::assistant_output(&emit.message_id, &outcome.content);
+        emit.emit_done(&output, ctx.title.as_deref().unwrap_or(""), None)
+            .await;
+        return Ok(resp.into_response());
+    }
+
+    // Direct provider path: RAG context + turn loop.
     let mut messages: Vec<ProviderMessage> = body
         .messages
         .into_iter()
@@ -97,13 +146,13 @@ pub async fn chat_completions(
         );
     }
 
-    // Agentic-loop dependencies. Wave 1 ships an empty registry; Wave 2 wires MCP tools.
-    let tools = crate::agent::tool::ToolRegistry::default();
-    let approvals = crate::approvals::service::ApprovalService::new(
-        state.stores.approvals.clone(),
-        state.stores.realtime.clone(),
-    );
-    let events = state.stores.session_events.clone();
+    let provider = providers::resolve_provider(
+        model.base_model_id.as_deref(),
+        state.openai_provider.as_ref(),
+        state.ollama_provider.as_ref(),
+    )
+    .ok_or_else(|| ServerError::Downstream("no provider configured for this model".into()))?;
+
     let turn_ctx = crate::agent::r#loop::TurnContext {
         user_id: auth.user_id,
         session_id: ctx.chat_id,
@@ -165,23 +214,45 @@ pub async fn chat_completions(
     }
 }
 
-async fn resolve_provider_for_model(
-    state: &AppState,
-    model_id: &str,
-) -> Result<Arc<dyn Provider>, ServerError> {
-    let model = state
+async fn resolve_model(state: &AppState, model_id: &str) -> Result<ModelRecord, ServerError> {
+    state
         .stores
         .models
         .get_model(model_id)
         .await?
-        .ok_or_else(|| ServerError::NotFound("model not found".into()))?;
+        .ok_or_else(|| ServerError::NotFound("model not found".into()))
+}
 
-    providers::resolve_provider(
-        model.base_model_id.as_deref(),
-        state.openai_provider.as_ref(),
-        state.ollama_provider.as_ref(),
-    )
-    .ok_or_else(|| ServerError::Downstream("no provider configured for this model".into()))
+/// Parse an ACP agent config from a model whose `base_model_id` starts with
+/// `acp:` (a local ACP command carried in `meta.acp`).
+fn acp_agent_for_model(model: &ModelRecord) -> Option<AcpAgent> {
+    let base = model.base_model_id.as_deref()?;
+    if !base.starts_with("acp:") {
+        return None;
+    }
+    let acp = model.meta.as_ref()?.get("acp")?;
+    let command = acp.get("command")?.as_str()?.to_string();
+    let args = acp
+        .get("args")
+        .and_then(|a| a.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    let display_name = acp
+        .get("display_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("ACP agent")
+        .to_string();
+    let cwd = acp.get("cwd").and_then(|v| v.as_str()).map(String::from);
+    Some(AcpAgent {
+        command,
+        args,
+        display_name,
+        cwd,
+    })
 }
 
 async fn create_or_validate_chat(

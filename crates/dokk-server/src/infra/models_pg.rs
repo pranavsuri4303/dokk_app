@@ -119,7 +119,7 @@ impl ModelStore for PgModelStore {
 #[derive(Debug, sqlx::FromRow)]
 struct ModelRow {
     id: String,
-    user_id: Uuid,
+    user_id: Option<Uuid>,
     base_model_id: Option<String>,
     name: String,
     meta: Option<serde_json::Value>,

@@ -42,7 +42,7 @@ fn model_to_list_item(m: &ModelRecord) -> ModelListItem {
 fn model_to_access(m: &ModelRecord, write_access: bool) -> ModelAccessResponse {
     ModelAccessResponse {
         id: m.id.clone(),
-        user_id: m.user_id.to_string(),
+        user_id: m.user_id.map(|u| u.to_string()).unwrap_or_default(),
         base_model_id: m.base_model_id.clone(),
         name: m.name.clone(),
         meta: m.meta.clone(),
@@ -85,7 +85,7 @@ pub async fn create_model(
     let now = Utc::now();
     let record = ModelRecord {
         id: body.id,
-        user_id: auth.user_id,
+        user_id: Some(auth.user_id),
         base_model_id: body.base_model_id,
         name: body.name,
         meta: body.meta,

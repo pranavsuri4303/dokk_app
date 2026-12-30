@@ -230,7 +230,7 @@ mod tests {
         let now = Utc::now();
         let rec = ModelRecord {
             id: "test-model-1".into(),
-            user_id: uid,
+            user_id: Some(uid),
             base_model_id: Some("gpt-4".into()),
             name: "Test Model".into(),
             meta: None,

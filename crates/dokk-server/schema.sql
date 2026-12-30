@@ -156,7 +156,7 @@ CREATE TABLE public.connections (
     config jsonb,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT connections_kind_check CHECK ((kind = ANY (ARRAY['openai'::text, 'ollama'::text, 'mcp'::text])))
+    CONSTRAINT connections_kind_check CHECK ((kind = ANY (ARRAY['openai'::text, 'ollama'::text, 'mcp'::text, 'acp'::text])))
 );
 
 --

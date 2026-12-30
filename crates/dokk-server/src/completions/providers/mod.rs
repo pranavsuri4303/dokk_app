@@ -1,3 +1,4 @@
+pub mod demo;
 pub mod ollama;
 pub mod openai;
 pub mod types;
@@ -5,6 +6,7 @@ pub mod types;
 use async_trait::async_trait;
 use futures::stream::BoxStream;
 
+pub use demo::DemoProvider;
 pub use ollama::OllamaProvider;
 pub use openai::OpenAiProvider;
 pub use types::{
@@ -27,17 +29,17 @@ pub trait Provider: Send + Sync {
     ) -> Result<BoxStream<'static, Result<Delta, ProviderError>>, ProviderError>;
 }
 
-/// Resolve provider by `base_model_id`: `ollama:` prefix → Ollama, else `OpenAI`.
+/// Resolve provider by `base_model_id`: `ollama:` prefix → Ollama,
+/// `demo:` prefix → the offline demo provider, else `OpenAI`.
 #[must_use]
 pub fn resolve_provider(
     base_model_id: Option<&str>,
     openai: Option<&std::sync::Arc<dyn Provider>>,
     ollama: Option<&std::sync::Arc<dyn Provider>>,
 ) -> Option<std::sync::Arc<dyn Provider>> {
-    let is_ollama = base_model_id.is_some_and(|bmid| bmid.starts_with("ollama:"));
-    if is_ollama {
-        ollama.cloned()
-    } else {
-        openai.cloned()
+    match base_model_id {
+        Some(bmid) if bmid.starts_with("ollama:") => ollama.cloned(),
+        Some(bmid) if bmid.starts_with("demo:") => Some(std::sync::Arc::new(DemoProvider::new())),
+        _ => openai.cloned(),
     }
 }

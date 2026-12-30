@@ -1,6 +1,6 @@
-//! Streaming completion assembly: the SSE task that runs the turn loop, persists
-//! the assistant message, and emits the terminal completion. Split from `routes.rs`
-//! to hold the file-length cap.
+//! Streaming completion assembly: the SSE task that runs the turn loop (or an
+//! ACP agent session), persists the assistant message, and emits the terminal
+//! completion. Split from `routes.rs` to hold the file-length cap.
 
 #![allow(clippy::too_many_arguments)]
 
@@ -10,8 +10,10 @@ use chrono::Utc;
 use futures::StreamExt;
 use uuid::Uuid;
 
+use crate::acp::AcpAgent;
 use crate::app::AppState;
 use crate::error::ServerError;
+use crate::store::ChatRecord;
 
 use super::providers::{Delta, Provider, ProviderError, ProviderMessage};
 use super::sse::{self, RealtimeEmit, SseStream};
@@ -41,7 +43,7 @@ pub(crate) fn spawn_agentic_stream(
     turn_ctx: crate::agent::r#loop::TurnContext,
     emit: RealtimeEmit,
 ) -> SseStream {
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
 
     tokio::spawn(async move {
         let outcome = match crate::agent::r#loop::run_turn(
@@ -68,45 +70,110 @@ pub(crate) fn spawn_agentic_stream(
                 }
             }
         };
-        let content = outcome.content;
-        let _ = state
-            .stores
-            .messages
-            .update_message(
-                ctx.assistant_id,
-                Some(serde_json::Value::String(content.clone())),
-                Some(true),
-            )
-            .await;
-        let now = Utc::now();
-        let _ = state
-            .stores
-            .chats
-            .update_chat(
-                ctx.chat_id,
-                crate::store::ChatRecord {
-                    id: ctx.chat_id,
-                    user_id: auth_user_id,
-                    title: ctx.title.clone(),
-                    chat: serde_json::json!({
-                        "timestamp": now.timestamp_millis(),
-                        "models": [model_id],
-                    }),
-                    current_message_id: Some(ctx.assistant_id),
-                    folder_id: None,
-                    share_id: None,
-                    archived_at: None,
-                    meta: None,
-                    created_at: now,
-                    updated_at: now,
-                },
-            )
-            .await;
-        let output = sse::assistant_output(&emit.message_id, &content);
-        emit.emit_done(&output, ctx.title.as_deref().unwrap_or(""), None)
-            .await;
+        finalize_turn(
+            &state,
+            auth_user_id,
+            &model_id,
+            &ctx,
+            outcome.content,
+            &emit,
+        )
+        .await;
     });
 
+    sse_from_channel(request_id, rx)
+}
+
+pub(crate) fn spawn_acp_stream(
+    state: AppState,
+    auth_user_id: Uuid,
+    request_id: String,
+    model_id: String,
+    ctx: ChatContext,
+    agent: AcpAgent,
+    approvals: crate::approvals::service::ApprovalService,
+    events: Arc<dyn crate::store::EventLogStore>,
+    user_query: String,
+    emit: RealtimeEmit,
+) -> SseStream {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+
+    tokio::spawn(async move {
+        let (content, finish_reason) = match crate::acp::run_acp_session(
+            &agent,
+            &user_query,
+            auth_user_id,
+            ctx.chat_id,
+            Some(&tx),
+            Some(&emit),
+            &approvals,
+            events.as_ref(),
+        )
+        .await
+        {
+            Ok(outcome) => (outcome.content, outcome.finish_reason),
+            Err(err) => {
+                emit.emit_error(&err).await;
+                (String::new(), None)
+            }
+        };
+        let _ = finish_reason;
+        finalize_turn(&state, auth_user_id, &model_id, &ctx, content, &emit).await;
+    });
+
+    sse_from_channel(request_id, rx)
+}
+
+async fn finalize_turn(
+    state: &AppState,
+    auth_user_id: Uuid,
+    model_id: &str,
+    ctx: &ChatContext,
+    content: String,
+    emit: &RealtimeEmit,
+) {
+    let _ = state
+        .stores
+        .messages
+        .update_message(
+            ctx.assistant_id,
+            Some(serde_json::Value::String(content.clone())),
+            Some(true),
+        )
+        .await;
+    let now = Utc::now();
+    let _ = state
+        .stores
+        .chats
+        .update_chat(
+            ctx.chat_id,
+            ChatRecord {
+                id: ctx.chat_id,
+                user_id: auth_user_id,
+                title: ctx.title.clone(),
+                chat: serde_json::json!({
+                    "timestamp": now.timestamp_millis(),
+                    "models": [model_id],
+                }),
+                current_message_id: Some(ctx.assistant_id),
+                folder_id: None,
+                share_id: None,
+                archived_at: None,
+                meta: None,
+                created_at: now,
+                updated_at: now,
+            },
+        )
+        .await;
+    let output = sse::assistant_output(&emit.message_id, &content);
+    emit.emit_done(&output, ctx.title.as_deref().unwrap_or(""), None)
+        .await;
+}
+
+fn sse_from_channel(
+    request_id: String,
+    mut rx: tokio::sync::mpsc::UnboundedReceiver<Delta>,
+) -> SseStream {
     let stream = futures::stream::poll_fn(move |cx| match rx.poll_recv(cx) {
         std::task::Poll::Ready(Some(delta)) => {
             std::task::Poll::Ready(Some(Ok::<_, std::convert::Infallible>(bytes::Bytes::from(

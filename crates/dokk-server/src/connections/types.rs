@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub const CONNECTION_KINDS: &[&str] = &["openai", "ollama", "mcp"];
+pub const CONNECTION_KINDS: &[&str] = &["openai", "ollama", "mcp", "acp"];
 
 #[derive(Debug, Deserialize)]
 pub struct CreateConnectionRequest {

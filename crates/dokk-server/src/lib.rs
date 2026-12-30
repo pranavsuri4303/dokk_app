@@ -4,6 +4,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+/// ACP (Agent Client Protocol) connector for external coding agents.
+pub mod acp;
 /// Server-side agentic loop and tool seam (rules 3/5, R8).
 pub mod agent;
 pub mod app;

@@ -109,6 +109,14 @@ impl ApprovalService {
             .decide_approval(id, status, decided_by)
             .await?
             .ok_or_else(|| ServerError::Conflict("approval already decided".into()))?;
+        super::bus::bus().notify(
+            id,
+            if status == "allowed" {
+                super::bus::ApprovalDecision::Allowed
+            } else {
+                super::bus::ApprovalDecision::Rejected
+            },
+        );
         let _ = emit_user_notice(
             self.realtime.as_ref(),
             decided_by,
@@ -136,9 +144,12 @@ impl ApprovalService {
         if record.status != "pending" {
             return Err(ServerError::Conflict("approval already decided".into()));
         }
-        self.store
+        let cancelled = self
+            .store
             .cancel_approval(id)
             .await?
-            .ok_or_else(|| ServerError::Conflict("approval already decided".into()))
+            .ok_or_else(|| ServerError::Conflict("approval already decided".into()))?;
+        super::bus::bus().notify(id, super::bus::ApprovalDecision::Cancelled);
+        Ok(cancelled)
     }
 }

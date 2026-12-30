@@ -21,7 +21,8 @@ Server-owned turn loop (rules 3/5, R8). The loop has no HTTP routes of its own; 
 
 ## Seams
 
-- Provider seam (`crates/dokk-server/src/completions/providers/`) supplies tool schemas and streaming tool-call parsing (OpenAI + Ollama).
+- Provider seam (`crates/dokk-server/src/completions/providers/`) supplies tool schemas and streaming tool-call parsing (OpenAI + Ollama + offline demo).
+- ACP connector (`crates/dokk-server/src/acp/`) drives external ACP agents (Claude Code, Codex, …) over stdio JSON-RPC as additional backends; `session/request_permission` bridges into the approvals domain via the approval decision bus.
 - `EventLogStore`, `ApprovalService`, `RealtimeEmit`; invoked from `completions/routes.rs`.
 - The contract slice is schema-only (`paths` empty by design).
 

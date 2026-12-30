@@ -87,6 +87,17 @@ impl RealtimeEmit {
         ))
         .await;
     }
+
+    /// `agent:tool` tool-call lifecycle event (message-scoped, user room).
+    pub async fn emit_tool(&self, call: &Value) {
+        self.send(event_data("agent:tool", call.clone())).await;
+    }
+
+    /// `status` turn-status event (`running` / `needs-approval` / `idle`).
+    pub async fn emit_status(&self, status: &str) {
+        self.send(event_data("status", json!({ "status": status })))
+            .await;
+    }
 }
 
 /// OR-style assistant output item (`middleware.py:5190-5199`).

@@ -131,7 +131,7 @@ async fn seed_model(models: &MockModelStore) {
     models
         .insert(ModelRecord {
             id: "test-model".into(),
-            user_id: Uuid::now_v7(),
+            user_id: Some(Uuid::now_v7()),
             base_model_id: Some("gpt-4".into()),
             name: "Test Model".into(),
             meta: None,
@@ -375,7 +375,7 @@ async fn provider_error_maps_to_downstream() {
     models
         .insert(ModelRecord {
             id: "test-model".into(),
-            user_id: Uuid::now_v7(),
+            user_id: Some(Uuid::now_v7()),
             base_model_id: Some("gpt-4".into()),
             name: "Test".into(),
             meta: None,

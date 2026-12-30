@@ -6,7 +6,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelRecord {
     pub id: String,
-    pub user_id: Uuid,
+    pub user_id: Option<Uuid>,
     pub base_model_id: Option<String>,
     pub name: String,
     pub meta: Option<serde_json::Value>,

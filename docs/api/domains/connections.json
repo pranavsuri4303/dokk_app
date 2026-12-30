@@ -249,11 +249,12 @@
         "enum": [
           "openai",
           "ollama",
-          "mcp"
+          "mcp",
+          "acp"
         ],
-        "description": "Connector kind. openai and ollama are model-provider connectors; mcp is a tool-server connector (vendor ToolServerConnection.type 'mcp' at routers/configs.py:328).",
+        "description": "Connector kind. openai and ollama are model-provider connectors; mcp is a tool-server connector (vendor ToolServerConnection.type 'mcp' at routers/configs.py:328); acp is a Dokk-native external-agent connector (a local ACP command: executable + literal args + display name in config, or an ACP registry entry).",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/configs.py:328; backend/open_webui/routers/openai.py:506-515; backend/open_webui/routers/ollama.py:275-289",
-        "x-dokk-note": "Dokk's connections.kind CHECK restricts the set to openai|ollama|mcp (migration 0001). The vendor 'openapi' tool-server type is not a Dokk connection kind."
+        "x-dokk-note": "Dokk's connections.kind CHECK restricts the set to openai|ollama|mcp|acp (migration 0007). acp is Dokk-native (no OWUI counterpart) and is modeled on the ACP 'local ACP command' provider from T3 Code (agentclientprotocol.com); the vendor 'openapi' tool-server type is not a Dokk connection kind."
       },
       "CreateConnectionRequest": {
         "type": "object",
