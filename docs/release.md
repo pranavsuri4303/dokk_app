@@ -37,6 +37,51 @@ test suite.
 - Platform matrix grows with the native-everywhere scope (Windows/Linux/
   Android): each new platform adds one parallel job to `scripts/release.sh`
   and one required entry in the manifest — no procedure change.
+## Local Mac release (current path, 2026-12-31)
+
+GitHub-hosted release workflows run on the self-hosted runner; while that
+runner is backlogged/unavailable (e.g. GitHub Actions incidents), releases are
+built locally on the operator's Mac and published with the same tag/version/
+changelog contract:
+
+```sh
+# 1. clean, gated main at the release commit
+git switch main && git pull --ff-only
+
+# 2. version + changelog (version.py syncs Cargo.toml, web/package.json(+lock), Apple projects)
+python3 scripts/version.py release 0.2.0            # moves [Unreleased] under [0.2.0] - <date>
+git add -A && git commit -m "chore(release): v0.2.0"
+git push origin main
+
+# 3. build every Mac-built artifact from the clean tree (gate runs first)
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+make release            # → build/release/v0.2.0/ (artifacts, logs/, manifest.json, SHA256SUMS)
+                        #   jobs: ffi (first), cli, server, swift, web, macapp, ios
+
+# 4. annotated tag on the release commit, then publish
+git tag -a v0.2.0 -m "Dokk v0.2.0" && git push origin v0.2.0
+make release-publish    # gh release create/upload from build/release/v0.2.0 (or --dry-run via ARGS="--dry-run")
+```
+
+`make release` artifacts (macOS arm64): `dokk-<v>-macos-arm64` (CLI),
+`dokk-server-<v>-macos-arm64`, `DokkMac-<v>.app.zip`,
+`DokkiOS-<v>-sim.app.zip`, `DokkCore-<v>.xcframework.zip`,
+`dokk-web-<v>.tar.gz`, `manifest.json`, `SHA256SUMS`; per-job logs in `logs/`.
+The Linux server + web artifacts for the hosted deployment are built on
+rocket-server (`scripts/release/linux.sh` / `scripts/release/web.sh` build the
+same inputs) because cross-compiling the Rust server from macOS is not wired.
+
+The tag workflow (`.github/workflows/release.yml`) remains the automated path
+and is idempotent: if a release already exists it uploads the CI-built assets
+with `--clobber` instead of failing; `deploy-server` runs on stable tags once
+the self-hosted `dokk-deploy` runner is healthy.
+
+Release management rules: SemVer 0.x, minor bump per milestone/wave, patch for
+fixes; annotated tags only on `main`; never move a published tag; a release is
+built from a clean tree and the gate log is recorded in `manifest.json`; the
+live tailnet deployment is updated separately (build on host + `dokk-deploy`)
+and verified with `curl /health` + the web smoke.
+
 ## Automation (2026-12-30)
 
 - **Versioning**: `scripts/version.py {current,check,set,release,verify-tag,notes}`

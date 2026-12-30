@@ -61,6 +61,19 @@ build_cli() {
   cp "$bin" "$out/dokk-$version-macos-arm64"
 }
 
+build_server() {
+  cargo build --release -p dokk-server
+  local bin; bin="$(cargo metadata --no-deps --format-version 1 \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/release/dokk-server"
+  [[ -x "$bin" ]] || { echo "missing server binary at $bin"; return 2; }
+  cp "$bin" "$out/dokk-server-$version-macos-arm64"
+}
+
+build_web() {
+  ( cd web && npm ci && npm run build )
+  tar -czf "$out/dokk-web-$version.tar.gz" -C web build
+}
+
 build_swift() {
   cd apple
   swift build -c release
@@ -91,12 +104,22 @@ build_ios() {
   fi
 }
 
+# FFI artifacts are a prerequisite for the Swift jobs (apple/Binaries +
+# apple/Bindings are gitignored and consumed by `swift build`), so build them
+# first and only then fan out the independent artifact jobs.
+echo "release: building FFI xcframework (prerequisite for Swift artifacts)"
+echo fail > "$out/logs/ffi.status"
+( build_ffi > "$out/logs/ffi.log" 2>&1 && echo ok > "$out/logs/ffi.status" \
+    || echo fail > "$out/logs/ffi.status" )
+echo "release: ffi: $(cat "$out/logs/ffi.status")"
+
 # Export job functions + vars for subshells (they inherit by fork, not exec).
-job cli   build_cli
-job swift build_swift
-job ffi   build_ffi
+job cli    build_cli
+job server build_server
+job swift  build_swift
+job web    build_web
 job macapp build_macapp
-job ios   build_ios
+job ios    build_ios
 
 for pid in "${pids[@]}"; do wait "$pid" || true; done
 
@@ -106,7 +129,7 @@ python3 - "$out" "$version" "$sha" "$skip_gate" <<'EOF' || rc=$?
 import json, pathlib, sys, datetime
 out, version, sha, skip = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4] == "1"
 jobs = {}
-required = {"cli", "swift", "ffi"}
+required = {"cli", "server", "swift", "ffi", "web", "macapp"}
 failed = []
 for s in sorted(out.glob("logs/*.status")):
     name = s.stem
