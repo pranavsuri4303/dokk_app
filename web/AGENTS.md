@@ -10,6 +10,9 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 - `src/lib/api/socketio.ts` — realtime
 - `src/lib/stores/{auth,chat,realtime}.svelte.ts`
 - `src/lib/components/` — atoms / molecules / organisms
+- `src/lib/components/files/` — Files inspector (`WorkspaceFilesPanel` + `FileTree` + `DocumentPreview` + `CodeViewer` + file-link chips; see [`docs/agents/web-files-ui.md`](../docs/agents/web-files-ui.md))
+- `src/lib/stores/workspaceFiles.svelte.ts` — Files panel state
+- `src/lib/api/workspaceFilesApi.ts` — S13 workspace-files REST client
 - `src/routes/gallery/+page.svelte` — component and variant viewing page
 - `src/lib/stores/theme.svelte.ts` — five dark themes via `data-theme`
 - `design/generated/tokens.css`
@@ -34,6 +37,7 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 - Interactive overlays use Bits UI, styled with the same scoped `dokk-*` CSS as the other components.
 - Follow `.agents/skills/dokk-ui/SKILL.md`.
 - Chat history is a DAG; flatten before rendering a thread.
+- Files panel Markdown preview uses the approved `marked` + `dompurify` deps only (dynamically imported, output sanitized). No CodeMirror/pdf.js/xterm this cut.
 
 ## Gates
 

@@ -150,3 +150,78 @@ export interface ApprovalView {
     createdAt: string;
     expiresAt?: string | null;
 }
+
+/** `GET /api/v1/workspaces` item, normalized to the fields the Files panel needs. */
+export interface WorkspaceView {
+    id: string;
+    title: string;
+    /** Main directory of the default environment. */
+    path: string;
+    sessionIds: string[];
+    /** Physical paths of the ordered resources (main first), from `environment.resources`. */
+    resources: string[];
+}
+
+/** One directory entry (workspace-files.json `WorkspaceFileEntry`). */
+export interface WorkspaceFileEntry {
+    name: string;
+    /** Workspace-relative POSIX path (relative to the containing root). */
+    path: string;
+    kind: "file" | "directory";
+    hidden: boolean;
+    size?: number;
+}
+
+/** `GET /files` response (workspace-files.json `WorkspaceFilesListing`). */
+export interface WorkspaceFilesListing {
+    path: string;
+    entries: WorkspaceFileEntry[];
+    truncated: boolean;
+    incomplete: boolean;
+}
+
+/** `GET /file/stat` response (workspace-files.json `WorkspaceFileStat`). */
+export interface WorkspaceFileStat {
+    path: string;
+    absolutePath: string;
+    kind: "file" | "directory";
+    bytes?: number;
+    version: string;
+}
+
+/** `GET /file/text` response (workspace-files.json `WorkspaceFileText`). */
+export interface WorkspaceFileText {
+    path: string;
+    absolutePath: string;
+    kind: "file";
+    bytes: number;
+    version: string;
+    /** 1-based first line of this page. */
+    offset: number;
+    /** Number of lines in this page. */
+    lines: number;
+    text: string;
+    eof: boolean;
+}
+
+/** `POST /files/search` request body (workspace-files.json `WorkspaceFilesSearchRequest`). */
+export interface WorkspaceFilesSearchRequest {
+    query: string;
+    excludedPaths?: string[];
+    includeHidden?: boolean;
+    respectGitignore?: boolean;
+}
+
+/** One search match (workspace-files.json `WorkspaceFileSearchMatch`). */
+export interface WorkspaceFileSearchMatch {
+    path: string;
+    name: string;
+    kind: "file" | "directory";
+}
+
+/** `POST /files/search` response (workspace-files.json `WorkspaceFilesSearchResult`). */
+export interface WorkspaceFilesSearchResult {
+    matches: WorkspaceFileSearchMatch[];
+    truncated: boolean;
+    incomplete: boolean;
+}

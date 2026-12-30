@@ -2,11 +2,13 @@
   import AppShell from '$components/organisms/AppShell.svelte';
   import ChatView from '$components/organisms/ChatView.svelte';
   import SignInView from '$components/organisms/SignInView.svelte';
+  import WorkspaceFilesPanel from '$components/files/WorkspaceFilesPanel.svelte';
   import { approvals } from '$stores/approvals.svelte';
   import { auth } from '$stores/auth.svelte';
   import { chat } from '$stores/chat.svelte';
   import { chatList } from '$stores/chatList.svelte';
   import { realtime } from '$stores/realtime.svelte';
+  import { workspaceFiles } from '$stores/workspaceFiles.svelte';
 
   let initialized = false;
 
@@ -24,6 +26,7 @@
       chatList.reset();
       chat.reset();
       approvals.reset();
+      workspaceFiles.reset();
     }
   });
 
@@ -50,28 +53,36 @@
     userName={auth.user?.name ?? ''}
     onsignout={() => auth.signOut()}
   >
-    <ChatView
-      title={chat.title}
-      messages={chat.messages}
-      status={chat.state}
-      error={chat.error}
-      streaming={chat.streaming}
-      models={chat.models}
-      selectedModelId={chat.selectedModelId}
-      modelsLoading={chat.modelsLoading}
-      modelsError={chat.modelsError}
-      onmodelchange={(id) => (chat.selectedModelId = id)}
-      permissionMode={chat.permissionMode}
-      onpermissionmodechange={(mode) => (chat.permissionMode = mode)}
-      onsend={(text) => chat.send(text)}
-      onstop={() => chat.stop()}
-      onretry={() => void chat.retryOpen()}
-      onretrymodels={() => void chat.loadModels()}
-      approvals={approvals.pending}
-      decidingApprovalId={approvals.decidingId}
-      onapprove={(id) => void approvals.decide(id, 'allowed-once')}
-      onreject={(id) => void approvals.decide(id, 'rejected')}
-    />
+    <div class="dokk-files-layout">
+      <ChatView
+        title={chat.title}
+        messages={chat.messages}
+        status={chat.state}
+        error={chat.error}
+        streaming={chat.streaming}
+        models={chat.models}
+        selectedModelId={chat.selectedModelId}
+        modelsLoading={chat.modelsLoading}
+        modelsError={chat.modelsError}
+        onmodelchange={(id) => (chat.selectedModelId = id)}
+        permissionMode={chat.permissionMode}
+        onpermissionmodechange={(mode) => (chat.permissionMode = mode)}
+        onsend={(text) => chat.send(text)}
+        onstop={() => chat.stop()}
+        onretry={() => void chat.retryOpen()}
+        onretrymodels={() => void chat.loadModels()}
+        approvals={approvals.pending}
+        decidingApprovalId={approvals.decidingId}
+        onapprove={(id) => void approvals.decide(id, 'allowed-once')}
+        onreject={(id) => void approvals.decide(id, 'rejected')}
+        filesOpen={workspaceFiles.open}
+        ontogglefiles={() => (workspaceFiles.open = !workspaceFiles.open)}
+        onopenfile={(path, line) => void workspaceFiles.openFile(path, line)}
+      />
+      {#if workspaceFiles.open}
+        <WorkspaceFilesPanel />
+      {/if}
+    </div>
   </AppShell>
 {:else}
   <SignInView
@@ -82,3 +93,13 @@
     onclearerror={() => auth.clearError()}
   />
 {/if}
+
+<style>
+  .dokk-files-layout {
+    display: flex;
+    flex: 1;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+  }
+</style>
