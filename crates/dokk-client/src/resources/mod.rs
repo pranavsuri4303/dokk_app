@@ -55,6 +55,8 @@ mod tools;
 mod users;
 mod utils;
 mod videos;
+#[path = "workspace-files.rs"]
+mod workspace_files;
 
 pub use activity::ActivityResource;
 pub use analytics::AnalyticsResource;
@@ -124,6 +126,11 @@ pub use users::{
 };
 pub use utils::UtilsResource;
 pub use videos::VideosResource;
+pub use workspace_files::{
+    WorkspaceFileEntry, WorkspaceFileSearchMatch, WorkspaceFileStat, WorkspaceFileText,
+    WorkspaceFilesListing, WorkspaceFilesResource, WorkspaceFilesSearchRequest,
+    WorkspaceFilesSearchResult,
+};
 
 use serde::de::DeserializeOwned;
 

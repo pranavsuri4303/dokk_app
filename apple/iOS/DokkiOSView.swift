@@ -6,6 +6,8 @@ import SwiftUI
 public struct DokkiOSRootView: View {
     @State private var model: ChatListModel
     @State private var streamingController: DokkController?
+    @State private var showsFiles = false
+    private let filesBridge: (any DokkBridgeProtocol)?
     @AppStorage("serverUrl") private var serverUrl: String =
         "https://rocket-server.falcon-lydian.ts.net:8443"
 
@@ -17,6 +19,7 @@ public struct DokkiOSRootView: View {
         let chatModel = ChatListModel(bridge: bridge, controller: controller)
         _model = State(wrappedValue: chatModel)
         _streamingController = State(wrappedValue: controller)
+        filesBridge = bridge
     }
 
     public var body: some View {
@@ -48,6 +51,25 @@ public struct DokkiOSRootView: View {
                     )
                 }
             )
+            .toolbar {
+                ToolbarItem(placement: .automatic) {
+                    Button {
+                        showsFiles = true
+                    } label: {
+                        DokkIcon(
+                            .folder, size: DokkTheme.IconSize.sm,
+                            color: DokkTheme.Palette.text)
+                    }
+                    .accessibilityLabel("Browse workspace files")
+                }
+            }
+            .sheet(isPresented: $showsFiles) {
+                if let bridge = filesBridge {
+                    NavigationStack {
+                        WorkspaceFilesView(workspaceId: "", bridge: bridge)
+                    }
+                }
+            }
         }
     }
 

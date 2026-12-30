@@ -119,6 +119,7 @@ mod tools;
 mod users;
 mod utils;
 mod videos;
+mod workspace_files;
 
 pub use controller::DokkController;
 pub use error::{
@@ -127,6 +128,11 @@ pub use error::{
     DETAIL_UNAUTHORIZED,
 };
 pub use records::{DokkChat, DokkFolder, DokkKnowledge, DokkMessage, DokkModel, DokkPin};
+pub use workspace_files::{
+    DokkWorkspaceFileBytes, DokkWorkspaceFileEntry, DokkWorkspaceFileListing,
+    DokkWorkspaceFileSearchMatch, DokkWorkspaceFileSearchResult, DokkWorkspaceFileStat,
+    DokkWorkspaceFileText,
+};
 
 #[cfg(test)]
 mod stub_tests;

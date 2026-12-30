@@ -30,6 +30,13 @@ Rules for every record:
 | `DokkFolder` | record | `ffi/records.rs` | Sidebar folder node: `id`, `name`, `parent_id`, `is_expanded`, `created_at_unix_s`, `updated_at_unix_s`. Timestamps are wire seconds (`models/folders.py:122-123`). |
 | `DokkPin` | record | `ffi/records.rs` | Pin row: `resource_type`, `resource_id`, `title`, `icon`, `created_at_unix_s`. Wire ns → s in `map_pin` (`/ 1_000_000_000`). |
 | `DokkKnowledge` | record | `ffi/records.rs` | Knowledge-base row: `id`, `name`, `description`. |
+| `DokkWorkspaceFileEntry` | record | `ffi/workspace_files.rs` | Directory entry: `name`, `path`, `kind`, `hidden`, optional `size`. |
+| `DokkWorkspaceFileListing` | record | `ffi/workspace_files.rs` | One-level listing: `path`, `entries`, `truncated`, `incomplete`. |
+| `DokkWorkspaceFileStat` | record | `ffi/workspace_files.rs` | File/directory metadata: `path`, `absolute_path`, `kind`, optional `bytes`, `version`. |
+| `DokkWorkspaceFileText` | record | `ffi/workspace_files.rs` | Paged text window: `path`, `absolute_path`, `kind`, `bytes`, `version`, `offset`, `lines`, `text`, `eof`. |
+| `DokkWorkspaceFileBytes` | record | `ffi/workspace_files.rs` | Raw byte window; `Vec<u8>` → Swift `Data`. |
+| `DokkWorkspaceFileSearchMatch` | record | `ffi/workspace_files.rs` | Search match: `path`, `name`, `kind`. |
+| `DokkWorkspaceFileSearchResult` | record | `ffi/workspace_files.rs` | Bounded search result: `matches`, `truncated`, `incomplete`. |
 
 Rust-side helpers (`AuthReaction`, `classify_auth_detail`, `DETAIL_*`) are
 **not** FFI types and do not need registry entries.
