@@ -9,9 +9,11 @@ use uuid::Uuid;
 
 use crate::app::AppState;
 use crate::auth::middleware::AuthUser;
+use crate::aux_models::service::AuxModelService;
 use crate::error::ServerError;
 
 use super::service::CompactionService;
+use super::summarizer::Summarizer;
 use super::types::{
     status_view, CompactionRequest, CompactionStatus, STATUS_IDLE, STATUS_SUCCEEDED,
 };
@@ -21,6 +23,20 @@ fn service(state: &AppState) -> CompactionService {
         state.stores.compactions.clone(),
         state.stores.messages.clone(),
         state.stores.chats.clone(),
+        summarizer(state),
+    )
+}
+
+fn summarizer(state: &AppState) -> Summarizer {
+    Summarizer::new(
+        state.stores.models.clone(),
+        AuxModelService::with_catalog(
+            state.stores.aux_models.clone(),
+            state.stores.configs.clone(),
+            state.stores.models.clone(),
+        ),
+        state.openai_provider.clone(),
+        state.ollama_provider.clone(),
     )
 }
 

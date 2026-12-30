@@ -141,8 +141,9 @@
             "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:37 (compactionId); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:116-117 (CompactionResult.compactionId)"
           },
           "replacedRange": {
-            "type": "object",
+            "type": ["object", "null"],
             "description": "Surface-boundary pair of the replaced span: a surface-position span, not a numeric seq interval (after a prior replacement lands a high-seq summary at an older position, `start` can be greater than `end`).",
+            "x-dokk-note": "Dokk derives the span as the inclusive 0-based surface-position interval {start, end} covering the shadowed messages; null when the session had nothing to shadow.",
             "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:128-136 (shadowedRange)",
             "required": ["start", "end"],
             "properties": {
@@ -170,13 +171,15 @@
             "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:53-54 (omittedSeqs)"
           },
           "model": {
-            "type": "string",
+            "type": ["string", "null"],
             "description": "Model that wrote the summary; DSH logs the summarize call's model in the `compaction/summary` event so which model wrote a summary has a durable answer.",
+            "x-dokk-note": "Dokk resolves the summarizer via the `compaction` aux-model route and the configured provider catalog; null records the deterministic non-destructive fallback checkpoint when no summarizer is configured or the call fails.",
             "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:64-70 (model); dsh@0.4.0-rc.1 packages/compaction/compaction-basic/src/types.ts:44-47 (summarizationModel)"
           },
           "tokenCount": {
             "type": "integer",
             "description": "Estimated token count of the shadowed (replaced) content — DSH's `shadowedTokenCount`.",
+            "x-dokk-note": "Dokk estimates shadowed tokens with a characters/4 heuristic over the rendered text (role plus content) of the replaced messages.",
             "x-source": "dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:61 (shadowedTokenCount); dsh@0.4.0-rc.1 packages/compaction/compaction/src/types.ts:139-140 (shadowedTokenCount)"
           },
           "createdAt": {

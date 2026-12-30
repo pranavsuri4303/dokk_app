@@ -7,18 +7,36 @@ mod tests {
     use std::sync::Arc;
     use uuid::Uuid;
 
-    use crate::infra::{MockChatStore, MockCompactionStore, MockMessageStore};
+    use crate::aux_models::service::AuxModelService;
+    use crate::infra::{
+        MockAuxModelStore, MockChatStore, MockCompactionStore, MockConfigStore, MockMessageStore,
+        MockModelStore,
+    };
     use crate::store::{ChatRecord, ChatStore, MessageRecord, MessageStore};
 
     use super::super::service::CompactionService;
+    use super::super::summarizer::Summarizer;
     use super::super::types::summary_view;
+
+    fn summarizer() -> Summarizer {
+        Summarizer::new(
+            Arc::new(MockModelStore::default()),
+            AuxModelService::with_catalog(
+                Arc::new(MockAuxModelStore::default()),
+                Arc::new(MockConfigStore::default()),
+                Arc::new(MockModelStore::default()),
+            ),
+            None,
+            None,
+        )
+    }
 
     fn service() -> (CompactionService, Arc<MockMessageStore>, Arc<MockChatStore>) {
         let store = Arc::new(MockCompactionStore::default());
         let messages = Arc::new(MockMessageStore::default());
         let chats = Arc::new(MockChatStore::default());
         (
-            CompactionService::new(store, messages.clone(), chats.clone()),
+            CompactionService::new(store, messages.clone(), chats.clone(), summarizer()),
             messages,
             chats,
         )
@@ -66,7 +84,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn compact_now_reads_messages_and_persists_placeholder_summary() {
+    async fn compact_now_reads_messages_and_persists_summary() {
         let (svc, messages, chats) = service();
         let session = Uuid::now_v7();
         let owner = Uuid::now_v7();
@@ -79,15 +97,17 @@ mod tests {
         assert_eq!(record.session_id, session);
         assert!(record.summary.contains("3 raw message(s)"));
         assert!(record.summary.contains("shadowed"));
-        assert_eq!(record.token_count, Some(3));
-        assert!(record.range_start.is_none());
+        // 3 messages render as "user: m0..2" (24 chars) -> 6 tokens.
+        assert_eq!(record.token_count, Some(6));
+        assert_eq!(record.range_start, Some(json!({ "start": 0, "end": 2 })));
         assert!(record.model.is_none());
 
         let last = svc.last_summary(owner, session).await.unwrap().unwrap();
         assert_eq!(last.id, record.id);
         let view = summary_view(&last);
-        assert_eq!(view.token_count, Some(3));
-        assert!(view.replaced_range.is_none());
+        assert_eq!(view.token_count, Some(6));
+        assert_eq!(view.replaced_range, Some(json!({ "start": 0, "end": 2 })));
+        assert!(view.model.is_none());
         assert!(view.omitted_seqs.is_empty());
     }
 
@@ -140,7 +160,7 @@ mod tests {
                 .unwrap()
                 .unwrap()
                 .token_count,
-            Some(1)
+            Some(2)
         );
         assert_eq!(
             svc.last_summary(owner, b)
@@ -148,7 +168,7 @@ mod tests {
                 .unwrap()
                 .unwrap()
                 .token_count,
-            Some(2)
+            Some(4)
         );
     }
 
@@ -211,6 +231,13 @@ mod tests {
         assert_eq!(accepted.status(), StatusCode::ACCEPTED);
         let body = body_json(accepted).await;
         assert_eq!(body["status"], "succeeded");
+        // No provider configured in the harness -> deterministic fallback.
+        assert_eq!(body["lastSummary"]["model"], serde_json::Value::Null);
+        assert_eq!(
+            body["lastSummary"]["replacedRange"],
+            json!({ "start": 0, "end": 0 })
+        );
+        assert!(body["lastSummary"]["tokenCount"].as_i64().unwrap() > 0);
 
         let summary_path = format!("/api/v1/sessions/{session}/compaction");
         let summary = send(&h.app, bearer_req("GET", &summary_path, &owner_key, None)).await;
