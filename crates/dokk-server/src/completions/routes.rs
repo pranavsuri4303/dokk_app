@@ -17,7 +17,7 @@ use crate::auth::middleware::AuthUser;
 use crate::error::ServerError;
 use crate::store::{MessageRecord, ModelRecord};
 
-use super::providers::{self, ProviderMessage};
+use super::providers::ProviderMessage;
 use super::sse::{self, RealtimeEmit};
 use super::stream::{run_backend_non_stream, spawn_backend_stream, ChatContext};
 
@@ -119,18 +119,21 @@ pub async fn chat_completions(
             );
         }
 
-        let provider = providers::resolve_provider(
-            model.base_model_id.as_deref(),
-            state.openai_provider.as_ref(),
-            state.ollama_provider.as_ref(),
-        )
-        .ok_or_else(|| ServerError::Downstream("no provider configured for this model".into()))?;
+        // Per-user provider resolution: the caller's own connection (with the
+        // global env provider as fallback) supplies the provider + upstream
+        // model id. This is what makes Dokk model-agnostic and per-user.
+        let resolved =
+            crate::connections::provider::resolve_for_user(&state, auth.user_id, &model).await?;
+        let provider = resolved.provider;
+        let upstream_model = resolved.model;
 
         // Pre-flight the first stream so an initial provider failure returns
         // 502 before the SSE response begins.
         let first_stream = provider
             .stream(crate::agent::r#loop::build_request(
-                &model_id, &messages, &tools,
+                &upstream_model,
+                &messages,
+                &tools,
             ))
             .await
             .map_err(crate::agent::r#loop::map_provider_err)?;
@@ -185,6 +188,24 @@ async fn resolve_model(state: &AppState, model_id: &str) -> Result<ModelRecord, 
         .ok_or_else(|| ServerError::NotFound("model not found".into()))
 }
 
+/// Derive a default chat title from the first user message: collapse all
+/// whitespace to single spaces, trim, and truncate to ~60 chars with an
+/// ellipsis. Returns `None` for empty input so a genuinely empty first turn
+/// keeps a `null` title.
+fn default_chat_title(content: &str) -> Option<String> {
+    let collapsed = content.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return None;
+    }
+    let mut chars = collapsed.chars();
+    let head: String = chars.by_ref().take(60).collect();
+    if chars.next().is_some() {
+        Some(format!("{head}…"))
+    } else {
+        Some(head)
+    }
+}
+
 async fn create_or_validate_chat(
     state: &AppState,
     auth: &AuthUser,
@@ -192,15 +213,21 @@ async fn create_or_validate_chat(
 ) -> Result<ChatContext, ServerError> {
     let assistant_id = Uuid::parse_str(&body.id).unwrap_or_else(|_| Uuid::now_v7());
     let user_msg_id = Uuid::now_v7();
+    let first_user_content = body
+        .messages
+        .iter()
+        .find(|m| m.role == "user")
+        .map_or("", |m| m.content.as_str());
 
     if body.chat_id.is_none() {
         // New-chat path: server assigns chat_id (vendor main.py:1329-1330).
         let chat_id = Uuid::now_v7();
         let now = Utc::now();
+        let title = default_chat_title(first_user_content);
         let chat_record = crate::store::ChatRecord {
             id: chat_id,
             user_id: auth.user_id,
-            title: None,
+            title: title.clone(),
             chat: serde_json::json!({"timestamp": now.timestamp_millis()}),
             current_message_id: Some(assistant_id),
             folder_id: None,
@@ -216,7 +243,7 @@ async fn create_or_validate_chat(
             user_msg_id,
             assistant_id,
             current_parent: None,
-            title: None,
+            title,
         })
     } else {
         let chat_id = body
@@ -237,12 +264,18 @@ async fn create_or_validate_chat(
         if chat.user_id != auth.user_id {
             return Err(ServerError::Forbidden("access denied".into()));
         }
+        // Keep explicit titles untouched; backfill a null title from the first
+        // user message so pre-existing untitled chats get a real name too.
+        let title = chat
+            .title
+            .clone()
+            .or_else(|| default_chat_title(first_user_content));
         Ok(ChatContext {
             chat_id,
             user_msg_id,
             assistant_id,
             current_parent: chat.current_message_id,
-            title: chat.title,
+            title,
         })
     }
 }
@@ -318,4 +351,23 @@ async fn persist_placeholder_messages(
         &body.model,
         now.timestamp(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::default_chat_title;
+
+    #[test]
+    fn title_collapses_whitespace_and_truncates_to_sixty_chars() {
+        assert_eq!(default_chat_title("hello"), Some("hello".into()));
+        assert_eq!(
+            default_chat_title("  first \n second\t  line  "),
+            Some("first second line".into())
+        );
+        let long = "a".repeat(80);
+        let title = default_chat_title(&long).unwrap();
+        assert_eq!(title.chars().count(), 61); // 60 chars + ellipsis
+        assert!(title.ends_with('…'));
+        assert_eq!(default_chat_title("   "), None);
+    }
 }

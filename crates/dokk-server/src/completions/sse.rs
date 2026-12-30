@@ -187,11 +187,15 @@ impl IntoResponse for SseStream {
     }
 }
 
-/// Convert a [`Delta`] into a `data: <json>\n\n` SSE frame.
+/// Convert a [`Delta`] into a `data: <json>\n\n` SSE frame. `chat_id` (and
+/// `title`, when set) ride along on every frame so an SSE-only client can adopt
+/// a brand-new chat without a socket round-trip. Extra keys are ignored by
+/// older parsers (back-compat).
 #[must_use]
-pub fn delta_frame(request_id: &str, delta: &Delta) -> String {
-    let chunk = serde_json::json!({
+pub fn delta_frame(request_id: &str, chat_id: &str, title: Option<&str>, delta: &Delta) -> String {
+    let mut chunk = serde_json::json!({
         "id": request_id,
+        "chat_id": chat_id,
         "choices": [{
             "index": 0,
             "delta": {
@@ -201,6 +205,28 @@ pub fn delta_frame(request_id: &str, delta: &Delta) -> String {
             "finish_reason": delta.finish_reason,
         }],
     });
+    if let (Some(title), Some(object)) = (title, chunk.as_object_mut()) {
+        object.insert("title".into(), serde_json::json!(title));
+    }
+    format!(
+        "data: {}\n\n",
+        serde_json::to_string(&chunk).unwrap_or_default()
+    )
+}
+
+/// Terminal metadata frame preceding the `[DONE]` sentinel: carries the
+/// resolved `chat_id` and `title` so an SSE-only client can adopt a new chat
+/// even when the reply produced no delta frame (empty content).
+#[must_use]
+pub fn done_meta_frame(request_id: &str, chat_id: &str, title: Option<&str>) -> String {
+    let mut chunk = serde_json::json!({
+        "id": request_id,
+        "chat_id": chat_id,
+        "done": true,
+    });
+    if let (Some(title), Some(object)) = (title, chunk.as_object_mut()) {
+        object.insert("title".into(), serde_json::json!(title));
+    }
     format!(
         "data: {}\n\n",
         serde_json::to_string(&chunk).unwrap_or_default()
@@ -331,9 +357,10 @@ mod tests {
     #[test]
     fn delta_frame_has_data_prefix_and_newlines() {
         let delta = Delta::content("hi");
-        let frame = delta_frame("req-1", &delta);
+        let frame = delta_frame("req-1", "chat-1", None, &delta);
         assert!(frame.starts_with("data: "));
         assert!(frame.contains("hi"));
+        assert!(frame.contains("\"chat_id\":\"chat-1\""));
         assert!(frame.ends_with("\n\n"));
     }
 
@@ -343,13 +370,30 @@ mod tests {
             content: Some("test".into()),
             ..Default::default()
         };
-        let frame = delta_frame("rid", &delta);
+        let frame = delta_frame("rid", "c", Some("A title"), &delta);
         assert!(frame.contains("\"role\":null"));
         assert!(frame.contains("\"finish_reason\":null"));
+        assert!(frame.contains("\"title\":\"A title\""));
     }
 
     #[test]
     fn done_frame_is_data_done() {
         assert_eq!(done_frame(), "data: [DONE]\n\n");
+    }
+
+    #[test]
+    fn done_meta_frame_carries_chat_id_and_title() {
+        let frame = done_meta_frame("rid", "chat-9", Some("Hello"));
+        assert!(frame.starts_with("data: "));
+        assert!(frame.contains("\"chat_id\":\"chat-9\""));
+        assert!(frame.contains("\"title\":\"Hello\""));
+        assert!(frame.contains("\"done\":true"));
+        assert!(frame.ends_with("\n\n"));
+    }
+
+    #[test]
+    fn done_meta_frame_omits_null_title() {
+        let frame = done_meta_frame("rid", "chat-9", None);
+        assert!(!frame.contains("\"title\""));
     }
 }

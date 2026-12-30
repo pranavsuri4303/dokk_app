@@ -46,6 +46,8 @@ pub(crate) fn spawn_backend_stream(
     emit: RealtimeEmit,
 ) -> SseStream {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let chat_id = ctx.chat_id;
+    let title = ctx.title.clone();
 
     tokio::spawn(async move {
         let req = TurnRequest {
@@ -87,7 +89,7 @@ pub(crate) fn spawn_backend_stream(
         .await;
     });
 
-    sse_from_channel(request_id, rx)
+    sse_from_channel(request_id, chat_id, title, rx)
 }
 
 /// Run the selected backend synchronously (non-streaming), finalize the
@@ -182,23 +184,51 @@ async fn finalize_turn(
         .await;
 }
 
+// Owned `title`/`chat_id` are cloned into each stream segment; by-value is the
+// natural API for a helper that hands them to two independent futures.
+#[allow(clippy::needless_pass_by_value)]
 fn sse_from_channel(
     request_id: String,
+    chat_id: Uuid,
+    title: Option<String>,
     mut rx: tokio::sync::mpsc::UnboundedReceiver<Delta>,
 ) -> SseStream {
+    let chat_id = chat_id.to_string();
+    let delta_title = title.clone();
+    let delta_request_id = request_id.clone();
+    let delta_chat_id = chat_id.clone();
     let stream = futures::stream::poll_fn(move |cx| match rx.poll_recv(cx) {
         std::task::Poll::Ready(Some(delta)) => {
             std::task::Poll::Ready(Some(Ok::<_, std::convert::Infallible>(bytes::Bytes::from(
-                sse::delta_frame(&request_id, &delta),
+                sse::delta_frame(
+                    &delta_request_id,
+                    &delta_chat_id,
+                    delta_title.as_deref(),
+                    &delta,
+                ),
             ))))
         }
         std::task::Poll::Ready(None) => std::task::Poll::Ready(None),
         std::task::Poll::Pending => std::task::Poll::Pending,
-    })
-    .chain(futures::stream::once(async {
-        Ok(bytes::Bytes::from(sse::done_frame()))
-    }))
-    .boxed();
+    });
+
+    let meta_request_id = request_id.clone();
+    let meta_chat_id = chat_id.clone();
+    let meta_title = title.clone();
+    let meta = futures::stream::once(async move {
+        Ok(bytes::Bytes::from(sse::done_meta_frame(
+            &meta_request_id,
+            &meta_chat_id,
+            meta_title.as_deref(),
+        )))
+    });
+
+    let stream = stream
+        .chain(meta)
+        .chain(futures::stream::once(async {
+            Ok(bytes::Bytes::from(sse::done_frame()))
+        }))
+        .boxed();
     SseStream::from_bytes_stream(stream)
 }
 

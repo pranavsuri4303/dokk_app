@@ -159,7 +159,7 @@ async fn streamed_completion_emits_turn_deltas_and_done() {
     let done = users[2].payload["data"]["data"].clone();
     assert_eq!(users[2].payload["data"]["type"], "chat:completion");
     assert_eq!(done["done"], true);
-    assert_eq!(done["title"], "");
+    assert_eq!(done["title"], "hello");
     assert!(done.get("usage").is_none());
     assert!(done.get("sequence").is_none());
     let item = &done["output"][0];
@@ -340,4 +340,33 @@ async fn mid_stream_error_emits_chat_message_error() {
         "chat:completion"
     );
     assert_eq!(users.last().unwrap().payload["data"]["data"]["done"], true);
+}
+
+#[tokio::test]
+async fn new_chat_derives_default_title_and_sse_carries_chat_id() {
+    let (t, token, user_id) =
+        app_token_and_user(vec![Delta::content("reply"), Delta::finish("stop")]).await;
+    let assistant_id = Uuid::now_v7();
+    let sse = send(&t, &token, completion_body(assistant_id, None, None, true)).await;
+
+    // SSE frames carry the server-assigned chat_id and the derived title.
+    assert!(sse.contains("\"chat_id\""));
+    assert!(sse.contains("\"title\":\"hello\""));
+    assert!(sse.contains("data: [DONE]"));
+
+    let sends = t.realtime.sends();
+    let user_events = user_sends(&sends, user_id);
+    let done = user_events
+        .iter()
+        .find(|s| s.payload["data"]["type"] == "chat:completion")
+        .expect("done event to user room");
+    assert_eq!(done.payload["data"]["data"]["done"], true);
+    assert_eq!(done.payload["data"]["data"]["title"], "hello");
+    let chat_id = done.payload["chat_id"].as_str().unwrap();
+    assert_ne!(chat_id, "");
+
+    // The chat is persisted with the derived title.
+    let req = bearer_req("GET", &format!("/api/v1/chats/{chat_id}"), &token, None);
+    let resp = t.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(body_json(resp).await["title"], "hello");
 }
