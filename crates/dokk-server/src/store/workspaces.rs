@@ -25,6 +25,15 @@ pub struct WorkspaceResourceRecord {
     pub position: i32,
 }
 
+/// Result of accounting a session to a workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionAttachOutcome {
+    /// The workspace now accounts the session (or already did; attachment is idempotent).
+    Attached,
+    /// Another workspace already accounts the session; nothing was written.
+    OwnedElsewhere(Uuid),
+}
+
 #[async_trait]
 pub trait WorkspaceStore: Send + Sync {
     /// Workspaces in durable registry order (newest first), each with its ordered resources.
@@ -62,4 +71,22 @@ pub trait WorkspaceStore: Send + Sync {
         user_id: Uuid,
         resources: Vec<WorkspaceResourceRecord>,
     ) -> Result<Option<(WorkspaceRecord, Vec<WorkspaceResourceRecord>)>, ServerError>;
+
+    /// Session ids accounted to a workspace, newest attachment first (prepended at attach).
+    async fn list_session_ids(&self, workspace_id: Uuid) -> Result<Vec<Uuid>, ServerError>;
+
+    /// Account a session to a workspace; idempotent for the same workspace, conflict
+    /// when another workspace already accounts the session.
+    async fn attach_session(
+        &self,
+        workspace_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<SessionAttachOutcome, ServerError>;
+
+    /// Remove a session from a workspace's account; true when an association was removed.
+    async fn detach_session(
+        &self,
+        workspace_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<bool, ServerError>;
 }

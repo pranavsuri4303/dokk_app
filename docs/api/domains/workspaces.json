@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dokk — DeepSeek Harness v0.4.0-rc.1 design reference: workspaces (project → environment → ordered dirs)",
-    "version": "0.4.0-rc.1-slice.workspaces.1",
+    "version": "0.4.0-rc.1-slice.workspaces.2",
     "description": "Hand-curated Dokk-native domain slice for the workspace registry: a project grouping with a stable id, a display title, an ordered account of sessions, and a default environment of ordered directory resources (main directory first). Uses DeepSeek Harness v0.4.0-rc.1 (`workspace` + `session-environment` + the workspace-controller projections) as the design reference — a recorded design observation, not a vendored or linked dependency. MODEL (playbook domain table): project (workspace) → environment → ordered dirs. A workspace record names no directory of its own; its default environment's first resource is its main directory, where new sessions start. A session follows an environment by id (`environment/change` in its log); before each model request DSH grants `workspace-write` under the environment's usable other directories and names the same directories in the model context, and neither grants nor context are stored. A session that follows no environment recorded yet takes the default environment of the workspace accounting it at its first turn; a subagent session follows its creator's environment. CREATION: a workspace is created for an existing, fully qualified directory, canonicalized through `fs.realpath`; creating over a directory already used as a workspace's main directory resolves to the first such workspace in registry order (`created: false`), and the new workspace's single-directory environment is prepended to durable order. ENVIRONMENTS: at least one directory, never a repeated directory; a directory the record already stores keeps its stored path without a filesystem check, while a new directory must be an existing directory and is stored as its physical (`fs.realpath`) path. Deleting a workspace deletes its owned environment but never any directory or session log. TIMESTAMPS: all ISO-8601 strings; a workspace view's `updatedAt` is the later of the record's and its default environment's `updatedAt`. AUTH: every route requires a verified bearer credential (JWT session or sk- API key, REST only — rule 2). All DSH citations name `dsh@0.4.0-rc.1` and its `packages/...` source lines.",
     "x-dokk-server": "http://localhost:18080 (Dokk owned server, crates/dokk-server, local dev default via `make server`)"
   },
@@ -206,6 +206,59 @@
           "400": { "description": "Path id is not a valid UUID." },
           "401": { "description": "Missing or invalid bearer credential." },
           "404": { "description": "Unknown workspace id." }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}/sessions/{session_id}": {
+      "put": {
+        "operationId": "attachWorkspaceSession",
+        "summary": "Account a session to a workspace, prepending it to the workspace's session order",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:150-165 (attachSession); dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:227-237 (attachSession); dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:28-40 (WorkspaceSessionOwnedError); dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:984-994 (resolveBySession); dsh@0.4.0-rc.1 packages/api/session-controller/src/commands.ts:158-169 (create attach)",
+        "x-dokk-note": "Dokk-native HTTP mapping of DSH's in-process `Workspace.attachSession`: DSH attaches a session when the session controller creates or forks it and exposes no standalone attach remote, so Dokk lets an owned client account an existing chat explicitly under the workspace path. The association is the workspace's ordered session account; the session follows the workspace's default environment. Dokk stores no `environment/change` event, and a chat stores no `cwd`, so the session's main folder in the returned read model is the workspace's main directory and other directories are filtered lexically only (filesystem existence checks belong to `dokk-local`).",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "Workspace id." },
+          { "name": "session_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "Session (chat) id." }
+        ],
+        "description": "Account one session to a workspace. A session this workspace does not account yet is prepended to its ordered session account; a session already accounted by this workspace resolves without writing and keeps its position (DSH `attachSession`: an already accounted id resolves without writing). A session another workspace accounts is refused with 409 and nothing is written (DSH `WorkspaceSessionOwnedError`). The session must exist and be owned by the caller. Attaching or detaching a session changes the workspace record, so its `updatedAt` advances; a no-op write does not. The response is the session's followed-environment read model (`SessionEnvironment`), computed from the workspace's current default environment: `environmentId` is the workspace id, `mainDirectory` is the workspace's main directory, and `directories` are the environment's other directories in order, excluding the main directory and directories inside it, repeated entries, and directories contained by another listed directory.",
+        "responses": {
+          "200": {
+            "description": "The session's followed-environment read model after the attach.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionEnvironment" }
+              }
+            }
+          },
+          "400": { "description": "Workspace id or session id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown workspace id, or a session that does not exist or is not owned by the caller." },
+          "409": { "description": "The session is already accounted by another workspace; detach it there first." }
+        }
+      },
+      "delete": {
+        "operationId": "detachWorkspaceSession",
+        "summary": "Remove a session from a workspace's session account",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace/workspace/src/entity.ts:191-195 (detachSession); dsh@0.4.0-rc.1 packages/workspace/workspace/src/types.ts:253-261 (detachSession); dsh@0.4.0-rc.1 packages/workspace/workspace/src/index.ts:886-905 (forgetDeletedSessions)",
+        "x-dokk-note": "Dokk-native HTTP mapping of DSH's in-process `Workspace.detachSession`: DSH detaches a session when the session is deleted or a webhook run ends, and never touches the session's own stored log. Dokk returns the bare boolean for whether an association was removed; the session and its history are never deleted.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "Workspace id." },
+          { "name": "session_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "Session (chat) id." }
+        ],
+        "description": "Remove one session from this workspace's session account. Idempotent: a session this workspace does not account resolves without writing and returns `false` (DSH `detachSession`). The session must exist and be owned by the caller, and the workspace must be owned by the caller. Removing an association changes the workspace record, so its `updatedAt` advances; a no-op does not. Never deletes the session, its messages, or any directory; the session simply no longer appears in this workspace's `sessionIds` or session list.",
+        "responses": {
+          "200": {
+            "description": "Bare JSON true when an association was removed, false when the session was not accounted by this workspace.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "boolean" }
+              }
+            }
+          },
+          "400": { "description": "Workspace id or session id is not a valid UUID." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "Unknown workspace id, or a session that does not exist or is not owned by the caller." }
         }
       }
     }

@@ -7,3 +7,9 @@ pub mod types;
 
 #[cfg(test)]
 mod flow_tests;
+#[cfg(test)]
+mod mock_store_tests;
+#[cfg(test)]
+mod session_flow_tests;
+#[cfg(test)]
+mod session_http_tests;

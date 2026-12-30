@@ -8,7 +8,7 @@ mod tests {
     use uuid::Uuid;
 
     use crate::error::ServerError;
-    use crate::infra::MockWorkspaceStore;
+    use crate::infra::{MockChatStore, MockWorkspaceStore};
 
     use super::super::service::WorkspaceService;
     use super::super::types::{
@@ -17,7 +17,10 @@ mod tests {
     };
 
     fn service() -> WorkspaceService {
-        WorkspaceService::new(Arc::new(MockWorkspaceStore::default()))
+        WorkspaceService::new(
+            Arc::new(MockWorkspaceStore::default()),
+            Arc::new(MockChatStore::default()),
+        )
     }
 
     fn dir(path: &str) -> EnvironmentResource {

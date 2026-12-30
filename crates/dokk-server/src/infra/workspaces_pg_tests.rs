@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::infra::workspaces_pg::PgWorkspaceStore;
 use crate::require_db;
+use crate::store::workspaces::SessionAttachOutcome;
 use crate::store::{WorkspaceRecord, WorkspaceResourceRecord, WorkspaceStore};
 
 async fn connect(url: &str) -> PgPool {
@@ -42,6 +43,27 @@ async fn resource_count(pool: &PgPool, workspace_id: Uuid) -> i64 {
         .fetch_one(pool)
         .await
         .expect("count workspace resources")
+}
+
+async fn insert_chat(pool: &PgPool, user_id: Uuid, created_at: DateTime<Utc>) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query("INSERT INTO chats (id, user_id, created_at, updated_at) VALUES ($1, $2, $3, $4)")
+        .bind(id)
+        .bind(user_id)
+        .bind(created_at)
+        .bind(created_at)
+        .execute(pool)
+        .await
+        .expect("insert test chat");
+    id
+}
+
+async fn session_count(pool: &PgPool, workspace_id: Uuid) -> i64 {
+    sqlx::query_scalar::<_, i64>("SELECT count(*) FROM workspace_sessions WHERE workspace_id = $1")
+        .bind(workspace_id)
+        .fetch_one(pool)
+        .await
+        .expect("count workspace sessions")
 }
 
 #[tokio::test]
@@ -281,4 +303,170 @@ async fn pg_workspace_delete_cascades_resources_and_is_owner_scoped() {
     assert!(store.list(owner).await.unwrap().is_empty());
     assert!(!store.delete(rec.id, owner).await.unwrap());
     assert!(!store.delete(Uuid::now_v7(), owner).await.unwrap());
+}
+
+#[tokio::test]
+async fn pg_workspace_sessions_attach_prepend_conflict_detach_and_order() {
+    let pool = connect(&require_db!()).await;
+    let owner = Uuid::now_v7();
+    let other = Uuid::now_v7();
+    crate::infra::insert_test_user(&pool, owner).await;
+    crate::infra::insert_test_user(&pool, other).await;
+    let store = PgWorkspaceStore::new(pool.clone());
+    let base = Utc::now();
+
+    let ws_a = record(owner, "a", base - Duration::seconds(30));
+    let ws_b = record(other, "b", base - Duration::seconds(20));
+    store
+        .create(ws_a.clone(), vec![resource(ws_a.id, "/work/pg-a", 0, true)])
+        .await
+        .unwrap();
+    store
+        .create(ws_b.clone(), vec![resource(ws_b.id, "/work/pg-b", 0, true)])
+        .await
+        .unwrap();
+    let s1 = insert_chat(&pool, owner, base - Duration::seconds(10)).await;
+    let s2 = insert_chat(&pool, owner, base - Duration::seconds(5)).await;
+
+    assert!(store.list_session_ids(ws_a.id).await.unwrap().is_empty());
+    assert_eq!(
+        store.attach_session(ws_a.id, s1).await.unwrap(),
+        SessionAttachOutcome::Attached
+    );
+    let after_first = store.get(ws_a.id, owner).await.unwrap().unwrap().0;
+    assert!(
+        after_first.updated_at > ws_a.updated_at,
+        "a real attach advances the workspace updated_at"
+    );
+    assert_eq!(
+        store.attach_session(ws_a.id, s2).await.unwrap(),
+        SessionAttachOutcome::Attached
+    );
+    // Newest attachment is prepended.
+    assert_eq!(store.list_session_ids(ws_a.id).await.unwrap(), vec![s2, s1]);
+
+    let steady = store.get(ws_a.id, owner).await.unwrap().unwrap().0;
+    assert_eq!(
+        store.attach_session(ws_a.id, s1).await.unwrap(),
+        SessionAttachOutcome::Attached
+    );
+    assert_eq!(store.list_session_ids(ws_a.id).await.unwrap(), vec![s2, s1]);
+    assert_eq!(
+        store
+            .get(ws_a.id, owner)
+            .await
+            .unwrap()
+            .unwrap()
+            .0
+            .updated_at,
+        steady.updated_at,
+        "re-attaching to the same workspace writes nothing"
+    );
+
+    assert_eq!(
+        store.attach_session(ws_b.id, s1).await.unwrap(),
+        SessionAttachOutcome::OwnedElsewhere(ws_a.id)
+    );
+    assert!(store.list_session_ids(ws_b.id).await.unwrap().is_empty());
+    assert_eq!(store.list_session_ids(ws_a.id).await.unwrap(), vec![s2, s1]);
+    assert_eq!(
+        store
+            .get(ws_b.id, other)
+            .await
+            .unwrap()
+            .unwrap()
+            .0
+            .updated_at,
+        ws_b.updated_at,
+        "a refused attach writes nothing"
+    );
+
+    assert!(!store.detach_session(ws_b.id, s1).await.unwrap());
+    let before_detach = store.get(ws_a.id, owner).await.unwrap().unwrap().0;
+    assert!(store.detach_session(ws_a.id, s1).await.unwrap());
+    assert!(!store.detach_session(ws_a.id, s1).await.unwrap());
+    assert_eq!(store.list_session_ids(ws_a.id).await.unwrap(), vec![s2]);
+    assert!(
+        store
+            .get(ws_a.id, owner)
+            .await
+            .unwrap()
+            .unwrap()
+            .0
+            .updated_at
+            > before_detach.updated_at,
+        "a real detach advances the workspace updated_at"
+    );
+
+    let ws_b_before = store.get(ws_b.id, other).await.unwrap().unwrap().0;
+    assert_eq!(
+        store.attach_session(ws_b.id, s1).await.unwrap(),
+        SessionAttachOutcome::Attached
+    );
+    assert_eq!(store.list_session_ids(ws_b.id).await.unwrap(), vec![s1]);
+    assert_eq!(store.list_session_ids(ws_a.id).await.unwrap(), vec![s2]);
+    assert!(
+        store
+            .get(ws_b.id, other)
+            .await
+            .unwrap()
+            .unwrap()
+            .0
+            .updated_at
+            > ws_b_before.updated_at,
+        "a detached session can be accounted by another workspace"
+    );
+
+    // The sessions FK rejects an unknown chat.
+    assert!(store.attach_session(ws_a.id, Uuid::now_v7()).await.is_err());
+    assert_eq!(session_count(&pool, ws_a.id).await, 1);
+}
+
+#[tokio::test]
+async fn pg_workspace_sessions_cascade_on_workspace_and_chat_delete() {
+    let pool = connect(&require_db!()).await;
+    let owner = Uuid::now_v7();
+    crate::infra::insert_test_user(&pool, owner).await;
+    let store = PgWorkspaceStore::new(pool.clone());
+    let base = Utc::now();
+
+    let ws = record(owner, "doomed", base - Duration::seconds(10));
+    store
+        .create(
+            ws.clone(),
+            vec![resource(ws.id, "/work/pg-doomed", 0, true)],
+        )
+        .await
+        .unwrap();
+    let s1 = insert_chat(&pool, owner, base - Duration::seconds(5)).await;
+    let s2 = insert_chat(&pool, owner, base).await;
+    store.attach_session(ws.id, s1).await.unwrap();
+    store.attach_session(ws.id, s2).await.unwrap();
+    assert_eq!(session_count(&pool, ws.id).await, 2);
+
+    // Deleting a chat drops only its association.
+    sqlx::query("DELETE FROM chats WHERE id = $1")
+        .bind(s1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(store.list_session_ids(ws.id).await.unwrap(), vec![s2]);
+    assert_eq!(session_count(&pool, ws.id).await, 1);
+
+    // Deleting the workspace drops its associations; the chat row survives.
+    assert!(store.delete(ws.id, owner).await.unwrap());
+    let remaining = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM workspace_sessions WHERE session_id = $1",
+    )
+    .bind(s2)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining, 0);
+    let chat_exists = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM chats WHERE id = $1")
+        .bind(s2)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(chat_exists, 1);
 }

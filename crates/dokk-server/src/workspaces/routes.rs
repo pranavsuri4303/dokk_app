@@ -17,7 +17,7 @@ use super::types::{
 };
 
 fn service(state: &AppState) -> WorkspaceService {
-    WorkspaceService::new(state.stores.workspaces.clone())
+    WorkspaceService::new(state.stores.workspaces.clone(), state.stores.chats.clone())
 }
 
 /// Workspace routes for the integrator to merge.
@@ -40,6 +40,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/workspaces/{id}/sessions",
             get(list_workspace_sessions),
+        )
+        .route(
+            "/api/v1/workspaces/{id}/sessions/{session_id}",
+            put(attach_workspace_session).delete(detach_workspace_session),
         )
 }
 
@@ -107,4 +111,28 @@ pub async fn list_workspace_sessions(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<SessionEnvironmentView>>, ServerError> {
     Ok(Json(service(&state).list_sessions(id, auth.user_id).await?))
+}
+
+pub async fn attach_workspace_session(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((id, session_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<SessionEnvironmentView>, ServerError> {
+    Ok(Json(
+        service(&state)
+            .attach_session(id, auth.user_id, session_id)
+            .await?,
+    ))
+}
+
+pub async fn detach_workspace_session(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((id, session_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<bool>, ServerError> {
+    Ok(Json(
+        service(&state)
+            .detach_session(id, auth.user_id, session_id)
+            .await?,
+    ))
 }

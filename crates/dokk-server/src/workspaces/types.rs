@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::store::{WorkspaceRecord, WorkspaceResourceRecord};
+use crate::store::{ChatRecord, WorkspaceRecord, WorkspaceResourceRecord};
 
 /// Kind discriminant for an environment resource; directories are the only kind.
 pub const DIR_RESOURCE_KIND: &str = "dir";
@@ -94,6 +94,7 @@ pub fn environment_view(
 pub fn workspace_view(
     record: &WorkspaceRecord,
     resources: &[WorkspaceResourceRecord],
+    session_ids: &[Uuid],
 ) -> WorkspaceView {
     let environment = environment_view(record, resources);
     let path = resources
@@ -106,8 +107,64 @@ pub fn workspace_view(
         default_environment_id: record.id,
         environment,
         path,
-        session_ids: Vec::new(),
+        session_ids: session_ids.to_vec(),
         created_at: record.created_at,
         updated_at: record.updated_at,
     }
+}
+
+#[must_use]
+pub fn session_environment(
+    record: &WorkspaceRecord,
+    resources: &[WorkspaceResourceRecord],
+    chat: &ChatRecord,
+) -> SessionEnvironmentView {
+    let main_directory = resources
+        .first()
+        .map(|resource| resource.path.clone())
+        .unwrap_or_default();
+    let directories = usable_other_directories(&main_directory, resources);
+    SessionEnvironmentView {
+        session_id: chat.id,
+        environment_id: Some(record.id),
+        main_directory,
+        directories,
+        created_at: chat.created_at.timestamp_millis(),
+    }
+}
+
+fn within(root: &str, path: &str) -> bool {
+    if root == "/" {
+        return path.starts_with('/');
+    }
+    path == root
+        || path
+            .strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Lexical projection of DSH `usableDirectories` (filesystem checks belong to `dokk-local`).
+fn usable_other_directories(
+    main_directory: &str,
+    resources: &[WorkspaceResourceRecord],
+) -> Vec<String> {
+    let mut candidates: Vec<&str> = Vec::new();
+    for resource in resources {
+        let path = resource.path.as_str();
+        if within(main_directory, path) || candidates.contains(&path) {
+            continue;
+        }
+        candidates.push(path);
+    }
+    candidates
+        .iter()
+        .copied()
+        .filter(|root| {
+            !candidates
+                .iter()
+                .copied()
+                .any(|other| other != *root && within(other, root))
+        })
+        .map(str::to_string)
+        .collect()
 }

@@ -1,7 +1,7 @@
 //! Workspace domain logic: create-or-resolve by main directory, ordered
-//! resources, and owner-scoped access. The filesystem `realpath`/directory
-//! checks live in the Mac-local `dokk-local` lane; this service validates path
-//! spelling only.
+//! resources, owner-scoped session accounting, and access. The filesystem
+//! `realpath`/directory checks live in the Mac-local `dokk-local` lane; this
+//! service validates path spelling only.
 #![allow(missing_docs, clippy::missing_errors_doc, clippy::too_many_arguments)]
 
 use std::sync::Arc;
@@ -10,34 +10,39 @@ use chrono::Utc;
 use uuid::Uuid;
 
 use crate::error::ServerError;
-use crate::store::{WorkspaceRecord, WorkspaceResourceRecord, WorkspaceStore};
+use crate::store::workspaces::SessionAttachOutcome;
+use crate::store::{
+    ChatRecord, ChatStore, WorkspaceRecord, WorkspaceResourceRecord, WorkspaceStore,
+};
 
 use super::types::{
-    environment_view, workspace_view, CreateWorkspaceResponse, EnvironmentResource,
-    EnvironmentView, SessionEnvironmentView, WorkspaceView, DIR_RESOURCE_KIND,
+    environment_view, session_environment, workspace_view, CreateWorkspaceResponse,
+    EnvironmentResource, EnvironmentView, SessionEnvironmentView, WorkspaceView, DIR_RESOURCE_KIND,
 };
 
 pub struct WorkspaceService {
     store: Arc<dyn WorkspaceStore>,
+    chats: Arc<dyn ChatStore>,
 }
 
 impl WorkspaceService {
     #[must_use]
-    pub fn new(store: Arc<dyn WorkspaceStore>) -> Self {
-        Self { store }
+    pub fn new(store: Arc<dyn WorkspaceStore>, chats: Arc<dyn ChatStore>) -> Self {
+        Self { store, chats }
     }
 
     pub async fn list(&self, user_id: Uuid) -> Result<Vec<WorkspaceView>, ServerError> {
         let rows = self.store.list(user_id).await?;
-        Ok(rows
-            .iter()
-            .map(|(record, resources)| workspace_view(record, resources))
-            .collect())
+        let mut views = Vec::with_capacity(rows.len());
+        for (record, resources) in &rows {
+            views.push(self.view_with_sessions(record, resources, user_id).await?);
+        }
+        Ok(views)
     }
 
     pub async fn get(&self, id: Uuid, user_id: Uuid) -> Result<WorkspaceView, ServerError> {
         let (record, resources) = self.find(id, user_id).await?;
-        Ok(workspace_view(&record, &resources))
+        self.view_with_sessions(&record, &resources, user_id).await
     }
 
     /// Create a workspace for an existing directory, or resolve the first
@@ -54,7 +59,9 @@ impl WorkspaceService {
             .find(|(_, resources)| resources.first().is_some_and(|r| r.path == path))
         {
             return Ok(CreateWorkspaceResponse {
-                workspace: workspace_view(&record, &resources),
+                workspace: self
+                    .view_with_sessions(&record, &resources, user_id)
+                    .await?,
                 created: false,
             });
         }
@@ -69,7 +76,7 @@ impl WorkspaceService {
         let resources = build_resources(record.id, &[path]);
         let (record, resources) = self.store.create(record, resources).await?;
         Ok(CreateWorkspaceResponse {
-            workspace: workspace_view(&record, &resources),
+            workspace: workspace_view(&record, &resources, &[]),
             created: true,
         })
     }
@@ -88,14 +95,14 @@ impl WorkspaceService {
         }
         let (record, resources) = self.find(id, user_id).await?;
         if record.title == title {
-            return Ok(workspace_view(&record, &resources));
+            return self.view_with_sessions(&record, &resources, user_id).await;
         }
         let updated = self
             .store
             .rename(id, user_id, title)
             .await?
             .ok_or_else(not_found)?;
-        Ok(workspace_view(&updated, &resources))
+        self.view_with_sessions(&updated, &resources, user_id).await
     }
 
     pub async fn delete(&self, id: Uuid, user_id: Uuid) -> Result<bool, ServerError> {
@@ -149,14 +156,88 @@ impl WorkspaceService {
         Ok(environment_view(&updated, &stored))
     }
 
-    /// Session account join is not persisted yet; owned workspaces return [].
+    /// Sessions accounted to an owned workspace, newest attachment first.
     pub async fn list_sessions(
         &self,
         id: Uuid,
         user_id: Uuid,
     ) -> Result<Vec<SessionEnvironmentView>, ServerError> {
-        let _ = self.find(id, user_id).await?;
-        Ok(Vec::new())
+        let (record, resources) = self.find(id, user_id).await?;
+        self.sessions_for(&record, &resources, user_id).await
+    }
+
+    /// Account a session to a workspace; a session already accounted elsewhere conflicts.
+    pub async fn attach_session(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<SessionEnvironmentView, ServerError> {
+        let (record, resources) = self.find(id, user_id).await?;
+        let chat = self.owned_session(session_id, user_id).await?;
+        match self.store.attach_session(id, session_id).await? {
+            SessionAttachOutcome::Attached => Ok(session_environment(&record, &resources, &chat)),
+            SessionAttachOutcome::OwnedElsewhere(owner) => Err(ServerError::Conflict(format!(
+                "session is already accounted by workspace {owner}"
+            ))),
+        }
+    }
+
+    /// Remove a session from a workspace's account; false when it was not accounted.
+    pub async fn detach_session(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<bool, ServerError> {
+        self.find(id, user_id).await?;
+        let _ = self.owned_session(session_id, user_id).await?;
+        self.store.detach_session(id, session_id).await
+    }
+
+    async fn owned_session(
+        &self,
+        session_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<ChatRecord, ServerError> {
+        self.chats
+            .get_chat(session_id)
+            .await?
+            .filter(|chat| chat.user_id == user_id)
+            .ok_or_else(|| ServerError::NotFound("session not found".into()))
+    }
+
+    async fn view_with_sessions(
+        &self,
+        record: &WorkspaceRecord,
+        resources: &[WorkspaceResourceRecord],
+        user_id: Uuid,
+    ) -> Result<WorkspaceView, ServerError> {
+        let session_ids: Vec<Uuid> = self
+            .sessions_for(record, resources, user_id)
+            .await?
+            .iter()
+            .map(|session| session.session_id)
+            .collect();
+        Ok(workspace_view(record, resources, &session_ids))
+    }
+
+    async fn sessions_for(
+        &self,
+        record: &WorkspaceRecord,
+        resources: &[WorkspaceResourceRecord],
+        user_id: Uuid,
+    ) -> Result<Vec<SessionEnvironmentView>, ServerError> {
+        let ids = self.store.list_session_ids(record.id).await?;
+        let mut sessions = Vec::with_capacity(ids.len());
+        for session_id in ids {
+            if let Some(chat) = self.chats.get_chat(session_id).await? {
+                if chat.user_id == user_id {
+                    sessions.push(session_environment(record, resources, &chat));
+                }
+            }
+        }
+        Ok(sessions)
     }
 
     async fn find(
