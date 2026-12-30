@@ -164,10 +164,18 @@ ensure_user dokk-ci /bin/bash
 ensure_dir /opt/dokk 0755 root:root
 ensure_dir "$RELEASES_ROOT" 0755 root:root
 ensure_dir /srv/dokk/web/releases 0755 root:root
+# /etc/dokk is traverse-only for others (0711 root:root): the DynamicUser
+# dokk-server process must stat DOKK_ENV_FILE (0600), while the CI runner's
+# ci.env stays 0640 root:gha-dokk. Never 0700 — the server refuses to start
+# when the env file path is not accessible.
 if [ -d /etc/dokk ]; then
-  info "/etc/dokk already exists — preserving its ownership/mode (shared with the CI runner env)"
+  info "/etc/dokk exists — normalizing to root:root 0711 (files keep their own modes)"
+  if [ "$dry_run" -eq 0 ]; then
+    chown root:root /etc/dokk
+    chmod 0711 /etc/dokk
+  fi
 else
-  ensure_dir /etc/dokk 0700 root:root
+  ensure_dir /etc/dokk 0711 root:root
 fi
 ensure_dir /var/backups/dokk 0750 root:root
 ensure_dir /var/log/dokk 0755 root:root

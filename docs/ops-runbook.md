@@ -21,7 +21,7 @@ tailnet via `tailscale serve` (see [`deploy/tailscale-serve.md`](../../deploy/ta
 | `deploy-server` job | `.github/workflows/release.yml`; stable tags only, `environment: production` (operator reviewer), runner `[self-hosted, linux, dokk-deploy]` |
 | `dokk-deploy` helper | `/usr/local/sbin/dokk-deploy` — verifies SHA-256 → pre-deploy `pg_dump` → stage `/opt/dokk/releases/<id>` → atomic `/opt/dokk/current` swap → `systemctl restart dokk-server` → poll `/health` → auto-rollback on failure → prune to 5 releases → log `/var/log/dokk/deploy.log` |
 | Provisioning | `sudo scripts/provision-linux-host.sh` (idempotent): users/dirs/Postgres/systemd/sudoers/logrotate/env — one-time operator step |
-| Secrets | `sudo scripts/bootstrap-secrets.sh` — generates JWT + DB password, writes `/etc/dokk/dokk.env` (0600), mirrors to 1Password when `op` is signed in; never echoes values (R9) |
+| Secrets | `sudo scripts/bootstrap-secrets.sh` — generates (or seeds via `DOKK_ENV_SEED_FILE`) JWT + DB password, writes `/etc/dokk/dokk.env` (0600; dir `/etc/dokk` 0711 so the DynamicUser server can stat it), mirrors to 1Password when `op` is signed in; never echoes values (R9) |
 
 ### Deploy
 

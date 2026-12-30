@@ -82,12 +82,17 @@ paths — all state lives in Postgres (pgvector).
 ### 4. Env file
 
 ```sh
-sudo install -d -m 0700 /etc/dokk
-sudo install -m 0600 deploy/dokk.env.example /etc/dokk/dokk.env
-sudo chown root:root /etc/dokk/dokk.env
+sudo install -d -m 0711 -o root -g root /etc/dokk
+sudo install -m 0600 -o root -g root deploy/dokk.env.example /etc/dokk/dokk.env
 sudoedit /etc/dokk/dokk.env            # DOKK_DATABASE_URL, DOKK_JWT_SECRET (>=32 chars), providers
-stat -c '%a %U:%G' /etc/dokk/dokk.env  # must be 600 root:root
+stat -c '%a %U:%G' /etc/dokk /etc/dokk/dokk.env  # 711 root:root, 600 root:root
 ```
+
+`/etc/dokk` is `0711 root:root` (traverse-only): `dokk-server` runs as a
+`DynamicUser` and stats `DOKK_ENV_FILE` at startup, so a `0700` directory makes
+it refuse to start with "not accessible". Env files keep their own modes
+(`0600` for `dokk.env`; `0640 root:gha-dokk` for the CI runner's `ci.env` on
+rocket-server).
 
 `DOKK_JWT_SECRET`: `openssl rand -base64 32`. systemd reads `EnvironmentFile`
 as PID 1; the service runs as `DynamicUser` and never reads the file itself.
@@ -95,9 +100,10 @@ The unit pins `DOKK_ENV_FILE=/etc/dokk/dokk.env` for the server-side 0600 check.
 
 `sudo scripts/bootstrap-secrets.sh` is idempotent: an existing `dokk.env` with
 real values is kept as-is (operator edits preserved), and an existing
-`/etc/dokk` directory keeps its ownership/mode. On a host that already has a
-legacy env file with `DOKK_DATABASE_URL`/`DOKK_JWT_SECRET` (rocket-server's
-`/etc/dokk/ci.env`), seed the new file without rotating secrets:
+`/etc/dokk` directory is normalized to `0711 root:root` without touching its
+files. On a host that already has a legacy env file with
+`DOKK_DATABASE_URL`/`DOKK_JWT_SECRET` (rocket-server's `/etc/dokk/ci.env`), seed
+the new file without rotating secrets:
 
 ```sh
 sudo DOKK_ENV_SEED_FILE=/etc/dokk/ci.env scripts/bootstrap-secrets.sh

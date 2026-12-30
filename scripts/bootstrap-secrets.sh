@@ -92,10 +92,10 @@ op_mirror() {
 
 write_env() {
   local db_url="$1" jwt="$2" staging_url="$3"
-  # Preserve an existing /etc/dokk directory's ownership/mode (the CI runner
-  # may share the directory for its own env file).
+  # Traverse-only directory (0711 root:root): the DynamicUser server must stat
+  # DOKK_ENV_FILE (0600); sibling env files keep their own 0600/0640 modes.
   if [ ! -d "$ENV_DIR" ]; then
-    install -d -m 0700 "$ENV_DIR"
+    install -d -m 0711 -o root -g root "$ENV_DIR"
   fi
   umask 077
   {
