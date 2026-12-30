@@ -2,7 +2,7 @@
 
 Authority: root [`AGENTS.md`](../../AGENTS.md) > [`docs/agents/_invariants.md`](../../docs/agents/_invariants.md) > this file.
 
-CLI over `dokk-owui` directly. No UniFFI, no `dokk-core`.
+CLI over `dokk-client` directly. No UniFFI, no `dokk-core`.
 
 ## Read first
 

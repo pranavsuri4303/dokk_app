@@ -105,7 +105,7 @@
       },
       "PinModel": {
         "type": "object",
-        "description": "Vendor PinModel (models/pins.py:28-33). UNIT WARNING: created_at is epoch NANOSECONDS — the pydantic field carries the comment '# timestamp in epoch nanoseconds' (:33) and the writer uses time.time_ns() (:60); it is NEVER overwritten after insert. This is a THIRD unit in the contract family (chats rows/commands: seconds; nested chat.timestamp: milliseconds; pins: nanoseconds) — dokk-owui must convert once, explicitly, with a unit test, exactly like rule 1's seconds/milliseconds split.",
+        "description": "Vendor PinModel (models/pins.py:28-33). UNIT WARNING: created_at is epoch NANOSECONDS — the pydantic field carries the comment '# timestamp in epoch nanoseconds' (:33) and the writer uses time.time_ns() (:60); it is NEVER overwritten after insert. This is a THIRD unit in the contract family (chats rows/commands: seconds; nested chat.timestamp: milliseconds; pins: nanoseconds) — dokk-client must convert once, explicitly, with a unit test, exactly like rule 1's seconds/milliseconds split.",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/pins.py:28-33,60; row assembly :104-115",
         "required": ["resource_type", "resource_id", "title", "created_at"],
         "properties": {

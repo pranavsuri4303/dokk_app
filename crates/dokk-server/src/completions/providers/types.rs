@@ -1,7 +1,7 @@
 //! Normalised provider wire types: request, message, delta, error.
 //! Grounded in the OWUI v0.14.3 completions contract slice
 //! (`docs/api/domains/completions.json`) and the Dokk client SSE parser
-//! (`crates/dokk-owui/src/completions/sse_parser.rs`).
+//! (`crates/dokk-client/src/completions/sse_parser.rs`).
 
 use serde::{Deserialize, Serialize};
 

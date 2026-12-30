@@ -13,7 +13,7 @@ text. Never modify `vendor/`.
   the product API; core normalizes server quirks (units, casing, OR-shapes).
 - **P3** New capability = additive module behind an existing seam (Transport,
   Realtime, session store, resource pattern, FFI registry). New seam = integrator
-  decision, never lane improvisation. Homes: pure OWUI client → `dokk-owui`;
+  decision, never lane improvisation. Homes: pure client SDK → `dokk-client`;
   cross-platform product logic → `dokk-core`; Mac-only → `dokk-local`; UI →
   `apple/Shared/Features/<F>/`.
 - **P4** Every UI lane: distinct loading/empty/error states, cancellation,
@@ -42,11 +42,11 @@ text. Never modify `vendor/`.
 ## Lane invariants
 
 - **R1 Domain-file ownership.** A lane edits only:
-  `crates/dokk-owui/src/resources/<d>.rs` (+tests), `crates/dokk-core/src/ffi/<d>.rs`,
+  `crates/dokk-client/src/resources/<d>.rs` (+tests), `crates/dokk-core/src/ffi/<d>.rs`,
   `crates/dokk-cli/src/cmd/<d>.rs`, `apple/Shared/Features/<D>/**`,
   `docs/api/domains/<d>.json`, `docs/agents/<d>.md`,
-  `crates/dokk-owui/tests/fixtures/<d>/`. Exception: the auths lane also owns
-  `crates/dokk-owui/src/auth.rs` (PKCE primitives predate the resources/
+  `crates/dokk-client/tests/fixtures/<d>/`. Exception: the auths lane also owns
+  `crates/dokk-client/src/auth.rs` (PKCE primitives predate the resources/
   restructure and stay at crate top level).
 - **R2 Shared-file freeze.** Integrator-only: all `lib.rs`/`mod.rs`,
   `Cargo.toml`s, `Cargo.lock`, `Package.swift`, `main.rs`, `DokkBridge.swift`,
@@ -62,11 +62,11 @@ text. Never modify `vendor/`.
   units, auth routing. Exemplars: `resources/chats.rs`, `resources/completions.rs`.
 - **R5 Flat FFI types.** Unit-explicit names; no HashMaps/generics across the
   boundary; record names pre-declared in `docs/agents/_records.md`.
-- **R6 Stubs** return `Err(OwuiError::NotImplemented(...))` /
+- **R6 Stubs** return `Err(DokkClientError::NotImplemented(...))` /
   `DokkError::Unimplemented{hint}` — never `todo!()`/`unimplemented!()`.
-- **R7 WASM-readiness.** Native-only impls in `dokk-owui` are
+- **R7 WASM-readiness.** Native-only impls in `dokk-client` are
   `#[cfg(not(target_arch = "wasm32"))]`; traits ungated. Gate:
-  `cargo check -p dokk-owui --target wasm32-unknown-unknown`.
+  `cargo check -p dokk-client --target wasm32-unknown-unknown`.
 - **R8 No client-side orchestration.** No execute-tool/agent endpoints;
   subagents are server-owned sessions (rule 5); completions carry the rule-3 quad
   (`chat_id`, `id`, `stream:true`, real-or-omitted `session_id` — never fabricated).
@@ -78,7 +78,7 @@ text. Never modify `vendor/`.
 
 1. Chat history is a UUID-keyed DAG map; `parentId`/`childrenIds`/`currentId`
    camelCase; message timestamp SECONDS, chat timestamp MILLISECONDS; flatten
-   in `dokk-owui` with unit tests before UniFFI.
+   in `dokk-client` with unit tests before UniFFI.
 2. `sk-` keys are REST-only; realtime needs PKCE sessions (15-min refresh).
 3. Agentic loop is server-side and Dokk-owned; `POST /api/chat/completions`
    stays the frozen OWUI wire-compat quad; the Dokk-native agentic surface
@@ -138,7 +138,7 @@ The Dokk-native agentic surface adds server domains `agent`, `approvals`, `mcp`,
 
 ## Phase R architecture rules (binding 2026-12-23; `docs/plans/phase-r-architecture.md`)
 
-- **Layers inside `dokk-owui`:** domain (DAG `chats`, wire/event types,
+- **Layers inside `dokk-client`:** domain (DAG `chats`, wire/event types,
   `error`) ← application (`client`, `resources`) ← infrastructure
   (`transport`, `auth`, `socketio`, `mock`). Inner never imports outer;
   `lib.rs`/`mod.rs` are composition-root wiring (exempt). The layer map lives

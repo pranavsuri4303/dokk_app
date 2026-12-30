@@ -2,12 +2,12 @@
 
 Authority: root [`AGENTS.md`](../../AGENTS.md) > [`docs/agents/_invariants.md`](../../docs/agents/_invariants.md) > this file.
 
-Shared leaf imported by `dokk-owui` and `dokk-server`. No sibling crate imports. WASM-clean.
+Shared leaf imported by `dokk-client` and `dokk-server`. No sibling crate imports. WASM-clean.
 
 ## Read first
 
 - `src/chats.rs` — DAG types + `flatten_thread`
-- `src/error.rs` — `OwuiError`
+- `src/error.rs` — `DokkClientError`
 - `src/realtime/{envelope,events}.rs` — wire event shapes
 
 ## Own
@@ -16,13 +16,13 @@ Shared leaf imported by `dokk-owui` and `dokk-server`. No sibling crate imports.
 
 ## Never touch
 
-`dokk-owui` transport/auth, `dokk-server`, UniFFI, `vendor/`.
+`dokk-client` transport/auth, `dokk-server`, UniFFI, `vendor/`.
 
 ## Seams
 
-- DAG flatten stays here; `dokk-owui` re-exports it.
+- DAG flatten stays here; `dokk-client` re-exports it.
 - Message timestamps are Unix seconds; chat timestamps are Unix milliseconds. Convert explicitly.
-- `rt_trait` stays in `dokk-owui`; this crate owns envelope/event shapes only.
+- `rt_trait` stays in `dokk-client`; this crate owns envelope/event shapes only.
 
 ## Gates
 
@@ -36,7 +36,7 @@ make check
 ## Stop
 
 - Need a transport, auth, or platform dependency → wrong crate.
-- Public type change that `dokk-owui` re-exports → integrator wiring.
+- Public type change that `dokk-client` re-exports → integrator wiring.
 - Frozen: `Cargo.toml`, workspace `Cargo.toml`.
 
 ## Security

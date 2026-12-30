@@ -40,7 +40,7 @@ Port the concept behind Dokk's own seams; never link or vendor DSH code.
 Land the stub before behaviour, then fill it in:
 
 - Rust stubs return `Err(DokkError::Unimplemented { hint })` or
-  `Err(OwuiError::NotImplemented(...))` — **never** `todo!()` / `unimplemented!()`.
+  `Err(DokkClientError::NotImplemented(...))` — **never** `todo!()` / `unimplemented!()`.
 - Pre-declare every new flat FFI record in `docs/agents/_records.md` (R5) before it
   enters `crates/dokk-core/src/ffi/`.
 - Flat only: unit-explicit names (`_unix_s` / `_unix_ms`), no `HashMap`/generics across

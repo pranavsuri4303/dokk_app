@@ -10,7 +10,7 @@
 //!
 //! 1. **Claim the file and the names.** Own `ffi/<domain>.rs` (R1) and the
 //!    `Dokk<Name>` records pre-declared in `docs/agents/_records.md` (R5).
-//!    Wire types (`dokk-owui` serde structs) never cross this boundary: map
+//!    Wire types (`dokk-client` serde structs) never cross this boundary: map
 //!    them to flat records in this file, with unit-explicit timestamp names.
 //! 2. **One exported impl block per domain file.** Add a single
 //!    `#[uniffi::export] impl DokkController { .. }` block. `UniFFI` merges
@@ -22,8 +22,8 @@
 //!    future. Never call `block_on` (deadlock risk inside the runtime), never
 //!    build a second runtime, never let a panic escape across the FFI.
 //! 4. **Flat types only (R5).** No `HashMap`, no generics, no async traits,
-//!    no `dokk-owui` types in signatures. Timestamp fields name their unit
-//!    (`_unix_s`, `_unix_ms`); normalize wire units in `dokk-owui` or in the
+//!    no `dokk-client` types in signatures. Timestamp fields name their unit
+//!    (`_unix_s`, `_unix_ms`); normalize wire units in `dokk-client` or in the
 //!    mapper, explicitly, never by magnitude guess.
 //! 5. **Errors (R6).** Return `Result<_, DokkError>`. Apply the route-scoped
 //!    vendor `detail` mapping rules documented in [`error`] — never map a
@@ -33,7 +33,7 @@
 //! 6. **Tests alongside.** Unit-test the mappers and the error mapping in
 //!    the same file (see [`models`], [`chats`], [`completions`] for the
 //!    `MockTransport` pattern). Per-route wire-shape tests live in the
-//!    `dokk-owui` domain lane (R4).
+//!    `dokk-client` domain lane (R4).
 //!
 //! Skeleton (what Lane 1.2's `ffi/folders.rs` will look like):
 //!

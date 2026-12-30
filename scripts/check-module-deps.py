@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Phase R gate: module dependency direction (phase-r-architecture.md).
 
-Hard crate rules: domain imports no sibling crate; owui -> domain only;
-cli -> owui only (never core/uniffi); core -> owui; local is an isolated
-leaf; Swift never names owui wire types (P2). Layer rules inside dokk-owui:
+Hard crate rules: domain imports no sibling crate; client -> domain only;
+cli -> client only (never core/uniffi); core -> client; local is an isolated
+leaf; Swift never names client wire types (P2). Layer rules inside dokk-client:
 domain/application
 never import concrete infrastructure (reqwest, HttpTransport, socketio
 engine, native net, mock). Today's mixed-file edges are baselined; NEW
@@ -27,17 +27,17 @@ BASELINE = REPO_ROOT / "scripts" / "module-deps-baseline.json"
 
 # Crate-direction rules: (crate root, forbidden reference regex). Hard — no baseline.
 CRATE_RULES = [
-    ("crates/dokk-domain", r"\bdokk_(owui|core|cli|local|server)\b"),
-    ("crates/dokk-owui", r"\bdokk_(core|cli|local)\b"),
+    ("crates/dokk-domain", r"\bdokk_(client|core|cli|local|server)\b"),
+    ("crates/dokk-client", r"\bdokk_(core|cli|local)\b"),
     ("crates/dokk-cli", r"\bdokk_(core|local)\b|\buniffi\b"),
     ("crates/dokk-core", r"\bdokk_(cli|local)\b"),
-    ("crates/dokk-local", r"\bdokk_(owui|core|cli)\b"),
-    ("crates/dokk-server", r"\bdokk_(owui|core|cli|local)\b"),
+    ("crates/dokk-local", r"\bdokk_(client|core|cli)\b"),
+    ("crates/dokk-server", r"\bdokk_(client|core|cli|local)\b"),
 ]
-# P2: owui wire type names must never appear in Swift product code.
+# P2: client wire type names must never appear in Swift product code.
 WIRE_NAMES = (r"\b(ChatDoc|ChatBody|RawMessage|ChatListEntry|CompletionRequest|ChatChunk|"
-              r"ChatMessage|SessionTokens|AuthSource|OwuiError|OwuiModel|OwuiModelDetail|"
-              r"OwuiModelUser|OwuiAccessGrant|KnowledgeEntry|EventEnvelope|RealtimeEvent|"
+              r"ChatMessage|SessionTokens|AuthSource|DokkClientError|DokkClientModel|DokkClientModelDetail|"
+              r"DokkClientModelUser|DokkClientAccessGrant|KnowledgeEntry|EventEnvelope|RealtimeEvent|"
               r"RealtimeTransport|TransportRequest|TransportResponse|MockTransport|"
               r"SocketIoRealtime|UnimplementedRealtime|flatten_thread|HttpMethod)\b")
 SWIFT_GLOBS = ("apple/Shared/**/*.swift", "apple/Bridge/**/*.swift",
@@ -51,71 +51,71 @@ LAYERS = {
     "crates/dokk-domain/src/realtime.rs": "domain",
     "crates/dokk-domain/src/realtime/envelope.rs": "domain",
     "crates/dokk-domain/src/realtime/events.rs": "domain",
-    "crates/dokk-owui/src/chats.rs": "domain",
-    "crates/dokk-owui/src/error.rs": "domain",
-    "crates/dokk-owui/src/realtime.rs": "domain",
-    "crates/dokk-owui/src/realtime/envelope.rs": "domain",
-    "crates/dokk-owui/src/realtime/events.rs": "domain",
-    "crates/dokk-owui/src/realtime/rt_trait.rs": "domain",
-    "crates/dokk-owui/src/realtime/tests.rs": "infrastructure",
-    "crates/dokk-owui/src/completions.rs": "application",
-    "crates/dokk-owui/src/completions/types.rs": "application",
-    "crates/dokk-owui/src/completions/sse_parser.rs": "application",
-    "crates/dokk-owui/src/completions/stream.rs": "application",
-    "crates/dokk-owui/src/completions/tests.rs": "infrastructure",
-    "crates/dokk-owui/src/client.rs": "application",
-    "crates/dokk-owui/src/client/accessors.rs": "application",
-    "crates/dokk-owui/src/auth.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/endpoints.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/loopback.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/pkce.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/refresh.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/types.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/tests.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/tests/endpoints.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/tests/loopback.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/tests/misc.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/tests/pkce.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/tests/refresh.rs": "infrastructure",
-    "crates/dokk-owui/src/auth/tests/tokens.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/payloads.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/token_store.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/sequence.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/decode.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/native.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/client.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/tests.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/tests/payloads.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/tests/token_store.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/tests/sequence.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/tests/decode.rs": "infrastructure",
-    "crates/dokk-owui/src/socketio/tests/client.rs": "infrastructure",
-    "crates/dokk-owui/src/transport.rs": "infrastructure",
-    "crates/dokk-owui/src/transport/types.rs": "infrastructure",
-    "crates/dokk-owui/src/transport/trait_mod.rs": "infrastructure",
-    "crates/dokk-owui/src/transport/encoding.rs": "infrastructure",
-    "crates/dokk-owui/src/transport/http.rs": "infrastructure",
-    "crates/dokk-owui/src/transport/path.rs": "infrastructure",
-    "crates/dokk-owui/src/transport/tests.rs": "infrastructure",
-    "crates/dokk-owui/src/mock.rs": "infrastructure",
-    "crates/dokk-owui/src/mock/routing.rs": "infrastructure",
-    "crates/dokk-owui/src/mock/guard.rs": "infrastructure",
-    "crates/dokk-owui/src/mock/transport.rs": "infrastructure",
-    "crates/dokk-owui/src/mock/tests.rs": "infrastructure",
-    "crates/dokk-owui/src/resources/chats/types.rs": "application",
-    "crates/dokk-owui/src/resources/chats/tests.rs": "infrastructure",
-    "crates/dokk-owui/src/resources/chats/tests/part1.rs": "infrastructure",
-    "crates/dokk-owui/src/resources/chats/tests/part2.rs": "infrastructure",
-    "crates/dokk-owui/src/resources/folders/core.rs": "application",
-    "crates/dokk-owui/src/resources/folders/extra.rs": "application",
-    "crates/dokk-owui/src/resources/folders/types.rs": "application",
-    "crates/dokk-owui/src/resources/folders/tests.rs": "infrastructure",
-    "crates/dokk-owui/src/resources/folders/tests/part1.rs": "infrastructure",
-    "crates/dokk-owui/src/resources/folders/tests/part2.rs": "infrastructure",
-    "crates/dokk-owui/src/resources/models/client.rs": "application",
-    "crates/dokk-owui/src/resources/models/types.rs": "application",
-    "crates/dokk-owui/src/resources/models/tests.rs": "infrastructure",
+    "crates/dokk-client/src/chats.rs": "domain",
+    "crates/dokk-client/src/error.rs": "domain",
+    "crates/dokk-client/src/realtime.rs": "domain",
+    "crates/dokk-client/src/realtime/envelope.rs": "domain",
+    "crates/dokk-client/src/realtime/events.rs": "domain",
+    "crates/dokk-client/src/realtime/rt_trait.rs": "domain",
+    "crates/dokk-client/src/realtime/tests.rs": "infrastructure",
+    "crates/dokk-client/src/completions.rs": "application",
+    "crates/dokk-client/src/completions/types.rs": "application",
+    "crates/dokk-client/src/completions/sse_parser.rs": "application",
+    "crates/dokk-client/src/completions/stream.rs": "application",
+    "crates/dokk-client/src/completions/tests.rs": "infrastructure",
+    "crates/dokk-client/src/client.rs": "application",
+    "crates/dokk-client/src/client/accessors.rs": "application",
+    "crates/dokk-client/src/auth.rs": "infrastructure",
+    "crates/dokk-client/src/auth/endpoints.rs": "infrastructure",
+    "crates/dokk-client/src/auth/loopback.rs": "infrastructure",
+    "crates/dokk-client/src/auth/pkce.rs": "infrastructure",
+    "crates/dokk-client/src/auth/refresh.rs": "infrastructure",
+    "crates/dokk-client/src/auth/types.rs": "infrastructure",
+    "crates/dokk-client/src/auth/tests.rs": "infrastructure",
+    "crates/dokk-client/src/auth/tests/endpoints.rs": "infrastructure",
+    "crates/dokk-client/src/auth/tests/loopback.rs": "infrastructure",
+    "crates/dokk-client/src/auth/tests/misc.rs": "infrastructure",
+    "crates/dokk-client/src/auth/tests/pkce.rs": "infrastructure",
+    "crates/dokk-client/src/auth/tests/refresh.rs": "infrastructure",
+    "crates/dokk-client/src/auth/tests/tokens.rs": "infrastructure",
+    "crates/dokk-client/src/socketio.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/payloads.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/token_store.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/sequence.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/decode.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/native.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/client.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/tests.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/tests/payloads.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/tests/token_store.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/tests/sequence.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/tests/decode.rs": "infrastructure",
+    "crates/dokk-client/src/socketio/tests/client.rs": "infrastructure",
+    "crates/dokk-client/src/transport.rs": "infrastructure",
+    "crates/dokk-client/src/transport/types.rs": "infrastructure",
+    "crates/dokk-client/src/transport/trait_mod.rs": "infrastructure",
+    "crates/dokk-client/src/transport/encoding.rs": "infrastructure",
+    "crates/dokk-client/src/transport/http.rs": "infrastructure",
+    "crates/dokk-client/src/transport/path.rs": "infrastructure",
+    "crates/dokk-client/src/transport/tests.rs": "infrastructure",
+    "crates/dokk-client/src/mock.rs": "infrastructure",
+    "crates/dokk-client/src/mock/routing.rs": "infrastructure",
+    "crates/dokk-client/src/mock/guard.rs": "infrastructure",
+    "crates/dokk-client/src/mock/transport.rs": "infrastructure",
+    "crates/dokk-client/src/mock/tests.rs": "infrastructure",
+    "crates/dokk-client/src/resources/chats/types.rs": "application",
+    "crates/dokk-client/src/resources/chats/tests.rs": "infrastructure",
+    "crates/dokk-client/src/resources/chats/tests/part1.rs": "infrastructure",
+    "crates/dokk-client/src/resources/chats/tests/part2.rs": "infrastructure",
+    "crates/dokk-client/src/resources/folders/core.rs": "application",
+    "crates/dokk-client/src/resources/folders/extra.rs": "application",
+    "crates/dokk-client/src/resources/folders/types.rs": "application",
+    "crates/dokk-client/src/resources/folders/tests.rs": "infrastructure",
+    "crates/dokk-client/src/resources/folders/tests/part1.rs": "infrastructure",
+    "crates/dokk-client/src/resources/folders/tests/part2.rs": "infrastructure",
+    "crates/dokk-client/src/resources/models/client.rs": "application",
+    "crates/dokk-client/src/resources/models/types.rs": "application",
+    "crates/dokk-client/src/resources/models/tests.rs": "infrastructure",
     # ── dokk-server (S2 scaffold) ─────────────────────────────────────
     "crates/dokk-server/src/config.rs": "application",
     "crates/dokk-server/src/app.rs": "application",
@@ -300,7 +300,7 @@ def layer_for(rel: str) -> str | None:
     if rel in LAYERS:
         return LAYERS[rel]
     p = Path(rel)
-    if p.parent.as_posix() == "crates/dokk-owui/src/resources" and p.name != "mod.rs":
+    if p.parent.as_posix() == "crates/dokk-client/src/resources" and p.name != "mod.rs":
         return "application"
     return None
 
@@ -310,7 +310,7 @@ def is_wiring(rel: str) -> bool:
 
 
 def scan() -> tuple[dict[str, list[str]], list[str], int]:
-    """(layer violations per file, hard violations, unmapped owui file count)."""
+    """(layer violations per file, hard violations, unmapped client file count)."""
     violations: dict[str, list[str]] = {}
     hard: list[str] = []
     unmapped = 0
@@ -320,7 +320,7 @@ def scan() -> tuple[dict[str, list[str]], list[str], int]:
             code = rust_prod(f.read_text(encoding="utf-8", errors="replace"))
             if re.search(pat, code):
                 hard.append(f"{rel}: forbidden crate reference ({pat})")
-    for f in sorted(REPO_ROOT.glob("crates/dokk-owui/src/**/*.rs")):
+    for f in sorted(REPO_ROOT.glob("crates/dokk-client/src/**/*.rs")):
         rel = f.relative_to(REPO_ROOT).as_posix()
         if is_wiring(rel):
             continue
@@ -341,7 +341,7 @@ def scan() -> tuple[dict[str, list[str]], list[str], int]:
             text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
             text = re.sub(r"//[^\n]*", "", text)
             if re.search(WIRE_NAMES, text):
-                hard.append(f"{rel}: owui wire type name in Swift (P2)")
+                hard.append(f"{rel}: client wire type name in Swift (P2)")
     return violations, hard, unmapped
 
 

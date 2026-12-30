@@ -66,29 +66,31 @@ land here instead of inflating code comments or review prose (user directive
 - **Owner:** dokk-cli lane; contract evidence in completions.json
   x-dokk-note.resolution.
 
-## TD-8 — OWUI-reference removal (Dokk-native naming)
+## TD-8 — OWUI-reference removal (Dokk-native naming) — rename DONE 2026-12-30
 
 - **What:** operator directive 2026-12-24: product/code naming goes
   Dokk-native. New components use `dokk-server`, `dokk-web`, `dokk-macos`,
   `dokk-ios`, `dokk-android`, `dokk-linux`, `dokk-windows` (+ arch variants
   arm64/x86_64) from the first commit. Existing OWUI-flavored identifiers
-  (`dokk-owui` crate, `OwuiClient`/`OwuiError`, app bundle names) rename in
+  (OWUI-named crate, `Owui*` types, app bundle names) rename in
   behavior-preserving refactor lanes. Vendor `x-source` citations and
   OWUI-shaped wire paths stay — provenance and contract, not branding.
-- **Why deferred:** crate/type renames touch frozen files (Cargo*, lib.rs,
-  UniFFI namespace, Swift imports) — integrator-only with user OK; churn
-  mid-server-build would conflict with running lanes.
-- **Trigger:** server scaffolding settled (new names land there first);
-  rename lanes scheduled after, one crate/bundle at a time.
-- **Owner:** integrator; `refactor/dokk-native-naming` lanes.
-- **Plan (2026-12-30):** rename `dokk-owui` → `dokk-client`
-  (`OwuiClient` → `DokkClient`, `OwuiError` → `DokkError`; skill →
-  `dokk-wire-check`); DSH-inspired vocabulary for new work (`workspace-files`,
-  `workspace-changes`, `WorkspaceFilesPanel`, `DocumentPreview`, `CodeViewer`,
-  `DokkWorkspaceFile*`). Keep `dokk-domain` (neutral; optional later
-  `dokk-protocol` rename); Apple target rename separate. README/architecture
-  drop OWUI branding; vendor citations + `docs/legal.md` + historical plans
-  stay. Details: `docs/plans/file-viewers-2026-12-30.md`.
+- **DONE 2026-12-30 (rename lane):** `crates/dokk-owui` → `crates/dokk-client`
+  (crate `dokk-client`, module `dokk_client`); `OwuiClient` → `DokkClient`,
+  `OwuiError` → `DokkClientError` (UniFFI `DokkError` unchanged; wire errors map
+  onto it), `OwuiModel*` / `OwuiAccessGrant` → `DokkClient*`, `OwuiState` →
+  `ClientState`, `OwuiChatMessage` → `ClientChatMessage`. Skill
+  `.agents/skills/dokk-owui-check` → `.agents/skills/dokk-wire-check`. Gates,
+  baselines, crate cards, README/SPEC/`docs/architecture.md` branding, and the
+  affected contract-slice `x-dokk-note` paths updated. Vendor citations,
+  `docs/legal.md`, CHANGELOG history, and `docs/plans|process|spikes/**` keep
+  their historical OWUI references.
+- **Remaining (optional, separate lanes):** `dokk-domain` → `dokk-protocol`
+  (neutral name; DSH `sdk-protocol` alignment); Apple target rename
+  `DokkMac`/`DokkiOS` → `dokk-macos`/`dokk-ios` (bundle ids may stay);
+  DSH-inspired vocabulary for new work (`workspace-files`, `workspace-changes`,
+  `WorkspaceFilesPanel`, `DocumentPreview`, `CodeViewer`, `DokkWorkspaceFile*`).
+  Details: `docs/plans/file-viewers-2026-12-30.md`.
 
 ## TD-10 — Apple native-UI correctness (remaining surfaces)
 

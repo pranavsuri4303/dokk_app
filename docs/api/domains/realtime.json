@@ -3,7 +3,7 @@
   "info": {
     "title": "Dokk — Open WebUI v0.14.3 contract slice: realtime (socket.io events)",
     "version": "0.14.3-slice.realtime.2-draft",
-    "description": "DRAFT domain slice (2026-12-23) for the realtime socket.io transport that Dokk consumes at /ws/socket.io. This slice documents the CONNECT handshake, token rotation, chat-room join/leave, and the structured event envelope that the server emits. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3), backend/open_webui/socket/main.py. Dokk's consumer is crates/dokk-owui/src/realtime.rs (RealtimeTransport trait, EventEnvelope, RealtimeEvent enum).",
+    "description": "DRAFT domain slice (2026-12-23) for the realtime socket.io transport that Dokk consumes at /ws/socket.io. This slice documents the CONNECT handshake, token rotation, chat-room join/leave, and the structured event envelope that the server emits. Ground truth: vendor/open-webui submodule SHA-pinned to dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5 (v0.14.3), backend/open_webui/socket/main.py. Dokk's consumer is crates/dokk-client/src/realtime.rs (RealtimeTransport trait, EventEnvelope, RealtimeEvent enum).",
     "x-dokk-server": "https://rocket-server.falcon-lydian.ts.net:8443/ (Open WebUI v0.14.3, Tailscale tailnet falcon-lydian)"
   },
   "servers": [
@@ -98,7 +98,7 @@
     }
   },
   "x-dokk-event-payloads": {
-    "description": "Lane 1.1 append (2026-12-23): exact inner payload shapes Dokk's decoder (crates/dokk-owui/src/socketio.rs) relies on, with vendor citations. Top-level x- key: intentionally NOT merged into the generated aggregate (gen-contract.py merges only paths/components), so this append leaves docs/api/openapi-subset.json byte-identical.",
+    "description": "Lane 1.1 append (2026-12-23): exact inner payload shapes Dokk's decoder (crates/dokk-client/src/socketio.rs) relies on, with vendor citations. Top-level x- key: intentionally NOT merged into the generated aggregate (gen-contract.py merges only paths/components), so this append leaves docs/api/openapi-subset.json byte-identical.",
     "response:completion": {
       "description": "Inner data.type discriminator plus kind-specific fields. Every response:completion event carries a monotonic per-message `sequence` attached by the server emit helpers.",
       "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/utils/middleware.py:5427-5465 (emit_response_completion_event: deltas queued, non-delta events get sequence at :5454-5458), :5382-5397 (flush_pending_delta_data attaches sequence to flushed deltas)",

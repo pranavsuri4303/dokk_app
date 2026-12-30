@@ -9,7 +9,7 @@
 use std::io::Write as _;
 
 use anyhow::{bail, Context as _};
-use dokk_owui::{AuthSource, ChatMessage, CompletionRequest, OwuiError, Role};
+use dokk_client::{AuthSource, ChatMessage, CompletionRequest, DokkClientError, Role};
 use futures::TryStreamExt as _;
 use uuid::Uuid;
 
@@ -58,8 +58,10 @@ pub async fn run(
         // Existing chat: fetch DAG context, build messages, send with chat_id.
         let thread = match client.chat_thread(&id).await {
             Ok(thread) => thread,
-            Err(OwuiError::Http { status, .. }) if status == 401 || status == 404 => Vec::new(),
-            Err(OwuiError::InvalidInput(_)) => Vec::new(),
+            Err(DokkClientError::Http { status, .. }) if status == 401 || status == 404 => {
+                Vec::new()
+            }
+            Err(DokkClientError::InvalidInput(_)) => Vec::new(),
             Err(err) => return Err(err).context("fetching chat context"),
         };
         let mut messages: Vec<ChatMessage> = thread

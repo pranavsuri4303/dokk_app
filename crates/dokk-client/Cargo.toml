@@ -1,0 +1,48 @@
+[package]
+name = "dokk-client"
+description = "Pure-Rust Dokk client SDK for the OWUI-shaped REST + socket.io wire contract (no macOS-only deps; WASM-ready transport)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+repository.workspace = true
+
+[dependencies]
+dokk-domain = { path = "../dokk-domain" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+url.workspace = true
+sha2 = "0.11.3"
+base64 = "0.23.1"
+# R7 (WASM-readiness): only the WASM-safe tokio subset is ungated. The
+# native-only features (net pulls mio, which does not support
+# wasm32-unknown-unknown) are added per-target below. Same for rand: its
+# getrandom backend has no wasm32-unknown-unknown support without a JS
+# bridge, so RNG-backed helpers are native-only until a WASM crypto
+# backend lands.
+tokio = { version = "1", default-features = false, features = ["sync"] }
+
+[lints]
+workspace = true
+
+[features]
+# Native-only realtime transport (socketio-next). Gated here rather than in
+# target-cfg because it is a Cargo feature flag; the dep it enables is itself
+# target-cfg-gated below so the feature is a no-op on wasm targets.
+realtime = ["dep:socketio-next"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+reqwest = { version = "0.13.3", default-features = false, features = ["json", "stream", "rustls"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "io-util", "time"] }
+rand = "0.10.5"
+# Adopted per docs/spikes/socketio-client.md (2026-12-23): exact pin, rustls
+# only, websocket-only direct connect, auth_with for token rotation. The dep
+# lives here under cfg(not(wasm32)) and is enabled by the `realtime` feature.
+socketio-next = { version = "=0.2.1", default-features = false, features = [
+    "rustls",
+], optional = true }

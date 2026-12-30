@@ -82,7 +82,7 @@ jobs:
           make ci-lint
 
   wasm:
-    name: WASM readiness (dokk-owui)
+    name: WASM readiness (dokk-client)
     runs-on: [self-hosted, linux, dokk]
     steps:
       - uses: actions/checkout@v7
@@ -104,7 +104,7 @@ jobs:
           key: wasm-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       - name: cargo check (wasm32)
-        run: cargo check -p dokk-owui --target wasm32-unknown-unknown
+        run: cargo check -p dokk-client --target wasm32-unknown-unknown
 
   server-db:
     name: Server DB integration (dokk-server)

@@ -10,5 +10,5 @@ pub mod error;
 pub mod realtime;
 
 pub use chats::{flatten_thread, ChatBody, ChatDoc, History, RawMessage};
-pub use error::OwuiError;
+pub use error::DokkClientError;
 pub use realtime::{EventData, EventEnvelope, RealtimeEvent, RealtimeEventReceiver};

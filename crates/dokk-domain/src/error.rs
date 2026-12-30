@@ -1,6 +1,6 @@
-//! Error types for the `Open WebUI` client core.
+//! Error types for the `dokk-client` SDK.
 
-/// Maximum number of body bytes retained in [`OwuiError::Http`] snippets.
+/// Maximum number of body bytes retained in [`DokkClientError::Http`] snippets.
 pub const BODY_SNIPPET_BYTES: usize = 512;
 
 /// Secret-bearing JSON field names whose values must never appear in a snippet.
@@ -180,9 +180,9 @@ fn scrub_secret_json_fields(input: &str) -> String {
     out
 }
 
-/// Any failure surfaced by `dokk-owui`.
+/// Any failure surfaced by `dokk-client`.
 #[derive(Debug, thiserror::Error)]
-pub enum OwuiError {
+pub enum DokkClientError {
     /// Non-2xx HTTP response. `body_snippet` is a truncated, scrubbed excerpt
     /// of the response body (token-shaped material is redacted).
     #[error("server returned HTTP {status}: {body_snippet}")]
@@ -218,8 +218,8 @@ pub enum OwuiError {
     NotImplemented(String),
 }
 
-impl OwuiError {
-    /// Build [`OwuiError::Http`] from a status code and raw body bytes,
+impl DokkClientError {
+    /// Build [`DokkClientError::Http`] from a status code and raw body bytes,
     /// truncating and scrubbing the body to [`BODY_SNIPPET_BYTES`].
     #[must_use]
     pub fn http(status: u16, body: &[u8]) -> Self {
@@ -230,7 +230,7 @@ impl OwuiError {
     }
 }
 
-impl From<serde_json::Error> for OwuiError {
+impl From<serde_json::Error> for DokkClientError {
     fn from(err: serde_json::Error) -> Self {
         Self::Decode(err.to_string())
     }
@@ -243,9 +243,9 @@ mod tests {
     #[test]
     fn http_snippet_truncates_long_bodies() {
         let body = vec![b'x'; BODY_SNIPPET_BYTES + 10];
-        let err = OwuiError::http(500, &body);
+        let err = DokkClientError::http(500, &body);
         match err {
-            OwuiError::Http {
+            DokkClientError::Http {
                 status,
                 body_snippet: snippet,
             } => {

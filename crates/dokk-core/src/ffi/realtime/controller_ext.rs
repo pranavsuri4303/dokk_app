@@ -1,7 +1,7 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use dokk_owui::OwuiError;
+use dokk_client::DokkClientError;
 
 use super::super::session::{session_state, Subscription};
 use super::super::{DokkController, DokkError};
@@ -71,7 +71,7 @@ impl DokkController {
                     inner.realtime.connect(&tokens).await?;
                 }
                 inner.realtime.join_chat(&join_chat).await?;
-                Ok::<_, OwuiError>(receiver)
+                Ok::<_, DokkClientError>(receiver)
             })
             .await
             .map_err(|_| DokkError::Network)??;

@@ -26,7 +26,7 @@ tracked tech debt (`docs/tech-debt.md`).
 Dokk owns the whole stack: an owned Rust server (`crates/dokk-server`, axum + sqlx +
 pgvector) over owned Postgres, native macOS/iOS apps + CLI + web on a shared Rust core.
 OWUI v0.14.3 is the behavioral reference, not a runtime dependency. Crates:
-`dokk-domain` (wire/DAG types) · `dokk-owui` (OWUI-compatible client, WASM-ready) ·
+`dokk-domain` (wire/DAG types) · `dokk-client` (client SDK, WASM-ready) ·
 `dokk-core` (UniFFI → XCFramework) · `dokk-server` (owned server) · `dokk-local`
 (macOS-only gix/PTY/Ollama) · `dokk-cli` (binary `dokk`). Design system:
 `design/tokens.json` → `scripts/gen-tokens.py` → `DokkTheme.swift` + `tokens.css`.
@@ -35,7 +35,7 @@ orchestrate them. Dokk owns the server; Path A is historical only.
 
 ## The 5 mandatory Open WebUI v0.14.3 API contract rules
 
-> **Non-negotiable.** Every change that touches `crates/dokk-owui`, `crates/dokk-core`,
+> **Non-negotiable.** Every change that touches `crates/dokk-client`, `crates/dokk-core`,
 > `crates/dokk-cli`, `crates/dokk-server`, or `apple/**` must satisfy these five rules.
 > Enforcement is **deterministic**: contract/citation/realtime gates + wire-shape and
 > flow integration tests are the merge bar (operator directive 2026-12-24 — LLM review
@@ -49,7 +49,7 @@ orchestrate them. Dokk owns the server; Path A is historical only.
 > **1. Chat history is a DAG, not a list.** `chat.history.messages` is a UUID-keyed map;
 > each message carries `parentId` / `childrenIds`, and the active pointer is camelCase
 > `history.currentId`. A message's `timestamp` is **Unix SECONDS**; a chat's `timestamp`
-> is **MILLISECONDS**. Flatten `currentId → root` inside `dokk-owui` with full unit tests
+> is **MILLISECONDS**. Flatten `currentId → root` inside `dokk-client` with full unit tests
 > (branching, mid-branch `currentId`, orphan nodes) BEFORE anything crosses UniFFI.
 >
 > **2. Auth is split.** `sk-...` API keys work for REST but **NOT** for `/ws/socket.io`.
@@ -239,7 +239,7 @@ make db-reset     # destroy + recreate the disposable dev database
 
 - Workspace-wide `clippy::pedantic` and `unsafe_code = "deny"` (root `Cargo.toml`
   `[workspace.lints]`), enforced via `[lints] workspace = true` in every crate.
-- `#![forbid(unsafe_code)]` at the crate root of `dokk-owui` and `dokk-cli`.
+- `#![forbid(unsafe_code)]` at the crate root of `dokk-client` and `dokk-cli`.
   `dokk-core` may only relax via a justified inline annotation if UniFFI scaffolding
   requires it.
 - All clippy warnings are errors (`-D warnings`) in CI and must pass locally before

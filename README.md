@@ -15,7 +15,7 @@ flowchart TD
   end
   subgraph core["Shared Rust core"]
     CORE["dokk-core · UniFFI → XCFramework"]
-    OWUI["dokk-owui · OWUI-compatible client (WASM-ready)"]
+    CLIENT["dokk-client · client SDK (WASM-ready)"]
     DOM["dokk-domain · wire + DAG types"]
   end
   SRV["dokk-server · axum + sqlx<br/>auth · chats · completions · realtime · RAG"]
@@ -23,10 +23,10 @@ flowchart TD
   LLM["LLM providers<br/>OpenAI-compatible · Ollama"]
   MAC --> CORE
   IOS --> CORE
-  CORE --> OWUI
-  CLI --> OWUI
-  OWUI --> DOM
-  OWUI -->|"REST + /ws/socket.io"| SRV
+  CORE --> CLIENT
+  CLI --> CLIENT
+  CLIENT --> DOM
+  CLIENT -->|"REST + /ws/socket.io"| SRV
   WEB -->|REST| SRV
   SRV --> PG
   SRV --> LLM
@@ -72,7 +72,7 @@ any server URL. The CLI takes `--server` or `$DOKK_SERVER`.
 ```
 crates/
   dokk-domain/   wire + chat-DAG types shared by client and server
-  dokk-owui/     OWUI-compatible client: PKCE auth, DAG flattener, completions,
+  dokk-client/   client SDK: PKCE auth, DAG flattener, completions,
                  socket.io realtime, async transport (WASM-ready)
   dokk-core/     UniFFI boundary → XCFramework (flat product types)
   dokk-server/   owned server: axum app, store ports, Postgres adapters, migrations

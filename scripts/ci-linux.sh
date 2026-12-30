@@ -42,7 +42,7 @@ git submodule update --init --depth 1 vendor
 make check-linux
 make citations-check
 make ci-lint
-cargo check -p dokk-owui --target wasm32-unknown-unknown
+cargo check -p dokk-client --target wasm32-unknown-unknown
 
 ./scripts/ci-pg-reset.sh "$DOKK_TEST_DATABASE_URL"
 DOKK_TEST_DATABASE_URL="$DOKK_TEST_DATABASE_URL" cargo test -p dokk-server

@@ -1,7 +1,7 @@
 //! `completions` domain FFI surface (rule 3). Owning lane for the streaming
 //! rework: Lane 1.4 (real socket.io `sid`, event listener, cancellation).
 
-use dokk_owui::{ChatMessage as OwuiChatMessage, CompletionRequest, OwuiError, Role};
+use dokk_client::{ChatMessage as ClientChatMessage, CompletionRequest, DokkClientError, Role};
 use futures::TryStreamExt as _;
 
 use super::{DokkController, DokkError};
@@ -59,7 +59,7 @@ impl DokkController {
             client.auth().session_id()?;
             let req = CompletionRequest::agentic_new_chat(
                 model_id,
-                vec![OwuiChatMessage::new(Role::User, content)],
+                vec![ClientChatMessage::new(Role::User, content)],
                 request_id,
                 sid,
             );
@@ -106,23 +106,23 @@ impl DokkController {
             // credential authorizes the request; it does not supply the wire
             // `session_id` (that is the socket.io `sid` passed in above).
             client.auth().session_id()?;
-            let mut messages: Vec<OwuiChatMessage> = Vec::new();
+            let mut messages: Vec<ClientChatMessage> = Vec::new();
             match client.chat_thread(&chat_id).await {
                 Ok(thread) => {
                     for message in thread {
                         if let Some(role) = role_from_wire(&message.role) {
-                            messages.push(OwuiChatMessage::new(role, message.content));
+                            messages.push(ClientChatMessage::new(role, message.content));
                         }
                     }
                 }
                 // Fresh chat: vendor returns 401 "Chat not found" (or 404 on
                 // proxies) for a chat id that has not been persisted yet. A
                 // non-canonical id is similarly treated as a brand-new chat.
-                Err(OwuiError::Http { status, .. }) if status == 401 || status == 404 => {}
-                Err(OwuiError::InvalidInput(_)) => {}
+                Err(DokkClientError::Http { status, .. }) if status == 401 || status == 404 => {}
+                Err(DokkClientError::InvalidInput(_)) => {}
                 Err(err) => return Err(err),
             }
-            messages.push(OwuiChatMessage::new(Role::User, content));
+            messages.push(ClientChatMessage::new(Role::User, content));
             let req =
                 CompletionRequest::agentic(model_id, messages, chat_id, request_id, socket_sid);
             let mut stream = client.stream_completion(req);
@@ -149,7 +149,7 @@ fn role_from_wire(role: &str) -> Option<Role> {
 mod tests {
     use super::*;
     use crate::ffi::test_support::{session_controller, CHAT_UUID, SESSION_UUID};
-    use dokk_owui::{AuthSource, HttpMethod, MockTransport};
+    use dokk_client::{AuthSource, HttpMethod, MockTransport};
     use serde_json::json;
     use std::sync::Arc;
 

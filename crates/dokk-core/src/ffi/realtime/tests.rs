@@ -2,8 +2,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
-use dokk_owui::realtime::RealtimeEvent;
-use dokk_owui::MockTransport;
+use dokk_client::realtime::RealtimeEvent;
+use dokk_client::MockTransport;
 use serde_json::json;
 
 use super::events::{DokkEventListener, DokkStreamEvent};
@@ -133,7 +133,7 @@ async fn subscribe_connects_when_disconnected() {
     let realtime = MockRealtime::new(None);
     let mock = Arc::new(MockTransport::new());
     mock.canned_raw(
-        dokk_owui::HttpMethod::Post,
+        dokk_client::HttpMethod::Post,
         "/api/chat/completions",
         200,
         "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n",

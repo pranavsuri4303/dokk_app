@@ -18,7 +18,7 @@ impl DokkController {
     }
 }
 
-fn map_model(m: &dokk_owui::OwuiModel) -> DokkModel {
+fn map_model(m: &dokk_client::DokkClientModel) -> DokkModel {
     DokkModel {
         id: m.id.clone(),
         name: m.display().to_string(),
@@ -29,7 +29,7 @@ fn map_model(m: &dokk_owui::OwuiModel) -> DokkModel {
 mod tests {
     use super::*;
     use crate::ffi::test_support::api_key_controller;
-    use dokk_owui::{HttpMethod, MockTransport};
+    use dokk_client::{HttpMethod, MockTransport};
     use serde_json::json;
     use std::sync::Arc;
 

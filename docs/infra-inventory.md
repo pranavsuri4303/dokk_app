@@ -246,7 +246,7 @@ Matches the handoff `wc -l` figures:
 
 Rust: `auth.rs` 1961, `socketio.rs` 1624, `resources/folders.rs` 1314,
 `transport.rs` 1167, `resources/chats.rs` 1140, `completions.rs` 1047,
-`ffi/session.rs` 766, `dokk-owui/src/lib.rs` 732, `mock.rs` 689,
+`ffi/session.rs` 766, `dokk-client/src/lib.rs` 732, `mock.rs` 689,
 `realtime.rs` 618, `dokk-local/src/git.rs` 584, `ffi/realtime.rs` 572,
 `resources/models.rs` 570.
 

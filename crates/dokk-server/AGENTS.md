@@ -2,7 +2,7 @@
 
 Authority: root [`AGENTS.md`](../../AGENTS.md) > [`docs/agents/_invariants.md`](../../docs/agents/_invariants.md) > this file.
 
-Owns HTTP, PKCE, persistence ports, Postgres adapters, completions, and realtime. Imports `dokk-domain`, never `dokk-owui`.
+Owns HTTP, PKCE, persistence ports, Postgres adapters, completions, and realtime. Imports `dokk-domain`, never `dokk-client`.
 
 ## Read first
 

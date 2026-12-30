@@ -2,7 +2,7 @@
 
 Authority: root [`AGENTS.md`](../../AGENTS.md) > [`docs/agents/_invariants.md`](../../docs/agents/_invariants.md) > this file.
 
-Maps `dokk-owui` into flat `Dokk*` records for Swift. Wire types never cross this boundary.
+Maps `dokk-client` into flat `Dokk*` records for Swift. Wire types never cross this boundary.
 
 ## Read first
 
@@ -24,7 +24,7 @@ Maps `dokk-owui` into flat `Dokk*` records for Swift. Wire types never cross thi
 
 - One `#[uniffi::export] impl DokkController` block per domain file.
 - Async work goes through `self.dispatch`. Never `block_on` inside the runtime.
-- Flat types only: no HashMap, generics, async traits, or `dokk-owui` types in signatures.
+- Flat types only: no HashMap, generics, async traits, or `dokk-client` types in signatures.
 - Timestamp fields name their unit (`_unix_s`, `_unix_ms`).
 - Stub: `src/ffi/activity.rs`. Tests: `src/ffi/stub_tests.rs`.
 

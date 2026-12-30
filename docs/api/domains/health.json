@@ -30,7 +30,7 @@
             }
           }
         },
-        "x-needs-human": "A12 health double-slash: Dokk's current code reaches this via a joined path (crates/dokk-owui/src/resources.rs:16-20 area was the offender per the audit). Vendor registers the EXACT route '/health' (main.py:3233); '/health/' and '//health' are NOT registered. Inference from Starlette defaults (redirect_slashes on, main.py:611-619 does not disable it): '/health/' would 307→'/health', while a leaked '//health' (double leading slash from base+suffix joins) does not match any candidate rewrite → 404. Whether the tailnet exposure (Tailscale serve / rocket-server proxy at :8443) normalizes or collapses duplicate slashes BEFORE FastAPI sees them is not vendor-asserted. Lane 1.6 must verify: GET /health (expect 200 {'status': true}), GET /health/ (expect 307), and whatever path variant Dokk's URL join actually produces."
+        "x-needs-human": "A12 health double-slash: Dokk's current code reaches this via a joined path (crates/dokk-client/src/resources.rs:16-20 area was the offender per the audit). Vendor registers the EXACT route '/health' (main.py:3233); '/health/' and '//health' are NOT registered. Inference from Starlette defaults (redirect_slashes on, main.py:611-619 does not disable it): '/health/' would 307→'/health', while a leaked '//health' (double leading slash from base+suffix joins) does not match any candidate rewrite → 404. Whether the tailnet exposure (Tailscale serve / rocket-server proxy at :8443) normalizes or collapses duplicate slashes BEFORE FastAPI sees them is not vendor-asserted. Lane 1.6 must verify: GET /health (expect 200 {'status': true}), GET /health/ (expect 307), and whatever path variant Dokk's URL join actually produces."
       }
     },
     "/ready": {

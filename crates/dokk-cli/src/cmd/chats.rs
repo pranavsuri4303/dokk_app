@@ -1,6 +1,6 @@
 //! `dokk chats` — list chats (`page`/`limit`, vendor caps limit at 60) or
 //! show one flattened thread. Rule 1: the DAG is flattened `currentId → root`
-//! inside `dokk-owui` before it reaches this layer; list `updated_at` is Unix
+//! inside `dokk-client` before it reaches this layer; list `updated_at` is Unix
 //! seconds (formatted explicitly, never guessed by magnitude).
 
 use anyhow::Context as _;

@@ -10,8 +10,8 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::PathBuf;
 
-use dokk_owui::auth::SessionTokens;
-use dokk_owui::AuthSource;
+use dokk_client::auth::SessionTokens;
+use dokk_client::AuthSource;
 use serde::{Deserialize, Serialize};
 
 /// Default rocket-server URL (docs/agents/_playbook.md environment facts).

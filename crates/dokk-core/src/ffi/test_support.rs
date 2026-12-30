@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use dokk_owui::auth::SessionTokens;
-use dokk_owui::{AuthSource, MockTransport};
+use dokk_client::auth::SessionTokens;
+use dokk_client::{AuthSource, MockTransport};
 
 use super::DokkController;
 

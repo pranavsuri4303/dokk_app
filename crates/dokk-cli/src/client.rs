@@ -1,6 +1,6 @@
 //! Shared client/auth seam for every `dokk` command.
 //!
-//! Domain commands build their [`OwuiClient`] through [`client_for`] and
+//! Domain commands build their [`DokkClient`] through [`client_for`] and
 //! refresh sessions through [`refreshed_auth`] instead of re-implementing
 //! credential resolution (contract rule 2: `sk-...` keys are REST-only, PKCE
 //! sessions auto-refresh). One shared seam keeps new commands out of the
@@ -11,9 +11,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{bail, Context as _};
-use dokk_owui::auth::ensure_fresh_session;
-use dokk_owui::transport::{HttpTransport, Transport};
-use dokk_owui::{AuthSource, OwuiClient, OwuiError};
+use dokk_client::auth::ensure_fresh_session;
+use dokk_client::transport::{HttpTransport, Transport};
+use dokk_client::{AuthSource, DokkClient, DokkClientError};
 
 use crate::config::{self, Credentials};
 
@@ -29,7 +29,7 @@ pub async fn client_for(
     dir: &Path,
     creds: &mut Credentials,
     env_api_key: Option<&str>,
-) -> anyhow::Result<OwuiClient> {
+) -> anyhow::Result<DokkClient> {
     let transport = Arc::new(
         HttpTransport::new(server).with_context(|| format!("invalid server URL `{server}`"))?,
     );
@@ -37,7 +37,7 @@ pub async fn client_for(
     let auth = refreshed_auth(transport.as_ref(), &auth, creds, dir)
         .await
         .map_err(|e| anyhow::Error::from(e).context("session expired; run `dokk login` again"))?;
-    OwuiClient::new(server, transport, auth).context("building owui client")
+    DokkClient::new(server, transport, auth).context("building dokk client")
 }
 
 /// Return `auth` with a fresh PKCE session when one is present, persisting
@@ -56,7 +56,7 @@ pub async fn refreshed_auth(
     auth: &AuthSource,
     creds: &mut Credentials,
     dir: &Path,
-) -> Result<AuthSource, OwuiError> {
+) -> Result<AuthSource, DokkClientError> {
     let AuthSource::Session(tokens) = auth else {
         return Ok(auth.clone());
     };
@@ -90,8 +90,8 @@ pub fn read_api_key_from_stdin() -> anyhow::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dokk_owui::auth::SessionTokens;
-    use dokk_owui::MockTransport;
+    use dokk_client::auth::SessionTokens;
+    use dokk_client::MockTransport;
 
     fn fake_session() -> SessionTokens {
         SessionTokens {

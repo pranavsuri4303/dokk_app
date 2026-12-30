@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use anyhow::Context as _;
-use dokk_owui::transport::HttpTransport;
-use dokk_owui::{OwuiClient, OwuiError};
+use dokk_client::transport::HttpTransport;
+use dokk_client::{DokkClient, DokkClientError};
 
 use crate::client;
 use crate::config::{self, Credentials};
@@ -47,7 +47,7 @@ pub async fn run(
         creds.masked_mode()
     };
     println!("auth:    {auth_display}");
-    let client = OwuiClient::new(server, transport, auth).context("invalid server URL")?;
+    let client = DokkClient::new(server, transport, auth).context("invalid server URL")?;
     // Prefer the authenticated identity probe; fall back to /health so an
     // unauthenticated `status` still answers the reachability question.
     match client.whoami().await {
@@ -58,7 +58,7 @@ pub async fn run(
                 .unwrap_or("?");
             println!("health:  REACHABLE — authenticated as {name}");
         }
-        Err(OwuiError::Http { status, .. }) if status == 401 || status == 403 => {
+        Err(DokkClientError::Http { status, .. }) if status == 401 || status == 403 => {
             println!("health:  REACHABLE — but credential rejected (HTTP {status})");
         }
         Err(e) => match client.health().await {

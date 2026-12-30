@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """TD-2 gate 2: R4 wire-test coverage — every implemented endpoint has a wire test.
 
-Parses crates/dokk-owui source for TransportRequest constructors (impl routes)
+Parses crates/dokk-client source for TransportRequest constructors (impl routes)
 and MockTransport canned routes (test routes), then checks impl ⊆ tested per
 (method, path). Contract slices are the reporting layer: contracted-but-not-
 implemented endpoints are "pending" (mining may run ahead of lanes — R3), and
@@ -22,8 +22,8 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-OWUI_SRC = REPO_ROOT / "crates" / "dokk-owui" / "src"
-OWUI_TESTS = REPO_ROOT / "crates" / "dokk-owui" / "tests"
+CLIENT_SRC = REPO_ROOT / "crates" / "dokk-client" / "src"
+CLIENT_TESTS = REPO_ROOT / "crates" / "dokk-client" / "tests"
 DOMAINS_DIR = REPO_ROOT / "docs" / "api" / "domains"
 
 CONST_RE = re.compile(r'const\s+(\w+)\s*:\s*&str\s*=\s*"([^"]*)"')
@@ -259,13 +259,13 @@ def main() -> None:
                 "lib": "probes"}.get(stem, stem)
 
     global_consts: dict[str, str] = {}
-    for f in sorted(OWUI_SRC.rglob("*.rs")):
+    for f in sorted(CLIENT_SRC.rglob("*.rs")):
         if f.name != "mod.rs" and "/bin/" not in f.as_posix():
             global_consts.update(CONST_RE.findall(strip_comments_strings_keep(f.read_text(encoding="utf-8"))))
-    for f in sorted(OWUI_TESTS.glob("*.rs")):
+    for f in sorted(CLIENT_TESTS.glob("*.rs")):
         global_consts.update(CONST_RE.findall(strip_comments_strings_keep(f.read_text(encoding="utf-8"))))
 
-    for f in sorted(OWUI_SRC.rglob("*.rs")):
+    for f in sorted(CLIENT_SRC.rglob("*.rs")):
         if f.name == "mod.rs" or "/bin/" in f.as_posix():
             continue
         rel = f.relative_to(REPO_ROOT).as_posix()
@@ -277,7 +277,7 @@ def main() -> None:
         tests_by_domain.setdefault(d, []).extend(tests)
         if impl:
             impl_by_domain.setdefault(d, []).extend(impl)
-    for f in sorted(OWUI_TESTS.glob("*.rs")):
+    for f in sorted(CLIENT_TESTS.glob("*.rs")):
         _, tests = scan_file(f, all_test=True, consts_pool=global_consts)
         test_pairs.extend(tests)
         tests_by_domain.setdefault(domain_of(f.stem), []).extend(tests)

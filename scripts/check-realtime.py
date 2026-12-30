@@ -17,8 +17,8 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SOCKETIO = REPO_ROOT / "crates" / "dokk-owui" / "src" / "socketio.rs"
-COMPLETIONS = REPO_ROOT / "crates" / "dokk-owui" / "src" / "completions.rs"
+SOCKETIO = REPO_ROOT / "crates" / "dokk-client" / "src" / "socketio.rs"
+COMPLETIONS = REPO_ROOT / "crates" / "dokk-client" / "src" / "completions.rs"
 FFI_COMPLETIONS = REPO_ROOT / "crates" / "dokk-core" / "src" / "ffi" / "completions.rs"
 
 

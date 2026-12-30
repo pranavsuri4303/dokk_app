@@ -1,6 +1,6 @@
 ---
 name: dokk-port-domain
-description: Run one domain lane (owui|ffi|cli|ui|server) behind existing seams — contract slice first, R6 stubs, tests, and deterministic gates. Use to port or fill in a domain layer.
+description: Run one domain lane (client|ffi|cli|ui|server) behind existing seams — contract slice first, R6 stubs, tests, and deterministic gates. Use to port or fill in a domain layer.
 ---
 
 # Port domain <domain> <layer>
@@ -15,9 +15,9 @@ slice `docs/api/domains/<domain>.json`. Context is pulled, not pushed — no rep
 tours. **Read a file before Write/Edit.**
 
 **Layer jobs:**
-- `owui` (J2): contract slice first (R3), then `resources/<domain>.rs` +
+- `client` (J2): contract slice first (R3), then `resources/<domain>.rs` +
   MockTransport wire-shape tests per endpoint (R4). Exemplars:
-  `resources/chats.rs`, `resources/completions.rs`. Gate: `cargo test -p dokk-owui`.
+  `resources/chats.rs`, `resources/completions.rs`. Gate: `cargo test -p dokk-client`.
 - `ffi` (J3): flat records pre-declared in `docs/agents/_records.md` (R5);
   `ffi/<domain>.rs`; stubs return `DokkError::Unimplemented{hint}` (R6).
   Gate: `cargo check -p dokk-core` + bindgen smoke.

@@ -9,8 +9,8 @@ sign-off at merge.
 
 Rules for every record:
 
-- **Flat only.** No `HashMap`, no generics, no async traits, no `dokk-owui`
-  wire types in FFI signatures. Wire shapes are fully resolved in `dokk-owui`
+- **Flat only.** No `HashMap`, no generics, no async traits, no `dokk-client`
+  wire types in FFI signatures. Wire shapes are fully resolved in `dokk-client`
   (DAG flattening, unit normalization) before anything crosses UniFFI.
 - **Unit-explicit timestamps.** Every time field names its unit:
   `_unix_s` (seconds) or `_unix_ms` (milliseconds). Never a bare `timestamp`.
@@ -44,7 +44,7 @@ Rust-side helpers (`AuthReaction`, `classify_auth_detail`, `DETAIL_*`) are
 | `DokkEventListener` | callback interface | Lane 1.4 | Sync `on_event(event: DokkStreamEvent)` (UniFFI 0.33 callbacks are `Sendable`, arrive off-main; never call back while holding a Rust lock). |
 | `DokkSubscription` | object | Lane 1.4 | Subscribe handle with idempotent, non-blocking `cancel()`. |
 | `DokkSession` | record | Lane 1.4 (auths) | Session **metadata** (session id, `expires_at_unix_ms`, `refresh_expires_at_unix_ms`, display identity) — never access/refresh tokens. |
-| `DokkLoginPrompt` | record | Lane 1.4 (auths) | What `login()` surfaces to the UI: approval URL + flow state. PKCE primitives stay in `dokk-owui::auth`. |
+| `DokkLoginPrompt` | record | Lane 1.4 (auths) | What `login()` surfaces to the UI: approval URL + flow state. PKCE primitives stay in `dokk-client::auth`. |
 | `DokkSessionStore` | callback interface | Lane 1.4 (auths) | Swift-Keychain-backed persistence seam (load/save/clear of one versioned JSON blob); Rust owns refresh/single-flight. |
 
 ## Pre-declared Dokk-native agentic records (DSH port — names reserved; fields finalized by the lane)
@@ -69,8 +69,8 @@ Rust-side helpers (`AuthReaction`, `classify_auth_detail`, `DETAIL_*`) are
 | Chat list row `updated_at` / `created_at` | seconds | `models/chats.py` uses `int(time.time())` | `DokkChat.updated_at_unix_ms` (mapper converts s→ms) |
 | Nested chat blob `chat.timestamp` | **milliseconds** | frontend chat document (rule 1) | `_unix_ms` |
 | Message `timestamp` | seconds | rule 1; DAG message rows | `DokkMessage.timestamp_unix_s` |
-| Pin `created_at` | **nanoseconds** | `models/pins.py:33` ("epoch nanoseconds"), `:60` (`time.time_ns()`) | owui normalizes ns→s; `created_at_unix_s` |
+| Pin `created_at` | **nanoseconds** | `models/pins.py:33` ("epoch nanoseconds"), `:60` (`time.time_ns()`) | `dokk-client` normalizes ns→s; `created_at_unix_s` |
 | Session `expires_at` / `refresh_expires_at` | explicit units stored | `SessionTokens` (`expires_at_unix_ms`, audit A4) | `_unix_ms` |
 
-Conversion is always explicit at one layer (owui normalization or the FFI
+Conversion is always explicit at one layer (`dokk-client` normalization or the FFI
 mapper) — never by magnitude heuristic (audit A4).

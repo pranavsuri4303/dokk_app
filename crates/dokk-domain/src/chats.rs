@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::OwuiError;
+use crate::error::DokkClientError;
 
 /// One node of the chat history DAG, exactly as it appears on the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,15 +99,15 @@ impl ChatDoc {
 ///
 /// # Errors
 ///
-/// [`OwuiError::HistoryCycle`] when the parent chain revisits a node (the
+/// [`DokkClientError::HistoryCycle`] when the parent chain revisits a node (the
 /// visited set guarantees termination).
-pub fn flatten_thread(history: &History) -> Result<Vec<RawMessage>, OwuiError> {
+pub fn flatten_thread(history: &History) -> Result<Vec<RawMessage>, DokkClientError> {
     let mut path: Vec<RawMessage> = Vec::new();
     let mut visited: HashSet<String> = HashSet::new();
     let mut cursor = history.current_id.clone();
     while let Some(id) = cursor {
         if !visited.insert(id.clone()) {
-            return Err(OwuiError::HistoryCycle(id));
+            return Err(DokkClientError::HistoryCycle(id));
         }
         let Some(entry) = history.messages.get(&id) else {
             break; // missing node: stop with what we have (documented above)

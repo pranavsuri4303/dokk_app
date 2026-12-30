@@ -42,7 +42,7 @@ const results = await pipeline(
   domains,
   d => agent(`You are a Dokk context-briefer (J9) for domain "${d}" (wave ${wave}). Work in /Users/pranav/Developer/dokk_app (root checkout; vendor submodule is initialized). NO git operations, no builds. Write exactly one file: docs/agents/${d}.md (30-60 lines, lean — why over what).
 Read: vendor/open-webui/backend/open_webui/routers/${d}.py and models/${d}.py (the ground truth), docs/api/domains/${d}.json if it exists, docs/agents/_invariants.md, and one exemplar pack if present (docs/agents/chats.md or similar).
-Pack contents: endpoint list (method + path + one-line purpose), vendor file pointers, unit/casing gotchas (timestamp units, camelCase keys, OR-shaped outputs), exemplar code paths in crates/dokk-owui/src/resources/, UI scope note (read-only vs editable per plan wave table), and known traps. Precision context so a lane worker never tours the repo.
+Pack contents: endpoint list (method + path + one-line purpose), vendor file pointers, unit/casing gotchas (timestamp units, camelCase keys, OR-shaped outputs), exemplar code paths in crates/dokk-client/src/resources/, UI scope note (read-only vs editable per plan wave table), and known traps. Precision context so a lane worker never tours the repo.
 Return structured output.`,
     { label: `pack:${d}`, phase: 'Brief', schema: PACK_SCHEMA, model: 'haiku', effort: 'low' }),
   async (pack, d) => {

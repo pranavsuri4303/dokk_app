@@ -894,7 +894,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
- "dokk-owui",
+ "dokk-client",
  "futures",
  "serde",
  "serde_json",
@@ -904,10 +904,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "dokk-client"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "dokk-domain",
+ "futures",
+ "rand",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "sha2",
+ "socketio-next",
+ "thiserror 2.0.22",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "dokk-core"
 version = "0.1.0"
 dependencies = [
- "dokk-owui",
+ "dokk-client",
  "futures",
  "serde_json",
  "thiserror 2.0.22",
@@ -942,25 +961,6 @@ dependencies = [
  "thiserror 2.0.22",
  "tokio",
  "tracing",
-]
-
-[[package]]
-name = "dokk-owui"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "dokk-domain",
- "futures",
- "rand",
- "reqwest 0.13.5",
- "serde",
- "serde_json",
- "sha2",
- "socketio-next",
- "thiserror 2.0.22",
- "tokio",
- "url",
 ]
 
 [[package]]

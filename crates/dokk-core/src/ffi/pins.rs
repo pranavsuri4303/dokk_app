@@ -76,7 +76,7 @@ impl DokkController {
 mod tests {
     use super::*;
     use crate::ffi::test_support::api_key_controller;
-    use dokk_owui::{HttpMethod, MockTransport};
+    use dokk_client::{HttpMethod, MockTransport};
     use serde_json::json;
     use std::sync::Arc;
 

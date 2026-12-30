@@ -31,7 +31,7 @@ impl DokkController {
     }
 }
 
-fn map_chat(c: &dokk_owui::ChatListEntry) -> DokkChat {
+fn map_chat(c: &dokk_client::ChatListEntry) -> DokkChat {
     DokkChat {
         id: c.id.clone(),
         title: if c.title.is_empty() {
@@ -45,7 +45,7 @@ fn map_chat(c: &dokk_owui::ChatListEntry) -> DokkChat {
     }
 }
 
-fn map_message(m: &dokk_owui::RawMessage) -> DokkMessage {
+fn map_message(m: &dokk_client::RawMessage) -> DokkMessage {
     DokkMessage {
         id: m.id.clone(),
         role: m.role.clone(),
@@ -59,7 +59,7 @@ fn map_message(m: &dokk_owui::RawMessage) -> DokkMessage {
 mod tests {
     use super::*;
     use crate::ffi::test_support::{api_key_controller, CHAT_UUID};
-    use dokk_owui::{HttpMethod, MockTransport};
+    use dokk_client::{HttpMethod, MockTransport};
     use serde_json::json;
     use std::sync::Arc;
 

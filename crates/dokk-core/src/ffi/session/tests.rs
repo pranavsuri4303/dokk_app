@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use dokk_owui::{HttpMethod, MockTransport};
+use dokk_client::{HttpMethod, MockTransport};
 use serde_json::json;
 
 use super::super::DokkError;

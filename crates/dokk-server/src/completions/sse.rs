@@ -1,6 +1,6 @@
 //! SSE (`text/event-stream`) writer: converts provider [`Delta`]s into
 //! the exact wire shape the Dokk client SSE parser expects
-//! (`crates/dokk-owui/src/completions/sse_parser.rs`).
+//! (`crates/dokk-client/src/completions/sse_parser.rs`).
 //! Each frame: `data: <json>\n\n`; terminal frame: `data: [DONE]\n\n`.
 
 use std::sync::Arc;

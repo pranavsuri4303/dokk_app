@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parent.parent
 ROOT_CARD = REPO / "AGENTS.md"
 REQUIRED_CARDS = [
     REPO / "crates/dokk-domain/AGENTS.md",
-    REPO / "crates/dokk-owui/AGENTS.md",
+    REPO / "crates/dokk-client/AGENTS.md",
     REPO / "crates/dokk-core/AGENTS.md",
     REPO / "crates/dokk-cli/AGENTS.md",
     REPO / "crates/dokk-server/AGENTS.md",
@@ -27,9 +27,11 @@ REQUIRED_CARDS = [
     REPO / "web/AGENTS.md",
     REPO / "design/AGENTS.md",
     REPO / "docs/agents/agent.md",
+    REPO / "docs/agents/sessions.md",
     REPO / "docs/agents/approvals.md",
     REPO / "docs/agents/mcp.md",
     REPO / "docs/agents/workspaces.md",
+    REPO / "docs/agents/workspace-files.md",
     REPO / "docs/agents/search.md",
     REPO / "docs/agents/compaction.md",
     REPO / "docs/agents/aux-models.md",

@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context as _;
-use dokk_owui::auth::PkceFlow;
-use dokk_owui::transport::HttpTransport;
+use dokk_client::auth::PkceFlow;
+use dokk_client::transport::HttpTransport;
 
 use crate::client;
 use crate::config::{self, Credentials};

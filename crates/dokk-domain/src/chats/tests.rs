@@ -1,8 +1,8 @@
 //! DAG flatten unit tests (rule 1): branching, mid-branch pointers, cycles,
-//! orphans, timestamp units. Moved from dokk-owui; names/assertions intact.
+//! orphans, timestamp units. Moved from dokk-client; names/assertions intact.
 
 use super::*;
-use crate::error::OwuiError;
+use crate::error::DokkClientError;
 use serde_json::{json, Value};
 
 /// Build a history from JSON so every serde rename (`parentId`,
@@ -179,7 +179,7 @@ fn flatten_parent_id_cycle_errors_and_terminates() {
     }));
     let err = flatten_thread(&h).unwrap_err();
     // Walk starts at c: c → b → a → c (already visited) — c repeats.
-    assert!(matches!(&err, OwuiError::HistoryCycle(id) if id == "c"));
+    assert!(matches!(&err, DokkClientError::HistoryCycle(id) if id == "c"));
     // active_branch_ids truncates instead of erroring (documented),
     // root-first: walk c → b → a, then a's parent `c` is already visited.
     assert_eq!(active_branch_ids(&h), vec!["a", "b", "c"]);
@@ -192,7 +192,7 @@ fn flatten_self_parent_cycle() {
         "messages": { "s": msg("s", Some("s"), &[], 1, "user") }
     }));
     let err = flatten_thread(&h).unwrap_err();
-    assert!(matches!(err, OwuiError::HistoryCycle(_)));
+    assert!(matches!(err, DokkClientError::HistoryCycle(_)));
 }
 
 #[test]

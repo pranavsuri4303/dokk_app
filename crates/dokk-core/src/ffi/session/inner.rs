@@ -2,9 +2,9 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use dokk_owui::auth::{SessionRefresher, SessionTokens};
-use dokk_owui::transport::{ByteStream, Transport, TransportRequest, TransportResponse};
-use dokk_owui::{AuthSource, OwuiError, RealtimeTransport, SocketIoRealtime};
+use dokk_client::auth::{SessionRefresher, SessionTokens};
+use dokk_client::transport::{ByteStream, Transport, TransportRequest, TransportResponse};
+use dokk_client::{AuthSource, DokkClientError, RealtimeTransport, SocketIoRealtime};
 
 use super::store::{session_to_blob, DokkSessionStore};
 
@@ -37,9 +37,9 @@ impl SessionInner {
 
     /// Fresh tokens for a request or rotation; single-flight refresh, then
     /// adopt (persist + socket rotation) when they changed.
-    pub(crate) async fn fresh_tokens(&self) -> Result<SessionTokens, OwuiError> {
+    pub(crate) async fn fresh_tokens(&self) -> Result<SessionTokens, DokkClientError> {
         let current = self.current_tokens().await.ok_or_else(|| {
-            OwuiError::NotConfigured("PKCE session required — run dokk login".into())
+            DokkClientError::NotConfigured("PKCE session required — run dokk login".into())
         })?;
         let fresh = self
             .refresher
@@ -94,7 +94,7 @@ pub(crate) struct SessionTransport {
 }
 
 impl SessionTransport {
-    async fn prepare(&self, req: &mut TransportRequest) -> Result<(), OwuiError> {
+    async fn prepare(&self, req: &mut TransportRequest) -> Result<(), DokkClientError> {
         if matches!(req.auth, AuthSource::Session(_)) {
             req.auth = AuthSource::Session(self.inner.fresh_tokens().await?);
         }
@@ -108,7 +108,9 @@ impl Transport for SessionTransport {
     fn request<'life0, 'async_trait>(
         &'life0 self,
         mut req: TransportRequest,
-    ) -> Pin<Box<dyn Future<Output = Result<TransportResponse, OwuiError>> + Send + 'async_trait>>
+    ) -> Pin<
+        Box<dyn Future<Output = Result<TransportResponse, DokkClientError>> + Send + 'async_trait>,
+    >
     where
         'life0: 'async_trait,
         Self: 'async_trait,
@@ -122,7 +124,7 @@ impl Transport for SessionTransport {
     fn stream<'life0, 'async_trait>(
         &'life0 self,
         mut req: TransportRequest,
-    ) -> Pin<Box<dyn Future<Output = Result<ByteStream, OwuiError>> + Send + 'async_trait>>
+    ) -> Pin<Box<dyn Future<Output = Result<ByteStream, DokkClientError>> + Send + 'async_trait>>
     where
         'life0: 'async_trait,
         Self: 'async_trait,

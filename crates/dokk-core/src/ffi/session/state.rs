@@ -3,9 +3,9 @@ use std::sync::atomic::{AtomicU64, AtomicU8};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
 use std::time::Duration;
 
-use dokk_owui::auth::{PendingLogin, SessionRefresher, SessionTokens};
-use dokk_owui::transport::Transport;
-use dokk_owui::{AuthSource, OwuiClient, OwuiError, SocketIoRealtime};
+use dokk_client::auth::{PendingLogin, SessionRefresher, SessionTokens};
+use dokk_client::transport::Transport;
+use dokk_client::{AuthSource, DokkClient, DokkClientError, SocketIoRealtime};
 
 use super::super::{DokkController, DokkError};
 use super::inner::{SessionInner, SessionRealtime, SessionTransport};
@@ -19,13 +19,13 @@ pub(crate) struct Subscription {
 pub(crate) struct LoginSlot {
     pub(crate) url_rx: Option<tokio::sync::oneshot::Receiver<String>>,
     pub(crate) approve_url: Option<String>,
-    pub(crate) handle: Option<tokio::task::JoinHandle<Result<PendingLogin, OwuiError>>>,
+    pub(crate) handle: Option<tokio::task::JoinHandle<Result<PendingLogin, DokkClientError>>>,
 }
 
 /// Per-controller session state (side table; `controller.rs` is frozen).
 pub(crate) struct SessionState {
     pub(crate) inner: Arc<SessionInner>,
-    pub(crate) client: OwuiClient,
+    pub(crate) client: DokkClient,
     pub(crate) runtime: OnceLock<tokio::runtime::Handle>,
     pub(crate) subscriptions: StdMutex<HashMap<u64, Subscription>>,
     pub(crate) next_sub_id: AtomicU64,
@@ -164,7 +164,7 @@ impl DokkController {
         // Validates the URL fallibly (with_transport would panic).
         let realtime = Arc::new(SocketIoRealtime::new(&server_url)?);
         let http: Arc<dyn Transport> =
-            Arc::new(dokk_owui::transport::HttpTransport::new(&server_url)?);
+            Arc::new(dokk_client::transport::HttpTransport::new(&server_url)?);
         let stored = store.load().and_then(|blob| session_from_blob(&blob));
         let inner = Arc::new(SessionInner {
             tokens: tokio::sync::Mutex::new(stored.clone()),
@@ -187,7 +187,7 @@ impl DokkController {
         let controller = Arc::new(Self::with_transport(&server_url, transport, auth));
         // Base-URL handle for the login flow; requests ride the decorated
         // client, so this one never presents a credential.
-        let client = OwuiClient::new(&server_url, Arc::clone(&inner.http), AuthSource::Anonymous)?;
+        let client = DokkClient::new(&server_url, Arc::clone(&inner.http), AuthSource::Anonymous)?;
         let state = Arc::new(SessionState {
             inner,
             client,

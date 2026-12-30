@@ -1,9 +1,9 @@
 //! dokk-core — the `UniFFI` boundary between the Rust core and native `SwiftUI`.
 //!
 //! Exposes only flat, Swift-friendly records (`DokkChat`, `DokkMessage`,
-//! `DokkModel`, `DokkController`). All `Open WebUI` DAG flattening happens in
-//! `dokk-owui` before types cross this boundary — a HashMap-keyed DAG, an
-//! async generic, or an `OwuiError` never appears on the `UniFFI` surface
+//! `DokkModel`, `DokkController`). All wire DAG flattening happens in
+//! `dokk-client` before types cross this boundary — a HashMap-keyed DAG, an
+//! async generic, or an `DokkClientError` never appears on the `UniFFI` surface
 //! (SPEC.md bans "async or generic types crossing the FFI": flat data only).
 //!
 //! The surface lives in the `ffi` module tree, one file per domain
@@ -18,7 +18,7 @@
 //! - `DokkController::send_message` runs the rule-3 completion (mandatory
 //!   `chat_id` / `id` / `stream: true`, plus `session_id`) over the buffered
 //!   HTTP transport and returns the final assembled text; incremental
-//!   streaming-over-FFI is Milestone 2 and will ride `dokk-owui::realtime`.
+//!   streaming-over-FFI is Milestone 2 and will ride `dokk-client::realtime`.
 //!   The wire `session_id` is the caller's socket.io connection id (`sid`,
 //!   vendor `Chat.svelte:1817`), *not* the PKCE auth-session id. Until the
 //!   Lane 1.1 realtime client can supply a real `sid`, it is `None` and the

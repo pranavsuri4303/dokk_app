@@ -24,26 +24,26 @@ roadmap `docs/plans/server-port.md`.
 Direction is hard-checked (`check-module-deps.py`, no baseline):
 
 ```
-dokk-cli    → dokk-owui        (CLI is not UniFFI; depends on owui directly)
-dokk-core   → dokk-owui        (UniFFI boundary)
+dokk-cli    → dokk-client      (CLI is not UniFFI; depends on the client SDK directly)
+dokk-core   → dokk-client      (UniFFI boundary)
 apple       → dokk-core        (Swift imports flat UniFFI records only, P2)
-dokk-owui   → dokk-domain      (S1: pure domain types; re-exports preserve API)
+dokk-client → dokk-domain      (S1: pure domain types; re-exports preserve API)
 dokk-server → dokk-domain      (owned server imports domain types, never the client)
 dokk-domain                    (isolated pure leaf: chat DAG, events, error)
 dokk-local                     (isolated Mac leaf: gix, PTY, Ollama)
 ```
 
 - `dokk-domain` imports no sibling crate; WASM-clean (tokio sync-only).
-- `dokk-owui` imports only `dokk-domain` (S1 extraction, 2026-12-24).
+- `dokk-client` imports only `dokk-domain` (S1 extraction, 2026-12-24).
 - `dokk-cli` never imports `dokk-core`/`uniffi`/`dokk-local`.
 - `dokk-core` never imports `dokk-cli`/`dokk-local`.
 - `dokk-local` imports no sibling crate.
-- Swift product code never names an owui wire type (P2). `DokkChat` /
+- Swift product code never names a client wire type (P2). `DokkChat` /
   `DokkMessage` are flat FFI records, not wire types.
 
 ## Owned server (dokk-server)
 
-Single crate, layered like `dokk-owui`: application depends on store **ports**;
+Single crate, layered like `dokk-client`: application depends on store **ports**;
 infrastructure implements them (Postgres adapters + in-memory mocks). Handlers are
 testable without a network via `tower::ServiceExt::oneshot` against `build_router`
 with mock stores. `app.rs`/`main.rs`/`config.rs`/`mod.rs` are composition-root wiring.
@@ -91,7 +91,7 @@ sequenceDiagram
   C->>S: POST refresh → rotated tokens (replay rejected)
 ```
 
-## Module layers inside dokk-owui
+## Module layers inside dokk-client
 
 Inner layers never import concrete outer layers. The checker
 (`check-module-deps.py`) strips comments, string literals, and inline
@@ -102,7 +102,7 @@ Unmapped files are permissive until the integrator maps them.
 | Layer | Modules | Forbidden imports |
 |---|---|---|
 | Domain | `chats` (DAG flatten), `error`, `realtime` + `realtime/{envelope,events,rt_trait}` | reqwest, `HttpTransport`, socketio engine, native net, `crate::auth`, `crate::mock` |
-| Application | `client` + `client/accessors` (`OwuiClient` use-cases), `completions` + children, `resources/*` impl | reqwest, `HttpTransport`, socketio engine, native net, `crate::mock` |
+| Application | `client` + `client/accessors` (`DokkClient` use-cases), `completions` + children, `resources/*` impl | reqwest, `HttpTransport`, socketio engine, native net, `crate::mock` |
 | Infrastructure | `transport`, `auth`, `socketio`, `mock` + their children; all `tests` modules | (none) |
 
 Notes on the implemented map (authoritative: the `LAYERS` dict in
@@ -143,6 +143,67 @@ Process-wide singletons (A10) moved as-is, not replaced with a DI
 framework: the `OnceLock` refresh gate (`auth/refresh.rs`), the runtime
 `OnceLock` (`ffi/controller.rs`), the session side table (`ffi/session/`).
 
+## Agentic engine + file viewers (2026-12-30)
+
+The engine is one server-owned authority (rule 3/5, R8): clients render and send
+intents; `dokk-server` owns the loop, the durable event log, approvals,
+capabilities, and tool execution. Provider/model calls, ACP agents, and MCP
+servers are adapters at the edge.
+
+```mermaid
+flowchart TD
+  WEB["web (SvelteKit)"] -->|REST + /ws/socket.io| API
+  APPLE["Apple (SwiftUI)"] -->|UniFFI flat Dokk* records| CORE["dokk-core"] --> CLIENTS["dokk-client"]
+  CLI["dokk CLI"] --> CLIENTS
+  CLIENTS -->|REST + socket.io| API
+  API["dokk-server HTTP: app_routes.rs merges domain routers"] --> ENGINE
+  subgraph ENGINE["dokk-server engine"]
+    EXEC["turn executor: spawn_backend_stream / run_backend_non_stream"]
+    BACKEND["AgentBackend seam: native provider loop | ACP session"]
+    CAPS["CapabilityRegistry: name, source, schema, approval policy (auto/ask/deny)"]
+    LOOP["agent/r#loop: bounded steps, tool calls, RAG"]
+    EVENTS["EventLogStore (session_events, append-only)"]
+    APPROVALS["ApprovalService (durable approvals + realtime)"]
+    EXEC --> BACKEND
+    BACKEND --> LOOP
+    LOOP --> CAPS
+    LOOP --> EVENTS
+    LOOP --> APPROVALS
+    BACKEND --> EVENTS
+    BACKEND --> APPROVALS
+  end
+  ENGINE --> PORTS["store/ ports"]
+  PORTS --> PG[("Postgres + pgvector")]
+  PORTS --> INFRA["infra/ adapters + mocks"]
+  API --> DOMAINS["domains: chats · workspaces · workspace-files · sessions · search · compaction · aux-models · mcp · approvals · auths"]
+```
+
+| Seam | Location | Role |
+|---|---|---|
+| `AgentBackend` / `BackendSelection` | `crates/dokk-server/src/agent/backend.rs` | one turn interface; native provider loop and ACP session both implement it; `completions/routes.rs` selects once and hands off through `stream.rs` |
+| `CapabilityRegistry` / `ApprovalPolicy` | `crates/dokk-server/src/agent/capability.rs` | inspectable capabilities (source, schema, policy); `loop.rs` resolves the policy before executing; `Ask` → durable approval, `Deny` → blocked result |
+| `ToolRegistry` | `crates/dokk-server/src/agent/tool.rs` | model-facing tools; native tools default `Auto`; MCP adapters declare `Mcp`/`Ask` and escalate to `Auto` only under auto-approve permission modes |
+| Session event log | `crates/dokk-server/src/store/session_events.rs` + `sessions/` | append-only rows written by the agent loop and ACP runtime; read back through owner-checked `GET /api/v1/sessions/{id}/events?after_seq=` |
+| `workspace-files` | `crates/dokk-server/src/workspace_files/` | read-only file browser (list/stat/text/raw/search) with path confinement, symlink rules, and caps; no writes, no new tables |
+| Contract → client types | `scripts/gen-contract-types.py` → `web/src/lib/api/generated/contract.ts` | TS schemas + path/operation tables generated from `docs/api/domains/*.json`; `make contract-types-check` is in the gate |
+
+Invariants held by this shape:
+
+1. **One authority.** The server owns state, loop, approvals, and the event log;
+   web and Apple only render projections and send intents.
+2. **Ports and adapters per domain.** Domain services depend on store ports;
+   Postgres, OpenAI/Ollama, ACP, MCP, and the local filesystem are adapters.
+3. **One canonical protocol.** Contract slices first; the web TS types are
+   generated from them and drift-checked; OWUI wire shapes stay the compat floor.
+4. **Two layers of state.** Durable truth in Postgres (sessions, events,
+   approvals, workspaces, compactions); realtime streams and client memory are
+   projections.
+5. **Capabilities are a registry, not side paths.** Native, MCP, and future
+   workspace-files/git tools register with a schema and a policy; the approval
+   boundary runs before execution.
+6. **Clients are thin and role-specific.** `dokk-client` is the shared Rust SDK
+   for CLI + Apple; the web consumes generated TS types and the REST/socket API.
+
 ## Module map (post-split)
 
 Split pattern: the parent file stays the module root (`mod` + `pub use`);
@@ -153,22 +214,22 @@ edits except the `client.rs` extraction (integrator wired `lib.rs`).
 
 ### dokk-domain (`crates/dokk-domain/src/`) — S1, 2026-12-24
 
-Pure domain extracted from dokk-owui (A3, owned-server plan S1); the server
+Pure domain extracted from dokk-client (A3, owned-server plan S1); the server
 imports this crate, never the client. `chats.rs` (DAG types + flattener,
 docs trimmed to the new-file density cap; inline tests extracted to
-`chats/tests.rs`, names/assertions intact), `error.rs` (`OwuiError` +
+`chats/tests.rs`, names/assertions intact), `error.rs` (`DokkClientError` +
 scrub helpers, verbatim), `realtime/{envelope,events}.rs` (wire shapes;
-`rt_trait` stays client-side). dokk-owui keeps re-export stubs at the old
+`rt_trait` stays client-side). dokk-client keeps re-export stubs at the old
 paths — public API unchanged, `lib.rs`/`mod.rs` untouched.
 
-### dokk-owui (`crates/dokk-owui/src/`)
+### dokk-client (`crates/dokk-client/src/`)
 
 - `auth.rs` → `auth/{types,pkce,endpoints,refresh,loopback}.rs` + `auth/tests/{endpoints,loopback,misc,pkce,refresh,tokens}.rs`. PKCE math, session REST, refresh gate, loopback server separated.
 - `socketio.rs` → `socketio/{payloads,token_store,sequence,decode,native,client}.rs` + `socketio/tests/*`. Native engine keeps `#[cfg(not(target_arch = "wasm32"))]` (R7).
 - `transport.rs` → `transport/{types,trait_mod,encoding,http,path}.rs` + tests. `validate_uuid` lives in `transport/path.rs` (cross-domain move to chats is later). `mock.rs` → `mock/{routing,guard,transport}.rs` + tests.
 - `completions.rs` → `completions/{types,sse_parser,stream}.rs` + tests.
 - `realtime.rs` → `realtime/{envelope,events,rt_trait}.rs` + tests.
-- `client.rs` + `client/accessors.rs` — `OwuiClient` extracted from `lib.rs` (integrator wiring: `pub mod client; pub use client::OwuiClient;`). `lib.rs` unit tests → `tests/client_wire.rs` (integration, public API only).
+- `client.rs` + `client/accessors.rs` — `DokkClient` extracted from `lib.rs` (integrator wiring: `pub mod client; pub use client::DokkClient;`). `lib.rs` unit tests → `tests/client_wire.rs` (integration, public API only).
 - `resources/{chats,folders,models}.rs` → `{chats,folders,models}/{types,client|core+extra}.rs` + `tests/{part1,part2}.rs`. `resources/mod.rs` untouched. ~43 R6 resource stubs unchanged (A11).
 - `chats.rs` — re-export stub; DAG types + flattener live in `dokk-domain` (S1).
 
@@ -219,8 +280,8 @@ file-length-check, module-deps-check, ui-atomicity-check, scaffold-check,
 contrast-check, ui-tokens-check, shell-check, agents-check, swift-lint.
 Linux CI runs `make check-linux` (the same list without swift-lint).
 UI/FFI lanes additionally run `make ffi` + `swift build` +
-`swift test`; owui lanes run the WASM check
-(`cargo check -p dokk-owui --target wasm32-unknown-unknown`).
+`swift test`; client lanes run the WASM check
+(`cargo check -p dokk-client --target wasm32-unknown-unknown`).
 
 Architecture gates added in R1:
 
@@ -239,7 +300,7 @@ Architecture gates added in R1:
 - **realtime** (`check-realtime.py`): contract rules 2/3 greps (no API key
   on socket.io, CONNECT/rotation/events:chat shapes, sequence resync,
   redacted Debug, `session_id` never fabricated).
-- **scaffolder** (`scaffold-domain.py`): slice → owui/FFI/CLI/UI stubs;
+- **scaffolder** (`scaffold-domain.py`): slice → client/FFI/CLI/UI stubs;
   self-test gate. Emits the R6 stub shape, invents no contract fields.
 
 `scripts/gate.sh` serializes builds machine-wide (one lock, shared

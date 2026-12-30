@@ -32,22 +32,22 @@ FROZEN = [
 def owned(domain: str) -> list[str]:
     d = domain.lower()
     pats = [
-        f"crates/dokk-owui/src/resources/{d}.rs",
-        f"crates/dokk-owui/src/resources/{d}/**",
+        f"crates/dokk-client/src/resources/{d}.rs",
+        f"crates/dokk-client/src/resources/{d}/**",
         f"crates/dokk-core/src/ffi/{d}.rs",
         f"crates/dokk-core/src/ffi/{d}/**",
         f"crates/dokk-cli/src/cmd/{d}.rs",
         f"apple/shared/features/{d}/**",
         f"docs/api/domains/{d}.json",
         f"docs/agents/{d}.md",
-        f"crates/dokk-owui/tests/fixtures/{d}/**",
+        f"crates/dokk-client/tests/fixtures/{d}/**",
     ]
     extras = {
-        "auths": ["crates/dokk-owui/src/auth.rs"],
-        "chats": ["crates/dokk-owui/src/chats.rs"],
-        "completions": ["crates/dokk-owui/src/completions.rs"],
-        "realtime": ["crates/dokk-owui/src/socketio.rs", "crates/dokk-owui/src/realtime.rs",
-                     "crates/dokk-owui/tests/realtime_fixture.rs"],
+        "auths": ["crates/dokk-client/src/auth.rs"],
+        "chats": ["crates/dokk-client/src/chats.rs"],
+        "completions": ["crates/dokk-client/src/completions.rs"],
+        "realtime": ["crates/dokk-client/src/socketio.rs", "crates/dokk-client/src/realtime.rs",
+                     "crates/dokk-client/tests/realtime_fixture.rs"],
         # Whole-crate ownership until server sub-lanes (S3+) split it.
         "server": ["crates/dokk-server/**"],
     }

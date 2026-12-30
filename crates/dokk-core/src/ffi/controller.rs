@@ -7,19 +7,19 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use dokk_owui::{AuthSource, OwuiClient, OwuiError, Transport};
+use dokk_client::{AuthSource, DokkClient, DokkClientError, Transport};
 
 use super::DokkError;
 
 /// The service object `SwiftUI` holds (exported to Swift as `DokkController`).
 #[derive(uniffi::Object, Debug)]
 pub struct DokkController {
-    inner: Result<OwuiState, DokkError>,
+    inner: Result<ClientState, DokkError>,
 }
 
 #[derive(Debug)]
-struct OwuiState {
-    client: OwuiClient,
+struct ClientState {
+    client: DokkClient,
     runtime: tokio::runtime::Handle,
 }
 
@@ -62,11 +62,11 @@ impl DokkController {
 
 impl DokkController {
     /// Test/embedding constructor: inject any [`Transport`] (e.g.
-    /// [`dokk_owui::MockTransport`]) without `UniFFI`-exporting it.
+    /// [`dokk_client::MockTransport`]) without `UniFFI`-exporting it.
     ///
     /// # Panics
     ///
-    /// If `server_url` cannot be parsed into an `OwuiClient` — test callers
+    /// If `server_url` cannot be parsed into an `DokkClient` — test callers
     /// must pass a valid URL.
     #[must_use]
     pub fn with_transport(
@@ -76,13 +76,13 @@ impl DokkController {
     ) -> Self {
         let runtime = shared_runtime().handle().clone();
         let client =
-            OwuiClient::new(server_url, transport, auth).expect("test client config is valid");
+            DokkClient::new(server_url, transport, auth).expect("test client config is valid");
         Self {
-            inner: Ok(OwuiState { client, runtime }),
+            inner: Ok(ClientState { client, runtime }),
         }
     }
 
-    fn state(&self) -> Result<&OwuiState, DokkError> {
+    fn state(&self) -> Result<&ClientState, DokkError> {
         self.inner.as_ref().map_err(Clone::clone)
     }
 
@@ -91,16 +91,16 @@ impl DokkController {
     /// polls the async bindings from.
     ///
     /// This is the seam every exported async method routes through (see the
-    /// pattern in [`super`]). The closure receives a cloned [`OwuiClient`]
-    /// and returns a `dokk-owui` future; `OwuiError` is converted to
+    /// pattern in [`super`]). The closure receives a cloned [`DokkClient`]
+    /// and returns a `dokk-client` future; `DokkClientError` is converted to
     /// [`DokkError`] on the way out. Never `block_on` inside this runtime.
     pub(crate) async fn dispatch<T, Fut>(
         &self,
-        f: impl FnOnce(OwuiClient) -> Fut + Send + 'static,
+        f: impl FnOnce(DokkClient) -> Fut + Send + 'static,
     ) -> Result<T, DokkError>
     where
         T: Send + 'static,
-        Fut: Future<Output = Result<T, OwuiError>> + Send + 'static,
+        Fut: Future<Output = Result<T, DokkClientError>> + Send + 'static,
     {
         let state = self.state()?;
         let client = state.client.clone();
@@ -115,7 +115,7 @@ impl DokkController {
     }
 }
 
-fn build_state(server_url: &str, api_key: Option<String>) -> Result<OwuiState, DokkError> {
+fn build_state(server_url: &str, api_key: Option<String>) -> Result<ClientState, DokkError> {
     let key = api_key
         .filter(|k| !k.is_empty())
         .ok_or(DokkError::NotConfigured)?;
@@ -123,9 +123,9 @@ fn build_state(server_url: &str, api_key: Option<String>) -> Result<OwuiState, D
         return Err(DokkError::NotConfigured);
     }
     let runtime = shared_runtime().handle().clone();
-    let transport = Arc::new(dokk_owui::transport::HttpTransport::new(server_url)?);
-    let client = OwuiClient::new(server_url, transport, AuthSource::ApiKey(key))?;
-    Ok(OwuiState { client, runtime })
+    let transport = Arc::new(dokk_client::transport::HttpTransport::new(server_url)?);
+    let client = DokkClient::new(server_url, transport, AuthSource::ApiKey(key))?;
+    Ok(ClientState { client, runtime })
 }
 
 #[cfg(test)]

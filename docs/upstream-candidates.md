@@ -9,7 +9,7 @@ never a silent mirror. Every entry cites the SHA-pinned vendor source
 fixes. Findings here propagate to the owning contract slice and domain pack
 the same day (plan §7.0).
 
-Status values: `normalized` (absorbed in dokk-owui/core), `improved`
+Status values: `normalized` (absorbed in dokk-client/core), `improved`
 (Dokk-native UX better than server), `upstream-candidate` (worth reporting
 to open-webui), combinations allowed.
 
@@ -23,7 +23,7 @@ to open-webui), combinations allowed.
   nested chat blob timestamp is milliseconds (`src/lib/components/chat/Chat.svelte:6268`); messages
   are seconds. No client benefits from ns precision on a pin. The full unit
   inventory is re-verified when the 0.6 slices land.
-- Dokk resolution: normalize ns→s in `dokk-owui` pins resource; FFI record
+- Dokk resolution: normalize ns→s in `dokk-client` pins resource; FFI record
   names unit-explicit (R5). Status: `upstream-candidate` (pending 1.2 lane
   implementation). Owned server: `resource_pins.pinned_at` is
   `timestamptz`; ns never reaches storage (`docs/plans/owned-server-v0.md`, S2).
@@ -139,7 +139,7 @@ to open-webui), combinations allowed.
   `access_control` is world-readable within the instance.
 - Dokk resolution: never rely on the NULL default for user-owned resources.
   Every create/update in a multi-user lane MUST set an explicit
-  `access_control` (owner-only `{}` or scoped grants); normalize at the owui
+  `access_control` (owner-only `{}` or scoped grants); normalize at the client
   layer and surface a privacy affordance natively (P1). **Blocking review
   rule for multi-user lanes.** Status: `upstream-candidate` (private-by-default).
   Owned server: native `access_grants`, private-by-default from day one —

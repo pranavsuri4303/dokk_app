@@ -12,7 +12,7 @@ export const meta = {
 
 // args = {
 //   wave: '2a-1',
-//   domains: [{ key, slug, layer: 'owui'|'ffi'|'cli'|'ui', model, effort, agentType,
+//   domains: [{ key, slug, layer: 'client'|'ffi'|'cli'|'ui', model, effort, agentType,
 //               ownership: ['knowledge'], allow: ['<lowercase globs>'],
 //               job: '<short lane brief>' }],
 //   maxFixRounds: 1,
@@ -108,7 +108,7 @@ const gateBundlePrompt = (l, impl, head) => `Deterministic gate runner for Dokk 
 Run each gate; capture exit status and the LAST 15 lines of output (never the full log):
 1. scripts/gate.sh make check
 2. python3 scripts/check-frozen-files.py --base main --domain ${l.ownership.join(' ')}${(l.allow || []).length ? ' --allow ' + l.allow.map(p => `'${p}'`).join(' ') : ''}   (keep the quotes — zsh glob-expands unquoted patterns)
-3. scripts/gate.sh cargo check -p dokk-owui --target wasm32-unknown-unknown   (owui/ffi lanes only)
+3. scripts/gate.sh cargo check -p dokk-client --target wasm32-unknown-unknown   (client/ffi lanes only)
 ${l.layer === 'ffi' ? '4. scripts/gate.sh make ffi   (bindgen smoke)\n5. cd apple && swift build && swift test\n' : ''}${l.layer === 'ui' ? '4. swift build && swift test (in apple/) + ./scripts/swift-lint.sh\n' : ''}sha = git rev-parse HEAD (report the ACTUAL sha even if it differs from ${head}).
 all_green = every applicable gate passed. Record with the key '${l.key}:gates:<sha>' REPLACING <sha> with the actual sha you measured: python3 ${ROOT}/scripts/wave-journal.py put ${wave} '<key>' --file <json>. Return structured output.`
 

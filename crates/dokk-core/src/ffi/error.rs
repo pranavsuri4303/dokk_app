@@ -1,9 +1,9 @@
 //! `DokkError` — the flat error enum surfaced to Swift, the conversion from
-//! `dokk-owui` errors, and the vendor-verified error-mapping rules.
+//! `dokk-client` errors, and the vendor-verified error-mapping rules.
 //!
 //! ## Mapping rule (binding; vendor-verified at `dd63cdd5`, v0.14.3)
 //!
-//! The generic [`From<OwuiError>`] conversion is deliberately coarse: 401/403
+//! The generic [`From<DokkClientError>`] conversion is deliberately coarse: 401/403
 //! map to [`DokkError::Auth`], other non-2xx to [`DokkError::Server`].
 //! Route-specific refinement (`NotFound`, `Permission`, `Conflict`) is done by
 //! the owning domain lane, keyed on the vendor `detail` literal **and** the
@@ -18,7 +18,7 @@
 //! [`classify_auth_detail`]. Everything unmatched must surface as a generic
 //! error, never be silently bucketed into `Auth` or `NotFound`.
 
-use dokk_owui::OwuiError;
+use dokk_client::DokkClientError;
 
 /// Vendor `ERROR_MESSAGES.UNAUTHORIZED` (`constants.py:70`). A session-path
 /// 401 with this detail means the access token was rejected → re-auth.
@@ -103,7 +103,7 @@ pub fn classify_auth_detail(detail: &str) -> AuthReaction {
 }
 
 /// Errors surfaced to Swift. Flat enum per the `UniFFI` contract; the original
-/// `OwuiError` detail is logged via `tracing` before conversion.
+/// `DokkClientError` detail is logged via `tracing` before conversion.
 #[derive(uniffi::Error, Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DokkError {
     /// The controller has no valid server URL/credential, or a completion
@@ -179,45 +179,45 @@ pub enum DokkError {
     Permission,
 }
 
-impl From<OwuiError> for DokkError {
-    fn from(err: OwuiError) -> Self {
+impl From<DokkClientError> for DokkError {
+    fn from(err: DokkClientError) -> Self {
         match err {
-            OwuiError::NotConfigured(msg) => {
-                tracing::warn!(%msg, "owui not configured");
+            DokkClientError::NotConfigured(msg) => {
+                tracing::warn!(%msg, "client not configured");
                 Self::NotConfigured
             }
-            OwuiError::Auth(msg) => {
-                tracing::warn!(%msg, "owui auth error");
+            DokkClientError::Auth(msg) => {
+                tracing::warn!(%msg, "client auth error");
                 Self::Auth
             }
-            OwuiError::Network(msg) => {
-                tracing::warn!(%msg, "owui network error");
+            DokkClientError::Network(msg) => {
+                tracing::warn!(%msg, "client network error");
                 Self::Network
             }
-            OwuiError::Http { status, .. } => {
+            DokkClientError::Http { status, .. } => {
                 // Never log response body snippets from the FFI boundary.
                 // Coarse on purpose: route-scoped NotFound/Permission/Conflict
                 // refinement belongs to the domain lanes (see module docs).
-                tracing::warn!(status, "owui http error");
+                tracing::warn!(status, "client http error");
                 if status == 401 || status == 403 {
                     Self::Auth
                 } else {
                     Self::Server { status }
                 }
             }
-            OwuiError::Decode(msg) => {
-                tracing::warn!(%msg, "owui decode error");
+            DokkClientError::Decode(msg) => {
+                tracing::warn!(%msg, "client decode error");
                 Self::Decode
             }
-            OwuiError::HistoryCycle(id) => {
+            DokkClientError::HistoryCycle(id) => {
                 tracing::warn!(%id, "corrupt chat DAG from server");
                 Self::Decode
             }
-            OwuiError::InvalidInput(msg) => {
-                tracing::warn!(%msg, "owui invalid input");
+            DokkClientError::InvalidInput(msg) => {
+                tracing::warn!(%msg, "client invalid input");
                 Self::Decode
             }
-            OwuiError::NotImplemented(hint) => Self::Unimplemented { hint },
+            DokkClientError::NotImplemented(hint) => Self::Unimplemented { hint },
         }
     }
 }
@@ -227,34 +227,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn owui_error_mapping() {
+    fn client_error_mapping() {
         assert_eq!(
-            DokkError::from(OwuiError::Http {
+            DokkError::from(DokkClientError::Http {
                 status: 401,
                 body_snippet: String::new()
             }),
             DokkError::Auth
         );
         assert_eq!(
-            DokkError::from(OwuiError::Http {
+            DokkError::from(DokkClientError::Http {
                 status: 503,
                 body_snippet: "down".into()
             }),
             DokkError::Server { status: 503 }
         );
         assert_eq!(
-            DokkError::from(OwuiError::NotImplemented("x".into())),
+            DokkError::from(DokkClientError::NotImplemented("x".into())),
             DokkError::Unimplemented { hint: "x".into() }
         );
         assert_eq!(
-            DokkError::from(OwuiError::HistoryCycle("m".into())),
+            DokkError::from(DokkClientError::HistoryCycle("m".into())),
             DokkError::Decode
         );
         assert_eq!(
-            DokkError::from(OwuiError::InvalidInput("bad".into())),
+            DokkError::from(DokkClientError::InvalidInput("bad".into())),
             DokkError::Decode
         );
-        let not_configured = DokkError::from(OwuiError::NotConfigured(
+        let not_configured = DokkError::from(DokkClientError::NotConfigured(
             "PKCE session required — run dokk login".into(),
         ));
         assert_eq!(not_configured, DokkError::NotConfigured);

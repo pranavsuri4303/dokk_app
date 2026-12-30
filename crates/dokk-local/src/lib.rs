@@ -5,7 +5,7 @@
 //! and direct local Ollama (`http://localhost:11434`) offline fallback.
 //! This crate is Mac-only by design: every module is gated behind
 //! `cfg(target_os = "macos")`, so on other targets the crate compiles as an
-//! empty shell exposing nothing (it must never be depended on by `dokk-owui`
+//! empty shell exposing nothing (it must never be depended on by `dokk-client`
 //! or `dokk-core` internals in a way that leaks macOS-only types across
 //! `UniFFI`).
 //!

@@ -1,4 +1,4 @@
-use dokk_owui::realtime::RealtimeEvent;
+use dokk_client::realtime::RealtimeEvent;
 
 use super::events::DokkStreamEvent;
 
@@ -6,7 +6,7 @@ fn json_text(value: &serde_json::Value) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
-/// Flat mapping; wire envelopes stay in `dokk-owui` (P2).
+/// Flat mapping; wire envelopes stay in `dokk-client` (P2).
 // Mechanical 1:1 arms stay compact; only the JSON-payload arms do work.
 #[rustfmt::skip]
 pub(crate) fn map_event(event: RealtimeEvent) -> DokkStreamEvent {

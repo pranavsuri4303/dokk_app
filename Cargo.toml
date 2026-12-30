@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
     "crates/dokk-domain",
-    "crates/dokk-owui",
+    "crates/dokk-client",
     "crates/dokk-core",
     "crates/dokk-local",
     "crates/dokk-cli",
@@ -31,7 +31,7 @@ url = "2"
 tracing = "0.1"
 
 [workspace.lints.rust]
-# Workspace-wide default. dokk-owui / dokk-cli additionally `#![forbid(unsafe_code)]`
+# Workspace-wide default. dokk-client / dokk-cli additionally `#![forbid(unsafe_code)]`
 # at the crate root; dokk-core may relax via allow-annotations only if UniFFI
 # scaffolding requires it (justify inline if so).
 unsafe_code = "deny"

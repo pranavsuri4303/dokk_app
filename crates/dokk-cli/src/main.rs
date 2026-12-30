@@ -1,6 +1,6 @@
-//! dokk — first-class CLI for the Dokk / `Open WebUI` core.
+//! dokk — first-class CLI for the Dokk core.
 //!
-//! Talks to `dokk-owui` directly (no `UniFFI`, per SPEC.md). All commands are
+//! Talks to `dokk-client` directly (no `UniFFI`, per SPEC.md). All commands are
 //! offline-tolerant where the contract allows (`dokk status`,
 //! `dokk repo-context`) and never echo secret material.
 //!
@@ -196,8 +196,8 @@ async fn realmain() -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use clap::{error::ErrorKind, CommandFactory};
-    use dokk_owui::transport::HttpTransport;
-    use dokk_owui::Transport;
+    use dokk_client::transport::HttpTransport;
+    use dokk_client::Transport;
     use std::sync::Arc;
 
     #[test]
@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn transport_trait_object_builds_offline() {
-        // Witness that HttpTransport satisfies the owui seam the CLI uses.
+        // Witness that HttpTransport satisfies the client seam the CLI uses.
         let t: Arc<dyn Transport> = Arc::new(HttpTransport::new("https://x.test").unwrap());
         let _ = t;
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Phase R domain scaffolder (phase-r-architecture.md R1.4).
 
-Emits the R6 stub shape for a new domain across all five layers — owui
+Emits the R6 stub shape for a new domain across all five layers — client
 resource + wire-test stub, FFI stub, CLI stub, SwiftUI stub — so future
 domains arrive modular by construction. Never invents contract fields
 (stubs model nothing; the slice is cited, not parsed into types), never
@@ -41,7 +41,7 @@ RESOURCE = '''//! `{d}` domain — R6 stub until {owner}; no wire fields modeled
 use std::sync::Arc;
 
 use crate::auth::AuthSource;
-use crate::error::OwuiError;
+use crate::error::DokkClientError;
 use crate::transport::Transport;
 
 /// `{d}` domain client (stub).
@@ -62,11 +62,11 @@ impl {res} {{
     ///
     /// # Errors
     ///
-    /// Always [`OwuiError::NotImplemented`].
+    /// Always [`DokkClientError::NotImplemented`].
     #[allow(clippy::unused_async, clippy::unused_async_trait_impl)]
-    pub async fn list(&self) -> Result<serde_json::Value, OwuiError> {{
+    pub async fn list(&self) -> Result<serde_json::Value, DokkClientError> {{
         let _ = (&self.transport, &self.auth);
-        Err(OwuiError::NotImplemented(
+        Err(DokkClientError::NotImplemented(
             "{d}: implemented by {owner}".into(),
         ))
     }}
@@ -78,14 +78,14 @@ WIRE_TEST = '''//! `{d}` wire-shape stub (R4/R6): the R6 hint must name its owne
 
 use std::sync::Arc;
 
-use dokk_owui::resources::{res};
-use dokk_owui::{{AuthSource, MockTransport, OwuiError}};
+use dokk_client::resources::{res};
+use dokk_client::{{AuthSource, MockTransport, DokkClientError}};
 
 #[tokio::test]
 async fn stub_names_owner() {{
     let resource = {res}::new(Arc::new(MockTransport::new()), AuthSource::Anonymous);
     let err = resource.list().await.unwrap_err();
-    assert!(matches!(err, OwuiError::NotImplemented(ref m) if m.contains("{owner}")));
+    assert!(matches!(err, DokkClientError::NotImplemented(ref m) if m.contains("{owner}")));
 }}
 '''
 
@@ -156,8 +156,8 @@ def targets(root: Path, d: str) -> tuple[dict[str, str], dict[str, str]]:
     res, pasc, kebab = pascal(d) + "Resource", pascal(d), d.replace("_", "-")
     fmt = {"d": d, "res": res, "pascal": pasc, "kebab": kebab}
     return {
-        f"crates/dokk-owui/src/resources/{d}.rs": RESOURCE,
-        f"crates/dokk-owui/tests/{d}_wire.rs": WIRE_TEST,
+        f"crates/dokk-client/src/resources/{d}.rs": RESOURCE,
+        f"crates/dokk-client/tests/{d}_wire.rs": WIRE_TEST,
         f"crates/dokk-core/src/ffi/{d}.rs": FFI,
         f"crates/dokk-cli/src/cmd/{d}.rs": CLI,
         f"apple/Shared/Features/{pasc}/{pasc}View.swift": SWIFT,
@@ -188,8 +188,8 @@ def checklist(d: str, slice_path: Path | None) -> str:
     res, pasc, kebab = pascal(d) + "Resource", pascal(d), d.replace("_", "-")
     lines = [
         "Integrator wiring (frozen files — R2; lane stops here):",
-        f"  crates/dokk-owui/src/resources/mod.rs:  mod {d};  +  pub use {d}::{res};",
-        f"  crates/dokk-owui/src/lib.rs:            pub fn {d}(&self) -> resources::{res} accessor",
+        f"  crates/dokk-client/src/resources/mod.rs:  mod {d};  +  pub use {d}::{res};",
+        f"  crates/dokk-client/src/lib.rs:            pub fn {d}(&self) -> resources::{res} accessor",
         f"  crates/dokk-core/src/ffi/mod.rs:        mod {d};",
         f"  crates/dokk-cli/src/cmd/mod.rs:         pub mod {d};",
         f"  crates/dokk-cli/src/main.rs:            Command::{pasc} variant + Debug arm + dispatch",
@@ -226,8 +226,8 @@ def self_check() -> None:
         assert rels == set(targets(root, "sample_dom")[0]), rels
         checks += 1
         markers = {
-            "crates/dokk-owui/src/resources/sample_dom.rs": "OwuiError::NotImplemented",
-            "crates/dokk-owui/tests/sample_dom_wire.rs": "#[tokio::test]",
+            "crates/dokk-client/src/resources/sample_dom.rs": "DokkClientError::NotImplemented",
+            "crates/dokk-client/tests/sample_dom_wire.rs": "#[tokio::test]",
             "crates/dokk-core/src/ffi/sample_dom.rs": "DokkError::Unimplemented",
             "crates/dokk-cli/src/cmd/sample_dom.rs": "anyhow::bail!",
             "apple/Shared/Features/SampleDom/SampleDomView.swift": ": View",

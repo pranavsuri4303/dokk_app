@@ -714,7 +714,7 @@
           "owned_by": { "type": "string", "description": "Provider tag ('openai', 'ollama', 'router', …). Observed on all built branches (utils/models.py:180, :271) — but treat as advisory, not contract." },
           "tags": { "type": "array", "items": { "type": "object" }, "description": "Normalized tag objects attached for every item (main.py:909-913). Key set is x-dokk-note: 'undocumented — do not rely'." }
         },
-        "x-needs-human": "A12 models-shape: the interim contract (docs/api/openapi-subset.json components.Model) lists base_model_id as a TOP-LEVEL field of /api/v1/models items. Vendor source places it under `info` (utils/models.py:224, :279/:288; top-level base_model_id only exists on /api/v1/models/list & /model ModelAccessResponse items, models/models.py:228). Dokk code already reads info.base_model_id (crates/dokk-owui/src/resources.rs:22-31). Integrator must reconcile before Phase 0.6 merge.",
+        "x-needs-human": "A12 models-shape: the interim contract (docs/api/openapi-subset.json components.Model) lists base_model_id as a TOP-LEVEL field of /api/v1/models items. Vendor source places it under `info` (utils/models.py:224, :279/:288; top-level base_model_id only exists on /api/v1/models/list & /model ModelAccessResponse items, models/models.py:228). Dokk code already reads info.base_model_id (crates/dokk-client/src/resources.rs:22-31). Integrator must reconcile before Phase 0.6 merge.",
         "x-dokk-note": "undocumented — do not rely: object, created, connection_type, preset, pipe, provider, loaded, router, action_ids, filter_ids — they exist on some branches (cited ranges) but are outside the contract."
       },
       "ModelForm": {

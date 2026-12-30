@@ -36,7 +36,7 @@ make check
 ## Stop
 
 - New dependency → integrator (`Cargo.toml` frozen).
-- Cross-platform types leaking into `dokk-owui` / `dokk-core` → stop.
+- Cross-platform types leaking into `dokk-client` / `dokk-core` → stop.
 
 ## Security
 

@@ -7,9 +7,9 @@
 
 use std::time::Duration;
 
-use dokk_owui::{
-    auth, AuthSource, ChatMessage, CompletionRequest, OwuiError, RealtimeTransport as _, Role,
-    SocketIoRealtime,
+use dokk_client::{
+    auth, AuthSource, ChatMessage, CompletionRequest, DokkClientError, RealtimeTransport as _,
+    Role, SocketIoRealtime,
 };
 use futures::TryStreamExt as _;
 use uuid::Uuid;
@@ -100,7 +100,7 @@ pub async fn run(
 /// New-chat SSE round-trip without a socket sid. Sends a simple prompt,
 /// collects all SSE chunks, prints diagnostic info for TD-4 investigation
 /// of REST-vs-socket delta routing.
-async fn probe_ask_sse(client: &dokk_owui::OwuiClient, model: Option<&str>) {
+async fn probe_ask_sse(client: &dokk_client::DokkClient, model: Option<&str>) {
     let model = if let Some(m) = model {
         m.to_string()
     } else {
@@ -176,7 +176,7 @@ async fn probe_ask_sse(client: &dokk_owui::OwuiClient, model: Option<&str>) {
 /// observes deltas over the socket concurrent with the REST SSE fallback.
 async fn probe_socket_deltas(
     server: &str,
-    client: &dokk_owui::OwuiClient,
+    client: &dokk_client::DokkClient,
     session: Option<&auth::SessionTokens>,
 ) {
     let tokens = if let Some(t) = session {
@@ -224,10 +224,10 @@ async fn probe_socket_deltas(
 async fn connect_real(rt: &SocketIoRealtime, tokens: &auth::SessionTokens) -> Option<String> {
     match rt.connect(tokens).await {
         Ok(()) => {}
-        Err(OwuiError::NotImplemented(_)) => {
+        Err(DokkClientError::NotImplemented(_)) => {
             println!(
                 "SKIP  socket            realtime feature not enabled \
-                 (add `features = [\"realtime\"]` to dokk-owui dep)"
+                 (add `features = [\"realtime\"]` to dokk-client dep)"
             );
             return None;
         }
@@ -249,7 +249,7 @@ async fn connect_real(rt: &SocketIoRealtime, tokens: &auth::SessionTokens) -> Op
 /// Concurrently poll REST SSE and socket events. Returns collected deltas and
 /// raw counts.
 async fn poll_completion_and_socket(
-    client: &dokk_owui::OwuiClient,
+    client: &dokk_client::DokkClient,
     req: CompletionRequest,
     rt: &SocketIoRealtime,
 ) -> (String, usize, String, usize) {
@@ -291,11 +291,11 @@ async fn poll_completion_and_socket(
             }
             event = socket_events.recv() => {
                 match event {
-                    Ok(dokk_owui::RealtimeEvent::Delta { delta, .. }) => {
+                    Ok(dokk_client::RealtimeEvent::Delta { delta, .. }) => {
                         socket_count += 1;
                         socket_deltas.push_str(&delta);
                     }
-                    Ok(dokk_owui::RealtimeEvent::Done { .. }) => {
+                    Ok(dokk_client::RealtimeEvent::Done { .. }) => {
                         socket_count += 1;
                         break;
                     }
@@ -359,9 +359,9 @@ fn report_socket_results(
 /// Raw `/health` GET without any credential — reachability probe used when
 /// `client_for` fails, to distinguish "server unreachable" from "auth expired".
 async fn raw_health_probe(server: &str) -> Result<(), String> {
-    let transport = dokk_owui::transport::HttpTransport::new(server)
+    let transport = dokk_client::transport::HttpTransport::new(server)
         .map_err(|e| format!("invalid URL: {e}"))?;
-    let client = dokk_owui::OwuiClient::new(
+    let client = dokk_client::DokkClient::new(
         server,
         std::sync::Arc::new(transport),
         AuthSource::Anonymous,

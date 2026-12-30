@@ -6,9 +6,9 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 
-use dokk_owui::auth::{SessionRefresher, SessionTokens};
-use dokk_owui::realtime::{RealtimeEvent, RealtimeEventReceiver, REALTIME_CHANNEL_CAPACITY};
-use dokk_owui::{AuthSource, MockTransport, OwuiClient, OwuiError, RealtimeTransport};
+use dokk_client::auth::{SessionRefresher, SessionTokens};
+use dokk_client::realtime::{RealtimeEvent, RealtimeEventReceiver, REALTIME_CHANNEL_CAPACITY};
+use dokk_client::{AuthSource, DokkClient, DokkClientError, MockTransport, RealtimeTransport};
 
 use super::super::DokkController;
 use super::inner::{SessionInner, SessionRealtime, SessionTransport};
@@ -93,7 +93,7 @@ impl RealtimeTransport for MockRealtime {
     fn connect<'a, 'b, 'c>(
         &'a self,
         _session: &'b SessionTokens,
-    ) -> Pin<Box<dyn Future<Output = Result<(), OwuiError>> + Send + 'c>>
+    ) -> Pin<Box<dyn Future<Output = Result<(), DokkClientError>> + Send + 'c>>
     where
         'a: 'c,
         'b: 'c,
@@ -106,7 +106,7 @@ impl RealtimeTransport for MockRealtime {
     fn join_chat<'a, 'b, 'c>(
         &'a self,
         chat_id: &'b str,
-    ) -> Pin<Box<dyn Future<Output = Result<(), OwuiError>> + Send + 'c>>
+    ) -> Pin<Box<dyn Future<Output = Result<(), DokkClientError>> + Send + 'c>>
     where
         'a: 'c,
         'b: 'c,
@@ -119,7 +119,7 @@ impl RealtimeTransport for MockRealtime {
     fn leave_chat<'a, 'b, 'c>(
         &'a self,
         chat_id: &'b str,
-    ) -> Pin<Box<dyn Future<Output = Result<(), OwuiError>> + Send + 'c>>
+    ) -> Pin<Box<dyn Future<Output = Result<(), DokkClientError>> + Send + 'c>>
     where
         'a: 'c,
         'b: 'c,
@@ -132,7 +132,7 @@ impl RealtimeTransport for MockRealtime {
     fn rotate_token<'a, 'b, 'c>(
         &'a self,
         _session: &'b SessionTokens,
-    ) -> Pin<Box<dyn Future<Output = Result<(), OwuiError>> + Send + 'c>>
+    ) -> Pin<Box<dyn Future<Output = Result<(), DokkClientError>> + Send + 'c>>
     where
         'a: 'c,
         'b: 'c,
@@ -144,7 +144,7 @@ impl RealtimeTransport for MockRealtime {
 
     fn disconnect<'a, 'c>(
         &'a self,
-    ) -> Pin<Box<dyn Future<Output = Result<(), OwuiError>> + Send + 'c>>
+    ) -> Pin<Box<dyn Future<Output = Result<(), DokkClientError>> + Send + 'c>>
     where
         'a: 'c,
         Self: 'c,
@@ -195,7 +195,7 @@ impl SessionState {
             transport,
             auth,
         ));
-        let client = OwuiClient::new(
+        let client = DokkClient::new(
             "https://rocket.test",
             inner.http.clone(),
             AuthSource::Anonymous,

@@ -9,10 +9,10 @@
 //!
 //! 1. **Own the file.** Create `cmd/<domain>.rs` (R1) with a `run` function
 //!    following `models.rs` (the minimal exemplar): build the client via
-//!    `crate::client::client_for`, call the `dokk-owui` domain accessor
+//!    `crate::client::client_for`, call the `dokk-client` domain accessor
 //!    (`client.<domain>()`), print. Never re-implement auth or session
 //!    refresh, and never import `dokk-core`/uniffi — the CLI consumes
-//!    `dokk-owui` directly (SPEC.md).
+//!    `dokk-client` directly (SPEC.md).
 //! 2. **Ask the integrator to wire it (R2).** `main.rs` (the clap `Command`
 //!    variant, its redacted `Debug` arm, and the dispatch match) and this
 //!    `mod.rs` (the `mod` declaration) are frozen shared files after Phase 0

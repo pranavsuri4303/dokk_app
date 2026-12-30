@@ -7,7 +7,7 @@ use super::envelope::EventEnvelope;
 
 /// One decoded server→client realtime event. Variant set per Lane 1.1.
 /// `sequence` is the vendor's monotonic counter; gap/dup tracking lives in
-/// the socket.io layer (`dokk-owui`).
+/// the socket.io layer (`dokk-client`).
 #[derive(Debug, Clone, PartialEq)]
 #[allow(missing_docs)]
 pub enum RealtimeEvent {
@@ -93,5 +93,5 @@ pub enum RealtimeEvent {
     },
 }
 
-/// Receiver side of a `RealtimeTransport` event channel (seam in `dokk-owui`).
+/// Receiver side of a `RealtimeTransport` event channel (seam in `dokk-client`).
 pub type RealtimeEventReceiver = broadcast::Receiver<RealtimeEvent>;

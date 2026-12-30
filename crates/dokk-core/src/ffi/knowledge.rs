@@ -17,7 +17,7 @@ impl DokkController {
     }
 }
 
-fn map_knowledge(e: &dokk_owui::KnowledgeEntry) -> DokkKnowledge {
+fn map_knowledge(e: &dokk_client::KnowledgeEntry) -> DokkKnowledge {
     DokkKnowledge {
         id: e.id.clone(),
         name: e.name.clone(),
@@ -29,7 +29,7 @@ fn map_knowledge(e: &dokk_owui::KnowledgeEntry) -> DokkKnowledge {
 mod tests {
     use super::*;
     use crate::ffi::test_support::api_key_controller;
-    use dokk_owui::{HttpMethod, MockTransport};
+    use dokk_client::{HttpMethod, MockTransport};
     use serde_json::json;
     use std::sync::Arc;
 

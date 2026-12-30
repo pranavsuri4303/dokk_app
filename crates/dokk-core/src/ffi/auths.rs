@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use dokk_owui::auth::PkceFlow;
+use dokk_client::auth::PkceFlow;
 
 use super::session::{
     session_state, LoginSlot, SessionState, LOGIN_APPROVED, LOGIN_FAILED, LOGIN_NOT_STARTED,
@@ -64,7 +64,7 @@ pub struct DokkLoginPrompt {
     pub state: DokkLoginState,
 }
 
-fn map_session(tokens: &dokk_owui::auth::SessionTokens) -> DokkSession {
+fn map_session(tokens: &dokk_client::auth::SessionTokens) -> DokkSession {
     DokkSession {
         session_id: tokens.session_id.clone(),
         expires_at_unix_ms: tokens.expires_at_unix_ms,
@@ -279,7 +279,7 @@ mod tests {
         tokens, MockRealtime, RecordingStore, SESSION_UUID, SOCKET_SID,
     };
     use crate::ffi::session::{session_from_blob, session_to_blob, SessionState};
-    use dokk_owui::{HttpMethod, MockTransport};
+    use dokk_client::{HttpMethod, MockTransport};
     use serde_json::json;
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 

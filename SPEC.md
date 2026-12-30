@@ -24,7 +24,7 @@ and Mac-local capabilities on the desktop.
 | Owned by Open WebUI (never rebuild) | Owned by Dokk |
 |---|---|
 | Auth and user management; PKCE session issuance and refresh | PKCE client flow: session request, loopback `127.0.0.1` callback, token store, 15-minute refresh, validity probe |
-| Chat persistence and cross-device sync (UUID-keyed DAG history) | DAG flattening (`currentId → root`) in `dokk-owui` with exhaustive tests; branch-aware linear rendering |
+| Chat persistence and cross-device sync (UUID-keyed DAG history) | DAG flattening (`currentId → root`) in `dokk-client` with exhaustive tests; branch-aware linear rendering |
 | RAG and Knowledge Bases (open-webui / oikb) | KB browsing and citation rendering in native UI; no client-side retrieval |
 | MCP integrations via mcpo (GitHub, Slack) | Native rendering of tool-call / tool-result events in the conversation view |
 | Remote Mac shell and files via open-webui / open-terminal | Rendering of terminal/file events; plus `dokk-local` native terminal and file tools independent of the server |
@@ -36,10 +36,10 @@ and Mac-local capabilities on the desktop.
 
 | Crate | Purpose | Dependencies allowed | Dependencies banned |
 |---|---|---|---|
-| `crates/dokk-owui` | Pure-Rust Open WebUI v0.14.3 client: `auth.rs` (PKCE sessions), `chats.rs` (DAG flattener), `completions.rs`, `realtime.rs` (socket.io), `resources.rs` (models/KB), `transport.rs` (async trait) | serde, serde_json, thiserror, async-trait, WASM-safe HTTP/WS impls | Any macOS-only crate (`gix`, `portable-pty`, `security-framework`); `uniffi`; `unsafe` (`#![forbid(unsafe_code)]`) |
-| `crates/dokk-core` | UniFFI boundary: flat, Swift-friendly records `DokkChat`, `DokkMessage`, `DokkModel` and the `DokkController` service | `dokk-owui`, `uniffi`, `dokk-local` only behind `#[cfg(target_os = "macos")]` with flat types | Async or generic types crossing the FFI; macOS-only types leaking into non-mac paths |
+| `crates/dokk-client` | Pure-Rust Dokk client SDK over the Open WebUI v0.14.3 wire contract: `auth.rs` (PKCE sessions), `chats.rs` (DAG flattener), `completions.rs`, `realtime.rs` (socket.io), `resources.rs` (models/KB), `transport.rs` (async trait) | serde, serde_json, thiserror, async-trait, WASM-safe HTTP/WS impls | Any macOS-only crate (`gix`, `portable-pty`, `security-framework`); `uniffi`; `unsafe` (`#![forbid(unsafe_code)]`) |
+| `crates/dokk-core` | UniFFI boundary: flat, Swift-friendly records `DokkChat`, `DokkMessage`, `DokkModel` and the `DokkController` service | `dokk-client`, `uniffi`, `dokk-local` only behind `#[cfg(target_os = "macos")]` with flat types | Async or generic types crossing the FFI; macOS-only types leaking into non-mac paths |
 | `crates/dokk-local` | macOS-only local tools: `git.rs` (gix status/diff), `pty.rs` (portable-pty embedded terminal), `ollama.rs` (local fallback at `http://localhost:11434`); every module `#[cfg(target_os = "macos")]` | gix, portable-pty, reqwest (rustls-tls only), tokio | `uniffi` — this crate must never push mac-only types across the FFI boundary |
-| `crates/dokk-cli` | Binary `dokk` (clap): `login`, `status`, `models`, `chats`, `ask`, `repo-context` | `dokk-owui` (directly, no FFI), clap, tokio | `dokk-core`/`uniffi` (CLI consumes the pure core, not the FFI); `unsafe` (`#![forbid(unsafe_code)]`) |
+| `crates/dokk-cli` | Binary `dokk` (clap): `login`, `status`, `models`, `chats`, `ask`, `repo-context` | `dokk-client` (directly, no FFI), clap, tokio | `dokk-core`/`uniffi` (CLI consumes the pure core, not the FFI); `unsafe` (`#![forbid(unsafe_code)]`) |
 
 ## Data flow
 
@@ -57,15 +57,15 @@ flowchart LR
   UI1 --> XCF[Dokk XCFramework\n UniFFI Swift bindings]
   UI2 --> XCF
   XCF --> CORE[dokk-core\n DokkChat · DokkMessage · DokkModel · DokkController]
-  CORE --> OWUI[dokk-owui\n DAG flattener · PKCE auth · REST + socket.io]
-  CLI --> OWUI
-  OWUI -->|REST /api/v1/*| SRV[rocket-server\n Open WebUI v0.14.3]
-  OWUI -->|/ws/socket.io on PKCE session| SRV
+  CORE --> CLIENT[dokk-client\n DAG flattener · PKCE auth · REST + socket.io]
+  CLI --> CLIENT
+  CLIENT -->|REST /api/v1/*| SRV[rocket-server\n Open WebUI v0.14.3]
+  CLIENT -->|/ws/socket.io on PKCE session| SRV
   LOC -->|http://localhost:11434| OLL[(Ollama)]
   UI1 --> LOC
 ```
 
-The CLI bypasses UniFFI and talks to `dokk-owui` directly over the same async
+The CLI bypasses UniFFI and talks to `dokk-client` directly over the same async
 transport. `dokk-local` is wired into the macOS app (and, cfg-gated, into
 `dokk-core`); it never appears in the iOS or WASM build graph.
 
@@ -73,7 +73,7 @@ transport. `dokk-local` is wired into the macOS app (and, cfg-gated, into
 
 The milestones below are executed through `docs/plans/full-client-port.md` (v2):
 Phase 0 sequential scaffold/fix PRs → Phase 1 chat-first wedge (M1+M2) → Phase 2
-swarm sub-waves covering all remaining OWUI domains → Phase 3 macOS-native tools
+swarm sub-waves covering all remaining wire-compat domains → Phase 3 macOS-native tools
 (M3) and polish/CLI parity (M4). Binding additions:
 
 - **Product principles P1–P7** (plan §0): Dokk extends Open WebUI — parity is the
@@ -89,12 +89,12 @@ swarm sub-waves covering all remaining OWUI domains → Phase 3 macOS-native too
   `vendor/open-webui` submodule (v0.14.3) or recorded live observations — never
   from assumption. The 2026-12-23 audits (`docs/plans/audit-2026-12-23.md`)
   supersede earlier hand-written contract claims where they conflict.
-- **Coverage tracking:** `docs/coverage.md` matrix (domains × contract/owui/ffi/
+- **Coverage tracking:** `docs/coverage.md` matrix (domains × contract/client/ffi/
   cli/ui), initialized in Phase 0.7 and updated by the merge train.
 
 ## Milestones
 
-### M1 — OWUI client core
+### M1 — Dokk client SDK core
 Exit criteria:
 - `dokk login` completes a PKCE session against rocket-server (loopback callback,
   token refresh verified across a 15-minute window).

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use dokk_owui::auth::SessionTokens;
+use dokk_client::auth::SessionTokens;
 
 pub(crate) const SESSION_BLOB_VERSION: u64 = 1;
 pub(crate) const REFRESH_TICK: Duration = Duration::from_secs(30);
