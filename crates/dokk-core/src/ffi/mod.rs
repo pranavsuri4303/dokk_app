@@ -128,6 +128,7 @@ pub use error::{
     DETAIL_UNAUTHORIZED,
 };
 pub use records::{DokkChat, DokkFolder, DokkKnowledge, DokkMessage, DokkModel, DokkPin};
+pub use sessions::{DokkSessionEvent, DokkSessionEventsPage};
 pub use workspace_files::{
     DokkWorkspaceFileBytes, DokkWorkspaceFileEntry, DokkWorkspaceFileListing,
     DokkWorkspaceFileSearchMatch, DokkWorkspaceFileSearchResult, DokkWorkspaceFileStat,

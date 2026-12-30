@@ -112,7 +112,7 @@ pub use runtimes::RuntimesResource;
 pub use saml::SamlResource;
 pub use scim::ScimResource;
 pub use search::SearchResource;
-pub use sessions::SessionsResource;
+pub use sessions::{SessionEvent, SessionEventsPage, SessionsResource};
 pub use skills::SkillsResource;
 pub use system_model::SystemModelResource;
 pub use tasks::TasksResource;
@@ -201,7 +201,6 @@ mod stub_tests {
         assert_stub!(PipelinesResource, "Wave 2c-2");
         assert_stub!(SystemModelResource, "Wave 2c-2");
         assert_stub!(TemplatesResource, "Wave 2c-2");
-        assert_stub!(SessionsResource, "Wave 2c-2");
         assert_stub!(ActivityResource, "Wave 2c-3");
         assert_stub!(MfaResource, "Wave 2c-3");
         assert_stub!(MachinesResource, "Wave 2c-3");

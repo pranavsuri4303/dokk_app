@@ -55,7 +55,6 @@ fn every_stub_reports_unimplemented_with_owning_lane() {
     assert_stub!(list_pipelines, "pipelines", "Wave 2c-2");
     assert_stub!(list_system_model, "system_model", "Wave 2c-2");
     assert_stub!(list_templates, "templates", "Wave 2c-2");
-    assert_stub!(list_sessions, "sessions", "Wave 2c-2");
     assert_stub!(list_configs, "configs", "Wave 2c-3");
     assert_stub!(list_connections, "connections", "Wave F");
     assert_stub!(list_activity, "activity", "Wave 2c-3");

@@ -217,7 +217,7 @@ impl DokkClient {
         resources::TemplatesResource::new(self.transport.clone(), self.auth.clone())
     }
 
-    /// `sessions` domain accessor (R6 stub until Wave 2c-2).
+    /// `sessions` domain accessor (read-only durable session event log).
     #[must_use]
     pub fn sessions(&self) -> resources::SessionsResource {
         resources::SessionsResource::new(self.transport.clone(), self.auth.clone())
