@@ -15,7 +15,7 @@ the source files, not the phantom `impl=0` rows.
 
 | Domain | Contract | Server | Client SDK | FFI | CLI | Apple UI | Web |
 |---|---|---|---|---|---|---|---|
-| auths | ✅ | ✅ signup/signin/PKCE/keys/sessions | ✅ PKCE in `auth.rs` | ✅ login/session/logout | ✅ `login` / `status` | ✅ SignInView + session | ✅ email/password |
+| auths | ✅ | ✅ signup/signin/PKCE/sessions + styled same-origin approval page | ✅ PKCE + email/password signin | ✅ login / password sign-in / session / logout | ✅ `login` / `status` | ✅ SignInView email/password + PKCE browser | ✅ email/password |
 | chats | ✅ | ✅ CRUD + DAG | ✅ 12/13 (`/list` alias pending) | ✅ list + flattened messages | ✅ list/show | ✅ list + stream | ✅ list + stream |
 | models | ✅ | ✅ | partial 2/25 (list + detail) | ✅ `list_models` | ✅ list | ✅ picker | ✅ picker |
 | completions | ✅ | ✅ agentic loop server-side | ✅ SSE + rule-3 quad | ✅ send / new-chat | ✅ `ask` (TD-6: REST-only) | ✅ stream | ✅ stream |
@@ -26,7 +26,7 @@ the source files, not the phantom `impl=0` rows.
 | files | ✅ | ✅ | partial 13/16 (raw-content downloads need response headers) | stub | -- | -- | -- |
 | prompts | ✅ | ✅ | partial 11/16 (rest are server 501 stubs) | stub | -- | -- | -- |
 | tools | ✅ | ✅ | partial 5/7 (tool servers; `/tools/` + specs deferred server-side) | stub | -- | -- | -- |
-| connections | ✅ | ✅ | ✅ 5/5 | stub | -- | -- | -- |
+| connections | ✅ | ✅ per-user CRUD + encrypted keys (AES-256-GCM, write-only) + model discovery (`GET /{id}/models`) + per-user completion resolution (`connections/provider.rs`) | ✅ 5/5 | stub | -- | -- | ✅ Settings → Providers: add from presets, write-only key, fetch models, add to picker |
 | configs | ✅ | ✅ | partial 17/32 (rest are server 501 stubs) | stub | -- | -- | -- |
 | groups | ✅ | ✅ | partial 9/12 (rest are server 501 stubs) | stub | -- | -- | -- |
 | users | ✅ | ✅ admin | partial 8/37 (rest are server 501 stubs) | stub | -- | -- | -- |
