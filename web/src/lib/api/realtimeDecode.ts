@@ -20,7 +20,33 @@ export type RealtimeEvent =
     | { type: "done"; chatId: string; messageId: string; title: string | null }
     | { type: "error"; chatId: string; messageId: string; message: string }
     | { type: "title"; chatId: string; title: string }
+    | {
+          type: "toolCall";
+          chatId: string;
+          messageId: string;
+          call: ToolCallEvent;
+      }
+    | { type: "approvalRequest"; approval: ApprovalNotice }
+    | { type: "approvalDecided"; id: string; status: string }
     | { type: "unrecognized"; envelope: unknown };
+
+export interface ToolCallEvent {
+    callId: string;
+    name: string;
+    title?: string | null;
+    kind?: string | null;
+    status?: string | null;
+    rawInput?: unknown;
+}
+
+/** Decoded `approval:request` notice (snake_case → camelCase). */
+export interface ApprovalNotice {
+    id: string;
+    sessionId: string;
+    toolName: string;
+    subject: string | null;
+    status: string;
+}
 
 const DELTA_OUTPUT_TEXT = "response.output_text.delta";
 const DELTA_REASONING_TEXT = "response.reasoning_text.delta";
@@ -60,6 +86,34 @@ export function decodeEnvelope(value: unknown): RealtimeEvent[] {
     if (envelope.internal === true) return []; // internal/subagent events are not rendered (rule 5)
     const data = asRecord(envelope.data);
     const kind = data ? asString(data.type) : null;
+
+    // Data-only user-room notices carry no chat_id/message_id.
+    if (data && kind === "approval:request") {
+        const inner = asRecord(data.data);
+        return [
+            {
+                type: "approvalRequest",
+                approval: {
+                    id: asString(inner?.id) ?? "",
+                    sessionId: asString(inner?.session_id) ?? "",
+                    toolName: asString(inner?.tool_name) ?? "tool",
+                    subject: inner?.subject ? asString(inner.subject) : null,
+                    status: asString(inner?.status) ?? "pending",
+                },
+            },
+        ];
+    }
+    if (data && kind === "approval:decided") {
+        const inner = asRecord(data.data);
+        return [
+            {
+                type: "approvalDecided",
+                id: asString(inner?.id) ?? "",
+                status: asString(inner?.status) ?? "",
+            },
+        ];
+    }
+
     const chatId = asString(envelope.chat_id);
     const messageId = asString(envelope.message_id);
     if (!data || !kind || !chatId || !messageId) return [];
@@ -73,6 +127,24 @@ export function decodeEnvelope(value: unknown): RealtimeEvent[] {
             return [{ type: "source", chatId, messageId, source: inner }];
         case "status":
             return [{ type: "status", chatId, messageId, status: inner }];
+        case "agent:tool": {
+            const record = asRecord(inner) ?? {};
+            return [
+                {
+                    type: "toolCall",
+                    chatId,
+                    messageId,
+                    call: {
+                        callId: asString(record.callId) ?? "",
+                        name: asString(record.name) ?? "tool",
+                        title: record.title ? asString(record.title) : null,
+                        kind: record.kind ? asString(record.kind) : null,
+                        status: record.status ? asString(record.status) : null,
+                        rawInput: record.rawInput ?? null,
+                    },
+                },
+            ];
+        }
         case "chat:message:error":
             return [
                 {

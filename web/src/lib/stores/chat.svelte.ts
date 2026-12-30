@@ -354,6 +354,16 @@ class ChatStore {
                 }
                 break;
             }
+            case "toolCall": {
+                if (!this.streaming || event.messageId !== this.assistantId)
+                    return;
+                const status = event.call.status;
+                const label = status
+                    ? `${event.call.name} — ${status}`
+                    : event.call.name;
+                this.appendAuxMessage("tool", label);
+                break;
+            }
             case "source": {
                 if (!this.streaming || event.messageId !== this.assistantId)
                     return;

@@ -139,3 +139,14 @@ export interface ModelSummary {
     id: string;
     name: string;
 }
+
+/** `GET /api/v1/approvals/pending` item (camelCase, approvals.json slice). */
+export interface ApprovalView {
+    id: string;
+    sessionId: string;
+    toolName: string;
+    subject?: string | null;
+    status: "pending" | "allowed" | "rejected" | "cancelled";
+    createdAt: string;
+    expiresAt?: string | null;
+}

@@ -251,3 +251,70 @@ test('tool and citation parsers mirror the Swift reference shapes', () => {
   ).toEqual({ title: 'Doc', url: 'docs/architecture.md' });
   expect(citationFromSource({})).toBeNull();
 });
+
+test('decodeEnvelope decodes approval notices (data-only, snake_case)', () => {
+  expect(
+    decodeEnvelope({
+      data: {
+        type: 'approval:request',
+        data: {
+          id: 'a1',
+          session_id: 's1',
+          tool_name: 'run_tests',
+          subject: 'cargo test',
+          status: 'pending'
+        }
+      }
+    })
+  ).toEqual([
+    {
+      type: 'approvalRequest',
+      approval: {
+        id: 'a1',
+        sessionId: 's1',
+        toolName: 'run_tests',
+        subject: 'cargo test',
+        status: 'pending'
+      }
+    }
+  ]);
+
+  expect(
+    decodeEnvelope({
+      data: { type: 'approval:decided', data: { id: 'a1', status: 'allowed' } }
+    })
+  ).toEqual([{ type: 'approvalDecided', id: 'a1', status: 'allowed' }]);
+});
+
+test('decodeEnvelope decodes agent:tool into a toolCall event', () => {
+  expect(
+    decodeEnvelope({
+      chat_id: 'c',
+      message_id: 'm',
+      data: {
+        type: 'agent:tool',
+        data: {
+          callId: 'call_1',
+          name: 'Run the test suite',
+          kind: 'execute',
+          status: 'pending',
+          rawInput: { command: 'cargo test' }
+        }
+      }
+    })
+  ).toEqual([
+    {
+      type: 'toolCall',
+      chatId: 'c',
+      messageId: 'm',
+      call: {
+        callId: 'call_1',
+        name: 'Run the test suite',
+        title: null,
+        kind: 'execute',
+        status: 'pending',
+        rawInput: { command: 'cargo test' }
+      }
+    }
+  ]);
+});

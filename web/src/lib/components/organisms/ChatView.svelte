@@ -2,11 +2,12 @@
   import Button from '../atoms/Button.svelte';
   import Icon from '../atoms/Icon.svelte';
   import Spinner from '../atoms/Spinner.svelte';
+  import ApprovalCard from '../molecules/ApprovalCard.svelte';
   import ChatBubble from '../molecules/ChatBubble.svelte';
   import Composer from '../molecules/Composer.svelte';
   import EmptyState from '../molecules/EmptyState.svelte';
   import Select from '../molecules/Select.svelte';
-  import type { AppMessage, ModelSummary } from '$lib/api/types';
+  import type { AppMessage, ApprovalView, ModelSummary } from '$lib/api/types';
 
   type ChatViewStatus = 'ready' | 'loading' | 'error';
 
@@ -20,11 +21,15 @@
     selectedModelId,
     modelsLoading = false,
     modelsError = null,
+    approvals = [],
+    decidingApprovalId = null,
     onmodelchange,
     onsend,
     onstop,
     onretry,
-    onretrymodels
+    onretrymodels,
+    onapprove,
+    onreject
   }: {
     title: string;
     messages: AppMessage[];
@@ -35,11 +40,15 @@
     selectedModelId: string;
     modelsLoading?: boolean;
     modelsError?: string | null;
+    approvals?: ApprovalView[];
+    decidingApprovalId?: string | null;
     onmodelchange: (id: string) => void;
     onsend: (text: string) => void;
     onstop: () => void;
     onretry: () => void;
     onretrymodels?: () => void;
+    onapprove?: (id: string) => void;
+    onreject?: (id: string) => void;
   } = $props();
 
   let scrollContainer: HTMLDivElement | undefined = $state();
@@ -149,6 +158,19 @@
       </div>
     {/if}
   </div>
+
+  {#if approvals.length > 0}
+    <div class="dokk-chat__approvals" aria-label="Pending approvals">
+      {#each approvals as approval (approval.id)}
+        <ApprovalCard
+          {approval}
+          busy={decidingApprovalId === approval.id}
+          onallow={() => onapprove?.(approval.id)}
+          onreject={() => onreject?.(approval.id)}
+        />
+      {/each}
+    </div>
+  {/if}
 
   <Composer
     disabled={status !== 'ready' || !selectedModelId}
@@ -281,5 +303,15 @@
 
   .dokk-chat__alert :global(.dokk-icon) {
     color: var(--dokk-color-danger-400);
+  }
+
+  .dokk-chat__approvals {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dokk-spacing-sm);
+    margin: 0 auto;
+    max-width: var(--dokk-layout-content-maxWidth);
+    width: 100%;
+    padding: 0 var(--dokk-spacing-xl) var(--dokk-spacing-md);
   }
 </style>

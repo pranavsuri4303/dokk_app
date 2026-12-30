@@ -2,6 +2,7 @@
   import AppShell from '$components/organisms/AppShell.svelte';
   import ChatView from '$components/organisms/ChatView.svelte';
   import SignInView from '$components/organisms/SignInView.svelte';
+  import { approvals } from '$stores/approvals.svelte';
   import { auth } from '$stores/auth.svelte';
   import { chat } from '$stores/chat.svelte';
   import { chatList } from '$stores/chatList.svelte';
@@ -15,12 +16,14 @@
       initialized = true;
       void chatList.load();
       void chat.loadModels();
+      void approvals.load();
       void realtime.connect().catch(() => undefined);
     } else if (status !== 'signedIn' && initialized) {
       initialized = false;
       realtime.disconnect();
       chatList.reset();
       chat.reset();
+      approvals.reset();
     }
   });
 
@@ -62,6 +65,10 @@
       onstop={() => chat.stop()}
       onretry={() => void chat.retryOpen()}
       onretrymodels={() => void chat.loadModels()}
+      approvals={approvals.pending}
+      decidingApprovalId={approvals.decidingId}
+      onapprove={(id) => void approvals.decide(id, 'allowed-once')}
+      onreject={(id) => void approvals.decide(id, 'rejected')}
     />
   </AppShell>
 {:else}
