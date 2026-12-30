@@ -5,6 +5,18 @@
 SELECT pg_catalog.set_config('search_path', '', false);
 
 --
+-- Name: pg_trgm; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+
+--
+-- Name: EXTENSION pg_trgm; Type: COMMENT; Schema: -; Owner: -
+--
+
+COMMENT ON EXTENSION pg_trgm IS 'text similarity measurement and index searching based on trigrams';
+
+--
 -- Name: vector; Type: EXTENSION; Schema: -; Owner: -
 --
 
@@ -63,6 +75,19 @@ CREATE TABLE public.api_keys (
 );
 
 --
+-- Name: aux_model_prefs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.aux_model_prefs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    task text NOT NULL,
+    model_route jsonb DEFAULT '{}'::jsonb NOT NULL,
+    effort text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: chat_files; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -92,6 +117,20 @@ CREATE TABLE public.chats (
     meta jsonb,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: compactions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.compactions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    session_id uuid NOT NULL,
+    range_start jsonb,
+    summary text,
+    model text,
+    token_count integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 --
@@ -248,6 +287,26 @@ CREATE TABLE public.knowledge_files (
 );
 
 --
+-- Name: mcp_servers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.mcp_servers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    name text NOT NULL,
+    transport text DEFAULT 'stdio'::text NOT NULL,
+    command text,
+    args jsonb,
+    env jsonb,
+    cwd text,
+    url text,
+    enabled boolean DEFAULT true NOT NULL,
+    config jsonb,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: messages; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -283,6 +342,27 @@ CREATE TABLE public.models (
     meta jsonb,
     params jsonb,
     is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: pending_approvals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pending_approvals (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    session_id uuid NOT NULL,
+    turn_id uuid,
+    call_id text,
+    user_id uuid NOT NULL,
+    tool_name text NOT NULL,
+    subject text,
+    state_token text,
+    status text DEFAULT 'pending'::text NOT NULL,
+    decided_at timestamp with time zone,
+    decided_by uuid,
+    expires_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -345,6 +425,19 @@ CREATE TABLE public.resource_tags (
     user_id uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT resource_tags_resource_type_check CHECK ((resource_type = ANY (ARRAY['chat'::text, 'note'::text, 'task'::text])))
+);
+
+--
+-- Name: session_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.session_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    session_id uuid NOT NULL,
+    seq bigint NOT NULL,
+    kind text NOT NULL,
+    payload jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 --
@@ -419,6 +512,30 @@ CREATE TABLE public.users (
 );
 
 --
+-- Name: workspace_resources; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.workspace_resources (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    path text NOT NULL,
+    is_main boolean DEFAULT false NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL
+);
+
+--
+-- Name: workspaces; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.workspaces (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    title text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: _sqlx_migrations _sqlx_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -447,6 +564,20 @@ ALTER TABLE ONLY public.api_keys
     ADD CONSTRAINT api_keys_pkey PRIMARY KEY (id);
 
 --
+-- Name: aux_model_prefs aux_model_prefs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aux_model_prefs
+    ADD CONSTRAINT aux_model_prefs_pkey PRIMARY KEY (id);
+
+--
+-- Name: aux_model_prefs aux_model_prefs_user_id_task_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aux_model_prefs
+    ADD CONSTRAINT aux_model_prefs_user_id_task_key UNIQUE (user_id, task);
+
+--
 -- Name: chat_files chat_files_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -466,6 +597,13 @@ ALTER TABLE ONLY public.chats
 
 ALTER TABLE ONLY public.chats
     ADD CONSTRAINT chats_share_id_key UNIQUE (share_id);
+
+--
+-- Name: compactions compactions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.compactions
+    ADD CONSTRAINT compactions_pkey PRIMARY KEY (id);
 
 --
 -- Name: config config_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -552,6 +690,13 @@ ALTER TABLE ONLY public.knowledge
     ADD CONSTRAINT knowledge_pkey PRIMARY KEY (id);
 
 --
+-- Name: mcp_servers mcp_servers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mcp_servers
+    ADD CONSTRAINT mcp_servers_pkey PRIMARY KEY (id);
+
+--
 -- Name: messages messages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -564,6 +709,13 @@ ALTER TABLE ONLY public.messages
 
 ALTER TABLE ONLY public.models
     ADD CONSTRAINT models_pkey PRIMARY KEY (id);
+
+--
+-- Name: pending_approvals pending_approvals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pending_approvals
+    ADD CONSTRAINT pending_approvals_pkey PRIMARY KEY (id);
 
 --
 -- Name: prompt_history prompt_history_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -606,6 +758,13 @@ ALTER TABLE ONLY public.resource_pins
 
 ALTER TABLE ONLY public.resource_tags
     ADD CONSTRAINT resource_tags_pkey PRIMARY KEY (id);
+
+--
+-- Name: session_events session_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.session_events
+    ADD CONSTRAINT session_events_pkey PRIMARY KEY (id);
 
 --
 -- Name: sessions sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -664,6 +823,20 @@ ALTER TABLE ONLY public.group_members
     ADD CONSTRAINT ux_group_members_group_user UNIQUE (group_id, user_id);
 
 --
+-- Name: workspace_resources workspace_resources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspace_resources
+    ADD CONSTRAINT workspace_resources_pkey PRIMARY KEY (id);
+
+--
+-- Name: workspaces workspaces_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspaces
+    ADD CONSTRAINT workspaces_pkey PRIMARY KEY (id);
+
+--
 -- Name: ix_access_grants_resource; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -674,6 +847,12 @@ CREATE INDEX ix_access_grants_resource ON public.access_grants USING btree (reso
 --
 
 CREATE INDEX ix_api_keys_user_id ON public.api_keys USING btree (user_id);
+
+--
+-- Name: ix_aux_model_prefs_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_aux_model_prefs_user ON public.aux_model_prefs USING btree (user_id);
 
 --
 -- Name: ix_chat_files_chat; Type: INDEX; Schema: public; Owner: -
@@ -710,6 +889,12 @@ CREATE INDEX ix_chats_user_id ON public.chats USING btree (user_id);
 --
 
 CREATE INDEX ix_chats_user_updated ON public.chats USING btree (user_id, updated_at DESC);
+
+--
+-- Name: ix_compactions_session; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_compactions_session ON public.compactions USING btree (session_id);
 
 --
 -- Name: ix_connections_user_id; Type: INDEX; Schema: public; Owner: -
@@ -802,6 +987,12 @@ CREATE INDEX ix_knowledge_files_knowledge ON public.knowledge_files USING btree 
 CREATE INDEX ix_knowledge_user_id ON public.knowledge USING btree (user_id);
 
 --
+-- Name: ix_mcp_servers_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_mcp_servers_user ON public.mcp_servers USING btree (user_id);
+
+--
 -- Name: ix_messages_chat_created; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -814,6 +1005,12 @@ CREATE INDEX ix_messages_chat_created ON public.messages USING btree (chat_id, c
 CREATE INDEX ix_messages_chat_id ON public.messages USING btree (chat_id);
 
 --
+-- Name: ix_messages_content_trgm; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_messages_content_trgm ON public.messages USING gin (((content)::text) public.gin_trgm_ops);
+
+--
 -- Name: ix_messages_parent_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -824,6 +1021,18 @@ CREATE INDEX ix_messages_parent_id ON public.messages USING btree (parent_id);
 --
 
 CREATE INDEX ix_models_user_id ON public.models USING btree (user_id);
+
+--
+-- Name: ix_pending_approvals_session; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_pending_approvals_session ON public.pending_approvals USING btree (session_id);
+
+--
+-- Name: ix_pending_approvals_user_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_pending_approvals_user_status ON public.pending_approvals USING btree (user_id, status);
 
 --
 -- Name: ix_prompt_history_prompt; Type: INDEX; Schema: public; Owner: -
@@ -862,6 +1071,18 @@ CREATE INDEX ix_resource_tags_resource ON public.resource_tags USING btree (reso
 CREATE INDEX ix_resource_tags_user_tag ON public.resource_tags USING btree (user_id, tag_id);
 
 --
+-- Name: ix_session_events_session_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_session_events_session_created ON public.session_events USING btree (session_id, created_at);
+
+--
+-- Name: ix_session_events_session_seq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ix_session_events_session_seq ON public.session_events USING btree (session_id, seq);
+
+--
 -- Name: ix_sessions_expires; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -892,6 +1113,18 @@ CREATE INDEX ix_tags_user_id ON public.tags USING btree (user_id);
 CREATE INDEX ix_tool_servers_user_id ON public.tool_servers USING btree (user_id);
 
 --
+-- Name: ix_workspace_resources_workspace; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_workspace_resources_workspace ON public.workspace_resources USING btree (workspace_id);
+
+--
+-- Name: ix_workspaces_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_workspaces_user ON public.workspaces USING btree (user_id);
+
+--
 -- Name: ux_knowledge_chunks_knowledge_file_index; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -915,6 +1148,13 @@ CREATE UNIQUE INDEX ux_knowledge_files_knowledge_file ON public.knowledge_files 
 
 ALTER TABLE ONLY public.api_keys
     ADD CONSTRAINT api_keys_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
+-- Name: aux_model_prefs aux_model_prefs_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aux_model_prefs
+    ADD CONSTRAINT aux_model_prefs_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
 -- Name: chat_files chat_files_chat_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -957,6 +1197,13 @@ ALTER TABLE ONLY public.chats
 
 ALTER TABLE ONLY public.chats
     ADD CONSTRAINT chats_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
+-- Name: compactions compactions_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.compactions
+    ADD CONSTRAINT compactions_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.chats(id) ON DELETE CASCADE;
 
 --
 -- Name: connections connections_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -1092,6 +1339,13 @@ ALTER TABLE ONLY public.knowledge
     ADD CONSTRAINT knowledge_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
+-- Name: mcp_servers mcp_servers_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mcp_servers
+    ADD CONSTRAINT mcp_servers_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
 -- Name: messages messages_chat_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1118,6 +1372,27 @@ ALTER TABLE ONLY public.messages
 
 ALTER TABLE ONLY public.models
     ADD CONSTRAINT models_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
+-- Name: pending_approvals pending_approvals_decided_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pending_approvals
+    ADD CONSTRAINT pending_approvals_decided_by_fkey FOREIGN KEY (decided_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: pending_approvals pending_approvals_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pending_approvals
+    ADD CONSTRAINT pending_approvals_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.chats(id) ON DELETE CASCADE;
+
+--
+-- Name: pending_approvals pending_approvals_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pending_approvals
+    ADD CONSTRAINT pending_approvals_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
 -- Name: prompt_history prompt_history_parent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -1169,6 +1444,13 @@ ALTER TABLE ONLY public.resource_tags
     ADD CONSTRAINT resource_tags_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
+-- Name: session_events session_events_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.session_events
+    ADD CONSTRAINT session_events_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.chats(id) ON DELETE CASCADE;
+
+--
 -- Name: sessions sessions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1202,6 +1484,20 @@ ALTER TABLE ONLY public.tags
 
 ALTER TABLE ONLY public.tool_servers
     ADD CONSTRAINT tool_servers_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
+-- Name: workspace_resources workspace_resources_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspace_resources
+    ADD CONSTRAINT workspace_resources_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id) ON DELETE CASCADE;
+
+--
+-- Name: workspaces workspaces_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspaces
+    ADD CONSTRAINT workspaces_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
 -- PostgreSQL database dump complete
