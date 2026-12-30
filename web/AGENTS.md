@@ -11,8 +11,11 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 - `src/lib/stores/{auth,chat,realtime}.svelte.ts`
 - `src/lib/components/` — atoms / molecules / organisms
 - `src/lib/components/files/` — Files inspector (`WorkspaceFilesPanel` + `FileTree` + `DocumentPreview` + `CodeViewer` + file-link chips; see [`docs/agents/web-files-ui.md`](../docs/agents/web-files-ui.md))
+- `src/lib/components/changes/` — Diff tab (`WorkspaceChangesPanel`) inside the Files inspector: changed-file list + unified diff via `CodeViewer`
 - `src/lib/stores/workspaceFiles.svelte.ts` — Files panel state
+- `src/lib/stores/workspaceChanges.svelte.ts` — Changes/Diff panel state
 - `src/lib/api/workspaceFilesApi.ts` — S13 workspace-files REST client
+- `src/lib/api/workspaceChangesApi.ts` — S14 workspace-changes REST client
 - `src/routes/gallery/+page.svelte` — component and variant viewing page
 - `src/lib/stores/theme.svelte.ts` — five dark themes via `data-theme`
 - `design/generated/tokens.css`

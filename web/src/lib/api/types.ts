@@ -225,3 +225,43 @@ export interface WorkspaceFilesSearchResult {
     truncated: boolean;
     incomplete: boolean;
 }
+
+/** One changed file (workspace-changes.json `WorkspaceChangeFile`). */
+export interface WorkspaceChangeFile {
+    /** Workspace-relative POSIX path (new side for a rename/copy). */
+    path: string;
+    status:
+        | "added"
+        | "modified"
+        | "deleted"
+        | "renamed"
+        | "copied"
+        | "untracked"
+        | "conflicted";
+    /** True when the change is at least partly staged. */
+    staged: boolean;
+    additions?: number;
+    deletions?: number;
+    binary: boolean;
+}
+
+/** `GET /changes` response (workspace-changes.json `WorkspaceChanges`). */
+export interface WorkspaceChanges {
+    /** False when the main root is not inside a git repository. */
+    git: boolean;
+    root: string;
+    branch?: string;
+    head?: string;
+    base?: string;
+    files: WorkspaceChangeFile[];
+    truncated: boolean;
+}
+
+/** `GET /changes/diff` response (workspace-changes.json `WorkspaceChangeDiff`). */
+export interface WorkspaceChangeDiff {
+    path: string;
+    /** Unified diff text (empty for binary or unchanged files). */
+    diff: string;
+    binary: boolean;
+    truncated: boolean;
+}

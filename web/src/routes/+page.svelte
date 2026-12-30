@@ -9,6 +9,7 @@
   import { chatList } from '$stores/chatList.svelte';
   import { realtime } from '$stores/realtime.svelte';
   import { workspaceFiles } from '$stores/workspaceFiles.svelte';
+  import { workspaceChanges } from '$stores/workspaceChanges.svelte';
 
   let initialized = false;
 
@@ -27,6 +28,7 @@
       chat.reset();
       approvals.reset();
       workspaceFiles.reset();
+      workspaceChanges.reset();
     }
   });
 

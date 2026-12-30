@@ -1,0 +1,122 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dokk — DeepSeek Harness v0.4.0-rc.1 design reference: workspace-changes (read-only git changes/diff)",
+    "version": "0.14.3-slice.workspace-changes.1",
+    "description": "Hand-curated Dokk-native domain slice for the read-only git changes/diff browser over a workspace's main root: a porcelain status + numstat listing and a single-file unified diff. Modeled on DeepSeek Harness v0.4.0-rc.1 `dsh-workspace-changes` (git status/diff/numstat feeding the diff panel) — a recorded design observation, not a vendored or linked dependency. READ-ONLY: every git command is a read-only `git -C <root>` invocation with explicit arguments (no shell, never a write/mutating command). CONFINEMENT: a user-supplied `diff` `path` rejects NUL, an absolute path, any `..` segment, and a leading `-`; an optional `base` ref rejects NUL/whitespace/`..`/leading `-` and is verified with `rev-parse --verify`. Git-reported paths outside the main root are dropped. CAPS fail closed: a diff caps at 2 MiB of stdout and the listing caps at 2000 files; each git command has a 10-second wall-clock timeout; `truncated` marks a cut. A non-git root returns `{git:false}` for the listing (honest, no fake data) and `not-a-git-repo` (400) for the diff. ERRORS map to the existing Dokk error envelope with a stable `<code>: <message>` prefix: `not-found` → 404, `outside-workspace` → 403, `bad-request`/`not-a-git-repo` → 400. STATUS is mapped from `git status --porcelain=v1` XY pairs to `added`/`modified`/`deleted`/`renamed`/`copied`/`untracked`/`conflicted`. AUTH: every route requires a bearer credential and an owned workspace; a foreign or missing workspace returns 404 without leaking existence.",
+    "x-dokk-server": "http://localhost:18080 (Dokk owned server, crates/dokk-server, local dev default via `make server`)"
+  },
+  "servers": [],
+  "paths": {
+    "/api/v1/workspaces/{id}/changes": {
+      "get": {
+        "operationId": "listWorkspaceChanges",
+        "summary": "List changed files (status + numstat)",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace-changes/src/index.ts:20-60 (status/numstat); dsh@0.4.0-rc.1 packages/workspace-changes/src/types.ts:10-40 (ChangeEntry)",
+        "x-dokk-note": "The file set is the working tree plus index vs HEAD (the same comparison point as `git status`). `additions`/`deletions` come from `git diff --numstat HEAD` and are omitted for untracked or binary files. Renames/copies report the new path. `base` is echoed (and refines the `diff` endpoint's comparison); the listing is always vs HEAD.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "base", "in": "query", "required": false, "description": "Optional ref echoed in the response and used as the `diff` endpoint's comparison point. Default: working tree vs HEAD.", "schema": { "type": "string" } },
+          { "name": "includeUntracked", "in": "query", "required": false, "description": "Include untracked (`??`) files. Default true.", "schema": { "type": "boolean" } }
+        ],
+        "description": "Return the workspace main root's git facts and its changed-file list. A non-git root returns `git: false` with an empty file list. Files are ordered as git reports them; the list truncates at 2000 files.",
+        "responses": {
+          "200": {
+            "description": "The changed-file listing (or `git: false` for a non-git root).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorkspaceChanges" }
+              }
+            }
+          },
+          "400": { "description": "Malformed query." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "404": { "description": "`not-found`: unknown workspace id." }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}/changes/diff": {
+      "get": {
+        "operationId": "readWorkspaceChangeDiff",
+        "summary": "Unified diff for one changed file",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace-changes/src/index.ts:80-120 (diff)",
+        "x-dokk-note": "`staged=true` uses `git diff --cached` (index vs base); the default uses the working tree vs base. `base` defaults to HEAD. Binary files return `binary: true` with an empty diff; an unchanged path returns an empty diff. The diff text is `--no-color` unified output capped at 2 MiB.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "path", "in": "query", "required": true, "description": "Workspace-relative POSIX path of the changed file.", "schema": { "type": "string" } },
+          { "name": "staged", "in": "query", "required": false, "description": "Diff the staged change (index) instead of the working tree. Default false.", "schema": { "type": "boolean" } },
+          { "name": "base", "in": "query", "required": false, "description": "Optional ref to diff against. Default: HEAD for staged, the index for the working tree.", "schema": { "type": "string" } }
+        ],
+        "description": "Return the unified diff for one path. Untracked files have no git diff and return an empty diff. The path is confined to the workspace (no absolute paths, `..`, or leading `-`).",
+        "responses": {
+          "200": {
+            "description": "The unified diff.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorkspaceChangeDiff" }
+              }
+            }
+          },
+          "400": { "description": "`bad-request` (missing path, path looks like an option, unknown `base`) or `not-a-git-repo` (non-git root)." },
+          "401": { "description": "Missing or invalid bearer credential." },
+          "403": { "description": "`outside-workspace`: the path escapes the workspace (absolute, `..`, or flag-like)." },
+          "404": { "description": "`not-found`: unknown workspace id." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Either an `sk-...` API key (REST only) or a PKCE session access token (REST AND /ws/socket.io). Realtime requires the session token."
+      }
+    },
+    "schemas": {
+      "WorkspaceChangeFile": {
+        "type": "object",
+        "description": "One changed file. `status` maps from `git status --porcelain=v1` XY pairs.",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace-changes/src/types.ts:10-40 (ChangeEntry)",
+        "required": ["path", "status", "staged", "binary"],
+        "properties": {
+          "path": { "type": "string", "description": "Workspace-relative POSIX path (new side for a rename/copy)." },
+          "status": { "type": "string", "enum": ["added", "modified", "deleted", "renamed", "copied", "untracked", "conflicted"], "description": "Stable status mapped from porcelain." },
+          "staged": { "type": "boolean", "description": "True when the change is at least partly staged (index side non-empty)." },
+          "additions": { "type": "integer", "description": "Added lines vs HEAD (omitted for untracked/binary files)." },
+          "deletions": { "type": "integer", "description": "Deleted lines vs HEAD (omitted for untracked/binary files)." },
+          "binary": { "type": "boolean", "description": "True when git reports the file as binary." }
+        }
+      },
+      "WorkspaceChanges": {
+        "type": "object",
+        "description": "The changed-file listing plus the main root's git facts.",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace-changes/src/index.ts:20-60 (status)",
+        "required": ["git", "root", "files", "truncated"],
+        "properties": {
+          "git": { "type": "boolean", "description": "False when the main root is not inside a git repository." },
+          "root": { "type": "string", "description": "Absolute path of the main root." },
+          "branch": { "type": "string", "description": "Abbreviated branch name (absent when non-git)." },
+          "head": { "type": "string", "description": "Full HEAD commit sha (absent when non-git)." },
+          "base": { "type": "string", "description": "The requested base ref, echoed (absent when omitted)." },
+          "files": { "type": "array", "items": { "$ref": "#/components/schemas/WorkspaceChangeFile" } },
+          "truncated": { "type": "boolean", "description": "True when the 2000-file cap or the 2 MiB output cap was reached." }
+        }
+      },
+      "WorkspaceChangeDiff": {
+        "type": "object",
+        "description": "One file's unified diff.",
+        "x-source": "dsh@0.4.0-rc.1 packages/workspace-changes/src/index.ts:80-120 (diff)",
+        "required": ["path", "diff", "binary", "truncated"],
+        "properties": {
+          "path": { "type": "string", "description": "Workspace-relative POSIX path." },
+          "diff": { "type": "string", "description": "Unified diff text (`--no-color`); empty for binary or unchanged files." },
+          "binary": { "type": "boolean", "description": "True when the file is binary (empty diff)." },
+          "truncated": { "type": "boolean", "description": "True when the 2 MiB output cap was reached." }
+        }
+      }
+    }
+  }
+}

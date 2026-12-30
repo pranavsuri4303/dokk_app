@@ -5,6 +5,7 @@
   import Select from '../molecules/Select.svelte';
   import DocumentPreview from './DocumentPreview.svelte';
   import FileTree from './FileTree.svelte';
+  import WorkspaceChangesPanel from '../changes/WorkspaceChangesPanel.svelte';
   import { workspaceFiles } from '$stores/workspaceFiles.svelte';
   import { basename } from '$lib/files/kind';
   import type { WorkspaceFileSearchMatch } from '$lib/api/types';
@@ -24,6 +25,7 @@
   );
 
   let isMobile = $state(false);
+  let tab = $state<'files' | 'changes'>('files');
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   $effect(() => {
@@ -98,7 +100,29 @@
     </div>
   </header>
 
-  <div class="dokk-files__workspace">
+  <div class="dokk-files__tabs" role="group" aria-label="Inspector tabs">
+    <button
+      class="dokk-files__tab"
+      type="button"
+      aria-pressed={tab === 'files'}
+      onclick={() => (tab = 'files')}
+    >
+      <Icon name="fileText" size="sm" />
+      Files
+    </button>
+    <button
+      class="dokk-files__tab"
+      type="button"
+      aria-pressed={tab === 'changes'}
+      onclick={() => (tab = 'changes')}
+    >
+      <Icon name="code" size="sm" />
+      Changes
+    </button>
+  </div>
+
+  {#if tab === 'files'}
+    <div class="dokk-files__workspace">
     {#if workspaceFiles.workspacesLoading && workspaces.length === 0}
       <Spinner size="sm" />
       <span class="sr-only">Loading workspaces</span>
@@ -211,6 +235,14 @@
       {/if}
     {/if}
   </div>
+  {:else}
+    <WorkspaceChangesPanel
+      onopenfile={(path) => {
+        tab = 'files';
+        void workspaceFiles.openFile(path);
+      }}
+    />
+  {/if}
 
   {#if isMobile}
     <div class="dokk-files__backdrop" aria-hidden="true" onclick={() => workspaceFiles.close()}></div>
@@ -249,6 +281,47 @@
     display: flex;
     align-items: center;
     gap: var(--dokk-spacing-xs);
+  }
+
+  .dokk-files__tabs {
+    display: flex;
+    align-items: center;
+    gap: var(--dokk-spacing-xs);
+    padding: var(--dokk-spacing-xs) var(--dokk-spacing-md);
+    border-bottom: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surfaceContainerHigh);
+  }
+
+  .dokk-files__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--dokk-spacing-xs);
+    height: var(--dokk-controlSize-sm-height);
+    padding: 0 var(--dokk-controlSize-sm-padding-x);
+    border: none;
+    border-radius: var(--dokk-radius-sm);
+    background: transparent;
+    color: var(--dokk-semantic-onSurfaceSecondary);
+    font: var(--dokk-style-caption);
+    cursor: pointer;
+  }
+
+  .dokk-files__tab:hover {
+    background: var(--dokk-comp-button-ghost-hover-bg);
+    color: var(--dokk-semantic-onSurface);
+  }
+
+  .dokk-files__tab[aria-pressed='true'] {
+    background: var(--dokk-comp-sidebar-item-active-bg);
+    color: var(--dokk-semantic-onSurface);
+    font-weight: var(--dokk-font-weight-semibold);
+  }
+
+  .dokk-files__tab :global(.dokk-icon) {
+    color: var(--dokk-semantic-onSurfaceMuted);
+  }
+
+  .dokk-files__tab[aria-pressed='true'] :global(.dokk-icon) {
+    color: var(--dokk-semantic-onSurface);
   }
 
   .dokk-files__workspace {

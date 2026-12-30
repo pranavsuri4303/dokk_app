@@ -40,6 +40,8 @@ pub mod sessions;
 pub mod store;
 pub mod tools;
 pub mod users;
+/// Read-only git changes/diff browser over a workspace's main root.
+pub mod workspace_changes;
 /// Read-only filesystem browser over a workspace's ordered roots.
 pub mod workspace_files;
 pub mod workspaces;
