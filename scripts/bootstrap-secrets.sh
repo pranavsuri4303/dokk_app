@@ -12,7 +12,8 @@
 #   sudo scripts/bootstrap-secrets.sh --with-staging   # also DOKK_STAGING_DATABASE_URL
 #
 # Requires root to write /etc/dokk/dokk.env unless --dry-run.
-# Env: DOKK_ENV_SEED_FILE=<file> reuses DOKK_DATABASE_URL/DOKK_JWT_SECRET from an
+# Generates DOKK_JWT_SECRET, DOKK_ENCRYPTION_KEY (per-user provider key encryption),
+# and the Postgres password. Env: DOKK_ENV_SEED_FILE=<file> reuses DOKK_DATABASE_URL/DOKK_JWT_SECRET from an
 # existing env file; DOKK_ENV_FORCE_SEED=1 re-seeds even when dokk.env exists.
 set -euo pipefail
 
@@ -46,6 +47,7 @@ while [ $# -gt 0 ]; do
 done
 
 gen_jwt() { openssl rand -base64 32 | tr -d '\n'; }
+gen_enc_key() { openssl rand -base64 32 | tr -d '\n'; }
 gen_db_pw() { openssl rand -hex 32; }
 
 # True when the value is absent or a CHANGE_ME placeholder.
@@ -59,10 +61,10 @@ needs_secret() {
 info() { echo "bootstrap-secrets: $*" >&2; }
 
 op_mirror() {
-  local db_url="$1" jwt="$2" db_pw="$3"
+  local db_url="$1" jwt="$2" db_pw="$3" enc_key="$4"
   if ! command -v op >/dev/null 2>&1; then
     info "1Password CLI (op) not found — record the generated values manually:"
-    info "  vault=$OP_VAULT  item=$OP_ITEM  fields=DOKK_DATABASE_URL, DOKK_JWT_SECRET"
+    info "  vault=$OP_VAULT  item=$OP_ITEM  fields=DOKK_DATABASE_URL, DOKK_JWT_SECRET, DOKK_ENCRYPTION_KEY"
     return 0
   fi
   if ! op whoami >/dev/null 2>&1; then
@@ -74,7 +76,8 @@ op_mirror() {
   if op item get "$OP_ITEM" >/dev/null 2>&1; then
     if ! op item edit "$OP_ITEM" \
       "DOKK_DATABASE_URL[password]=$db_url" \
-      "DOKK_JWT_SECRET[password]=$jwt" >/dev/null 2>&1; then
+      "DOKK_JWT_SECRET[password]=$jwt" \
+      "DOKK_ENCRYPTION_KEY[password]=$enc_key" >/dev/null 2>&1; then
       info "op item edit failed for $OP_ITEM — record values manually"
     else
       info "1Password: updated item $OP_ITEM"
@@ -84,7 +87,8 @@ op_mirror() {
       --url "$db_url" \
       "username=$DB_USER" \
       "password=$db_pw" \
-      "DOKK_JWT_SECRET[password]=$jwt" >/dev/null 2>&1; then
+      "DOKK_JWT_SECRET[password]=$jwt" \
+      "DOKK_ENCRYPTION_KEY[password]=$enc_key" >/dev/null 2>&1; then
       info "op item create failed for $OP_ITEM — record values manually"
     else
       info "1Password: created item $OP_ITEM"
@@ -93,7 +97,7 @@ op_mirror() {
 }
 
 write_env() {
-  local db_url="$1" jwt="$2" staging_url="$3"
+  local db_url="$1" jwt="$2" staging_url="$3" enc_key="$4"
   # Traverse-only directory (0711 root:root): the DynamicUser server must stat
   # DOKK_ENV_FILE (0600); sibling env files keep their own 0600/0640 modes.
   if [ ! -d "$ENV_DIR" ]; then
@@ -110,6 +114,7 @@ DOKK_BIND=127.0.0.1:18080
 EOF
     printf 'DOKK_DATABASE_URL=%s\n' "$db_url"
     printf 'DOKK_JWT_SECRET=%s\n' "$jwt"
+    printf 'DOKK_ENCRYPTION_KEY=%s\n' "$enc_key"
     if [ -n "$staging_url" ]; then
       printf 'DOKK_STAGING_DATABASE_URL=%s\n' "$staging_url"
     fi
@@ -132,11 +137,11 @@ EOF
 }
 
 main() {
-  local jwt="" db_url="" staging_url="" db_pw=""
+  local jwt="" db_url="" staging_url="" db_pw="" enc_key=""
 
   if [ "$dry_run" -eq 1 ]; then
     info "DRY-RUN (nothing written, no secrets generated):"
-    info "  would generate: DOKK_JWT_SECRET (openssl rand -base64 32), DOKK DB password (openssl rand -hex 32)"
+    info "  would generate: DOKK_JWT_SECRET (openssl rand -base64 32), DOKK_ENCRYPTION_KEY (openssl rand -base64 32), DOKK DB password (openssl rand -hex 32)"
     if [ "$with_staging" -eq 1 ]; then
       info "  would generate: DOKK_STAGING_DATABASE_URL password"
     fi
@@ -161,11 +166,13 @@ main() {
     jwt="$(sed -n 's/^DOKK_JWT_SECRET=//p' "$ENV_FILE" | head -n1)"
     db_url="$(sed -n 's/^DOKK_DATABASE_URL=//p' "$ENV_FILE" | head -n1)"
     staging_url="$(sed -n 's/^DOKK_STAGING_DATABASE_URL=//p' "$ENV_FILE" | head -n1)"
+    enc_key="$(sed -n 's/^DOKK_ENCRYPTION_KEY=//p' "$ENV_FILE" | head -n1)"
   fi
   if [ "$existing_env" -eq 0 ] && [ -n "$SEED_FILE" ] && [ -r "$SEED_FILE" ]; then
     info "seeding from $SEED_FILE (values not printed)"
     jwt="$(sed -n 's/^DOKK_JWT_SECRET=//p' "$SEED_FILE" | head -n1)"
     db_url="$(sed -n 's/^DOKK_DATABASE_URL=//p' "$SEED_FILE" | head -n1)"
+    enc_key="$(sed -n 's/^DOKK_ENCRYPTION_KEY=//p' "$SEED_FILE" | head -n1)"
     info "seed: jwt=$([ -n "$jwt" ] && echo present || echo missing) db_url=$([ -n "$db_url" ] && echo present || echo missing)"
     if [ "$force_seed" = "1" ] && needs_secret "$db_url"; then
       echo "bootstrap-secrets: DOKK_ENV_FORCE_SEED=1 but $SEED_FILE has no DOKK_DATABASE_URL" >&2
@@ -174,6 +181,7 @@ main() {
   fi
 
   if needs_secret "$jwt"; then jwt="$(gen_jwt)"; fi
+  if needs_secret "$enc_key"; then enc_key="$(gen_enc_key)"; fi
   if needs_secret "$db_url"; then
     db_pw="$(gen_db_pw)"
     db_url="postgres://${DB_USER}:${db_pw}@${DB_HOST}:${DB_PORT}/${DB_NAME}"
@@ -191,13 +199,18 @@ main() {
 
   if [ "$existing_env" -eq 1 ] && ! needs_secret "$jwt" && ! needs_secret "$db_url"; then
     info "keeping existing $ENV_FILE (secrets already set; operator edits preserved)"
+    if ! grep -q '^DOKK_ENCRYPTION_KEY=' "$ENV_FILE"; then
+      printf 'DOKK_ENCRYPTION_KEY=%s\n' "$enc_key" >> "$ENV_FILE"
+      chmod 600 "$ENV_FILE" 2>/dev/null || true
+      info "added DOKK_ENCRYPTION_KEY to existing $ENV_FILE (provider keys at rest)"
+    fi
   else
-    write_env "$db_url" "$jwt" "$staging_url"
+    write_env "$db_url" "$jwt" "$staging_url" "$enc_key"
     chmod 600 "$ENV_FILE" 2>/dev/null || true
     info "wrote $ENV_FILE (0600 root:root)"
   fi
 
-  op_mirror "$db_url" "$jwt" "$db_pw"
+  op_mirror "$db_url" "$jwt" "$db_pw" "$enc_key"
   info "done. Next: run scripts/provision-linux-host.sh to create roles/users/systemd units."
 }
 
