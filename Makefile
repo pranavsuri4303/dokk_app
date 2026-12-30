@@ -6,7 +6,7 @@ PYTHON ?= python3
 # This Mac lacks the `docker compose` plugin; use the standalone `docker-compose`.
 DOCKER_COMPOSE ?= docker-compose
 
-.PHONY: help fmt fmt-check lint test test-db tokens tokens-check icons icons-check contract contract-check contract-aggregate-check secret-check check check-linux cli ffi release app ios-sim clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server demo server-smoke web-check ci-db-reset ci-linux
+.PHONY: help fmt fmt-check lint test test-db tokens tokens-check version-check icons icons-check contract contract-check contract-aggregate-check secret-check check check-linux cli ffi release app ios-sim clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server demo server-smoke web-check ci-db-reset ci-linux
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -36,6 +36,9 @@ tokens: ## Regenerate design token outputs (DokkTheme.swift, tokens.css)
 
 tokens-check: ## Fail if generated token outputs are stale
 	$(PYTHON) scripts/gen-tokens.py --check
+
+version-check: ## Fail if version sources drift from Cargo.toml
+	$(PYTHON) scripts/version.py check
 
 icons: ## Regenerate Lucide icon catalogs for web and Apple
 	$(PYTHON) scripts/gen-icons.py
@@ -117,7 +120,7 @@ PLAYWRIGHT_INSTALL_FLAGS ?= --with-deps
 web-check: ## Web app gates (Node 22): build + svelte-check + prettier + token/a11y audits
 	cd web && npm ci && npx playwright install chromium $(PLAYWRIGHT_INSTALL_FLAGS) && npm run build && npm run check && npm run lint && npm run audit:computed-styles && npm run audit:axe
 
-CHECK_LINUX_GATES = fmt-check lint test tokens-check icons-check contract-check secret-check citations-check migration-safety-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check contrast-check ui-tokens-check shell-check agents-check
+CHECK_LINUX_GATES = fmt-check lint test tokens-check version-check icons-check contract-check secret-check citations-check migration-safety-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check contrast-check ui-tokens-check shell-check agents-check
 
 check-linux: $(CHECK_LINUX_GATES) ## Linux gate bundle (make check without swift-lint)
 
