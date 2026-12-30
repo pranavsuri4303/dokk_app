@@ -12,6 +12,8 @@
 #   sudo scripts/bootstrap-secrets.sh --with-staging   # also DOKK_STAGING_DATABASE_URL
 #
 # Requires root to write /etc/dokk/dokk.env unless --dry-run.
+# Env: DOKK_ENV_SEED_FILE=<file> reuses DOKK_DATABASE_URL/DOKK_JWT_SECRET from an
+# existing env file; DOKK_ENV_FORCE_SEED=1 re-seeds even when dokk.env exists.
 set -euo pipefail
 
 ENV_DIR="${DOKK_ENV_DIR:-/etc/dokk}"
@@ -104,10 +106,7 @@ write_env() {
 # SECURITY: holds the JWT signing secret and the database password. Mode MUST stay
 # 0600 root:root; systemd reads it as PID 1 before dropping to DynamicUser. Never
 # commit or share this file. Re-run bootstrap-secrets.sh to rotate values.
-DOKK_DATABASE_URL=
-DOKK_JWT_SECRET=
 DOKK_BIND=127.0.0.1:18080
-DOKK_ENV_FILE=
 EOF
     printf 'DOKK_DATABASE_URL=%s\n' "$db_url"
     printf 'DOKK_JWT_SECRET=%s\n' "$jwt"
@@ -152,8 +151,12 @@ main() {
   fi
 
   # Idempotency: reuse existing real values so re-running does not rotate secrets.
+  # DOKK_ENV_FORCE_SEED=1 ignores an existing env file and re-seeds from
+  # DOKK_ENV_SEED_FILE (use when an earlier run wrote values that don't match
+  # the host's existing database/JWT).
+  force_seed="${DOKK_ENV_FORCE_SEED:-0}"
   existing_env=0
-  if [ -r "$ENV_FILE" ]; then
+  if [ "$force_seed" != "1" ] && [ -r "$ENV_FILE" ]; then
     existing_env=1
     jwt="$(sed -n 's/^DOKK_JWT_SECRET=//p' "$ENV_FILE" | head -n1)"
     db_url="$(sed -n 's/^DOKK_DATABASE_URL=//p' "$ENV_FILE" | head -n1)"
@@ -164,6 +167,10 @@ main() {
     jwt="$(sed -n 's/^DOKK_JWT_SECRET=//p' "$SEED_FILE" | head -n1)"
     db_url="$(sed -n 's/^DOKK_DATABASE_URL=//p' "$SEED_FILE" | head -n1)"
     info "seed: jwt=$([ -n "$jwt" ] && echo present || echo missing) db_url=$([ -n "$db_url" ] && echo present || echo missing)"
+    if [ "$force_seed" = "1" ] && needs_secret "$db_url"; then
+      echo "bootstrap-secrets: DOKK_ENV_FORCE_SEED=1 but $SEED_FILE has no DOKK_DATABASE_URL" >&2
+      exit 1
+    fi
   fi
 
   if needs_secret "$jwt"; then jwt="$(gen_jwt)"; fi

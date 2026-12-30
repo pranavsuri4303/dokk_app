@@ -106,8 +106,13 @@ files. On a host that already has a legacy env file with
 the new file without rotating secrets:
 
 ```sh
-sudo DOKK_ENV_SEED_FILE=/etc/dokk/ci.env scripts/bootstrap-secrets.sh
+sudo env DOKK_ENV_SEED_FILE=/etc/dokk/ci.env scripts/bootstrap-secrets.sh
+# re-seed over an existing dokk.env that has the wrong values:
+sudo env DOKK_ENV_SEED_FILE=/etc/dokk/ci.env DOKK_ENV_FORCE_SEED=1 scripts/bootstrap-secrets.sh
 ```
+
+Note `sudo` resets the environment by default — pass `DOKK_ENV_SEED_FILE`/`DOKK_ENV_FORCE_SEED`
+through `env` (as above) or `sudo -E`.
 
 ### 5. Backup
 
