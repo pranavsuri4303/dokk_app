@@ -34,9 +34,26 @@ install -d -m 0750 "$DAILY" "$WEEKLY"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 archive="$DAILY/dokk-$stamp.dump"
 
-# PGDATABASE (a URI) keeps the password out of process argv.
-PGDATABASE="$url" pg_dump --format=custom --no-owner --no-privileges --file="$archive.partial"
-pg_restore --list "$archive.partial" >/dev/null
+# Split postgres://user:pass@host:port/db so the password stays in PGPASSWORD
+# (PGDATABASE does not accept a URI: pg_dump would fall back to the OS user).
+rest="${url#*://}"
+db_user="${rest%%:*}"
+rest="${rest#*:}"
+db_pass="${rest%%@*}"
+rest="${rest#*@}"
+hostport="${rest%%/*}"
+db_name="${rest#*/}"
+db_name="${db_name%%\?*}"
+db_host="${hostport%%:*}"
+db_port="${hostport##*:}"
+if [ "$db_port" = "$hostport" ]; then db_port=5432; fi
+if [ -z "$db_user" ] || [ -z "$db_pass" ] || [ -z "$db_host" ] || [ -z "$db_name" ]; then
+  die "DOKK_DATABASE_URL is not a postgres://user:pass@host:port/db URL"
+fi
+
+PGPASSWORD="$db_pass" pg_dump -h "$db_host" -p "$db_port" -U "$db_user" -d "$db_name" \
+  --format=custom --no-owner --no-privileges --file="$archive.partial"
+PGPASSWORD="$db_pass" pg_restore --list "$archive.partial" >/dev/null
 mv "$archive.partial" "$archive"
 
 # Keep the newest $2 files matching $3 in directory $1 (GNU find required).

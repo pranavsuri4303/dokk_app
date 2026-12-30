@@ -119,14 +119,14 @@ through `env` (as above) or `sudo -E`.
 ```sh
 DOKK_DATABASE_URL=$(sudo sed -n 's/^DOKK_DATABASE_URL=//p' /etc/dokk/dokk.env)
 sudo install -d -m 0750 /var/backups/dokk
-PGDATABASE="$DOKK_DATABASE_URL" pg_dump -Fc -f "/var/backups/dokk/pre-cutover-$(date +%F).dump"
-PGDATABASE="$DOKK_DATABASE_URL" pg_dump --schema-only > "/var/backups/dokk/pre-cutover-schema-$(date +%F).sql"
-cp crates/dokk-server/schema.sql /var/backups/dokk/schema-snapshot.sql
+# `dokk-deploy` and `dokk-backup` parse DOKK_DATABASE_URL and pass credentials via
+# PGPASSWORD (never argv); PGDATABASE does NOT accept a URI. For a manual dump:
+#   PGPASSWORD=<pw> pg_dump -h 127.0.0.1 -p 5432 -U dokk -d dokk -Fc -f <file>
+# (e.g. run /usr/local/sbin/dokk-backup to produce the daily dump layout).
 ```
 
-`PGDATABASE` keeps the password out of process argv. The dump includes the
-`_sqlx_migrations` journal. On a fresh DB the data dump is empty; still record
-the snapshots.
+The dump includes the `_sqlx_migrations` journal. On a fresh DB the data dump is
+empty; still record the snapshots.
 
 ### 6. Unit
 

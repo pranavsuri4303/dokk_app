@@ -87,13 +87,29 @@ backup_db() {
   if ! command -v pg_dump >/dev/null 2>&1; then
     die "pg_dump is required for the pre-deploy backup but is not on PATH"
   fi
+  # Split postgres://user:pass@host:port/db so the password stays in PGPASSWORD
+  # (PGDATABASE does not accept a URI: pg_dump would fall back to the OS user).
+  local rest="${url#*://}" user pass hostport host port db
+  user="${rest%%:*}"
+  rest="${rest#*:}"
+  pass="${rest%%@*}"
+  rest="${rest#*@}"
+  hostport="${rest%%/*}"
+  db="${rest#*/}"
+  db="${db%%\?*}"
+  host="${hostport%%:*}"
+  port="${hostport##*:}"
+  if [ "$port" = "$hostport" ]; then port=5432; fi
+  if [ -z "$user" ] || [ -z "$pass" ] || [ -z "$host" ] || [ -z "$db" ]; then
+    die "DOKK_DATABASE_URL in $ENV_FILE is not a postgres://user:pass@host:port/db URL"
+  fi
   install -d -m 0750 "$BACKUP_DIR"
   archive="$BACKUP_DIR/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).dump"
   umask 077
-  # PGDATABASE (a URI) keeps the password out of process argv.
-  PGDATABASE="$url" pg_dump --format=custom --no-owner --no-privileges --file="$archive.partial"
+  PGPASSWORD="$pass" pg_dump -h "$host" -p "$port" -U "$user" -d "$db" \
+    --format=custom --no-owner --no-privileges --file="$archive.partial"
   if command -v pg_restore >/dev/null 2>&1; then
-    pg_restore --list "$archive.partial" >/dev/null
+    PGPASSWORD="$pass" pg_restore --list "$archive.partial" >/dev/null
   fi
   mv "$archive.partial" "$archive"
   log "backup: $archive"
