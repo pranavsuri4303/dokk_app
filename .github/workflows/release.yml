@@ -1,0 +1,142 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify tag, version sources, gate
+    runs-on: [self-hosted, linux, dokk]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          fetch-depth: 0
+
+      - name: Version sources + changelog match tag
+        run: python3 scripts/version.py verify-tag "$GITHUB_REF_NAME"
+
+      - name: Tag commit is on main
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main
+          echo "tag commit is an ancestor of origin/main"
+
+      - name: Set up Rust toolchain
+        run: |
+          rustup show
+          rustup component add rustfmt clippy
+
+      - name: make check-linux
+        run: make check-linux
+
+  build-linux:
+    name: Build server + CLI tarballs
+    needs: verify
+    runs-on: [self-hosted, linux, dokk]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Set up Rust toolchain
+        run: rustup show
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-release-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Build Linux artifacts
+        env:
+          OUT_DIR: dist
+        run: ./scripts/release/linux.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-artifacts
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  build-web:
+    name: Build static web bundle
+    needs: verify
+    runs-on: [self-hosted, linux, dokk]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build web artifact
+        env:
+          OUT_DIR: dist
+        run: ./scripts/release/web.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-artifacts
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: [verify, build-linux, build-web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          fetch-depth: 0
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-artifacts'
+          path: dist
+          merge-multiple: true
+
+      - name: Manifest + checksums
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          sha="$(git rev-parse --short HEAD)"
+          python3 scripts/release/manifest.py \
+            --out dist \
+            --version "$version" \
+            --sha "$sha" \
+            --gate "make check-linux green" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+      - name: Release notes from CHANGELOG
+        run: python3 scripts/version.py notes "$GITHUB_REF_NAME" > release-notes.md
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          args=()
+          case "$GITHUB_REF_NAME" in *-*) args+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "Dokk $GITHUB_REF_NAME" \
+            --notes-file release-notes.md \
+            "${args[@]}"
