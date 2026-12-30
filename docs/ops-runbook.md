@@ -1,5 +1,7 @@
 # dokk-server ops runbook
 
+> Automation plan: [`plans/release-ops-2026-12-30.md`](plans/release-ops-2026-12-30.md) (R3 server deploy helper/layout, R4 web/domain, backups, service users). Manual steps below remain the fallback/first-run reference.
+
 Plan: `docs/plans/stability-machinery-2026-12-25.md` P2.5, P5.1–P5.3. Every
 production step needs the operator's explicit OK. Nothing here has been run
 against a production host yet.

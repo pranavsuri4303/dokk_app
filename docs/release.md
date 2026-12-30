@@ -1,5 +1,7 @@
 # Dokk release procedure
 
+> Automation plan: [`plans/release-ops-2026-12-30.md`](plans/release-ops-2026-12-30.md) (versioning gate, tag-driven `release.yml`, auto-deploy, service accounts, `dokk.pranav-suri.com`). This file stays the manual/local procedure.
+
 Single version source: `[workspace.package] version` in the root `Cargo.toml`.
 App bundles read the same version (`DOKK_VERSION` env passed by the release
 script). All platform artifacts build **in parallel**, all gated by the full

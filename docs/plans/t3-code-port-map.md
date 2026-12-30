@@ -1,5 +1,7 @@
 # T3 Code → Dokk port map
 
+> Parallel execution: [`port-swarm-2026-12-30.md`](port-swarm-2026-12-30.md) (server slices, UI agent swarm, token/context budget). Release/versioning plan: [`release-ops-2026-12-30.md`](release-ops-2026-12-30.md).
+
 Status: **Wave 3 landed (ACP connector + demo).** T3 Code studied via
 [t3.codes docs](https://t3.codes/docs) and the MIT repo
 [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code); ACP protocol authority is
