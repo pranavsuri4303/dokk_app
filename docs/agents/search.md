@@ -7,9 +7,9 @@ Server-side session search over persisted messages.
 
 ## Owns
 
-- `crates/dokk-server/src/search/` — service, routes, DTOs, flow tests.
-- `crates/dokk-server/src/store/search.rs`, `crates/dokk-server/src/infra/search_{pg,mocks,pg_tests}.rs`.
-- `migrations/0006_capabilities.sql` trigram index `ix_messages_content_trgm`; `docs/api/domains/search.json`.
+- `crates/dokk-server/src/search/` — service, `rank.rs` (hybrid merge + cosine/semantic score), routes, DTOs, flow + semantic tests.
+- `crates/dokk-server/src/store/search.rs` (`SearchHit`, `MessageToEmbed`, `NewMessageEmbedding`, `SessionSearchStore`), `crates/dokk-server/src/infra/search_{pg,mocks,mocks_tests,pg_tests}.rs`.
+- `migrations/0006_capabilities.sql` trigram index `ix_messages_content_trgm`; `migrations/0008_search_semantic.sql` table `message_embeddings` (`vector(384)`); `docs/api/domains/search.json`.
 
 ## Endpoints
 
@@ -17,14 +17,14 @@ Server-side session search over persisted messages.
 
 ## Behavior and current boundary
 
-- Lexical v1: trigram-accelerated `ILIKE` over `messages.content`; one hit per session, best-first, bounded excerpts, `has_more`, and `complete` for live-table coverage.
-- Accepts contract fields `title`, `prompt`, `response`, `thinking`, `tool-call`, `tool-result`; v1 indexes `prompt`, `response`, `tool-result`. Blank/NUL queries, out-of-range limits, and unknown or empty fields are 400s.
-- Scope `session` filters one session; `workspaces` scope returns an empty result because no session↔workspace association exists yet.
-- Not yet implemented: pgvector semantic hits (`kind: "semantic"`).
+- Hybrid: trigram-accelerated `ILIKE` lexical hits plus pgvector semantic hits (`message_embeddings`, 384-dim cosine normalized to `[0, 1]`) merged into one best-first list, at most one hit per session; equal scores keep input order and prefer the lexical hit (it carries highlights). `has_more` reports truncation.
+- Semantic retrieval is additive and best-effort: the query is embedded through the `Embedder` port (`OllamaEmbedder`, `DOKK_EMBEDDING_URL`/`DOKK_EMBEDDING_MODEL`, default `all-minilm`); up to 50 unembedded messages are backfilled per search; if embedding fails the search still returns lexical hits. `complete`/`progress` report embedding coverage (`indexed`/`total`; O(n) count per query — revisit when the index grows).
+- Accepts contract fields `title`, `prompt`, `response`, `thinking`, `tool-call`, `tool-result`; the lexical index produces `prompt`, `response`, `tool-result`. A `fields` filter keeps the search purely lexical (a field list never admits `semantic`). Blank/NUL queries, out-of-range limits (1..=100), and unknown or empty fields are 400s.
+- Scope `session` filters one session; `workspaces` scope still returns an empty result even though `workspace_sessions` now exists — wiring search to workspace membership is a follow-up.
 
 ## Seams
 
-- `SessionSearchStore` port; reads the live `messages` table; scoring weights and role→kind mapping live beside the store port.
+- `SessionSearchStore` port; reads the live `messages` table plus `message_embeddings` (`unembedded_messages`, `index_embeddings`, `embedding_coverage`, `search_semantic`); scoring weights and role→kind mapping live beside the store port (`store/search.rs`), merge/rank in `search/rank.rs`.
 
 ## Gates
 
@@ -33,4 +33,4 @@ Server-side session search over persisted messages.
 ## Stop
 
 - Never return hits from sessions the caller does not own.
-- Semantic results require a contract update and a real embedding path; do not fake `kind: "semantic"`.
+- Semantic results must come from a real embedding path (`message_embeddings` + `Embedder`); never fake `kind: "semantic"` or return hits for unowned sessions.

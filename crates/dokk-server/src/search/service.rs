@@ -1,19 +1,27 @@
-//! Session-search application logic: validation, scope/field filters, result
-//! truncation (`has_more`), and live-table coverage (`complete`).
+//! Session-search application logic: validation, scope/field filters, hybrid
+//! lexical + semantic ranking, and live-table coverage (`complete`).
 #![allow(missing_docs, clippy::missing_errors_doc, clippy::too_many_arguments)]
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::error::ServerError;
-use crate::store::{SearchHit, SessionSearchStore};
+use crate::knowledge::embedder::{default_embedder, Embedder, DEFAULT_EMBED_MODEL};
+use crate::store::{NewMessageEmbedding, SearchHit, SessionSearchStore, EMBEDDING_DIM};
 
-use super::types::{HighlightSpan, SearchMatch, SearchQuery, SearchResult, SearchScope};
+use super::rank::merge_ranked;
+use super::types::{
+    HighlightSpan, SearchMatch, SearchProgress, SearchProgressCounts, SearchQuery, SearchResult,
+    SearchScope,
+};
 
 /// DSH default limit (`defaultLimit`).
 pub const DEFAULT_LIMIT: i64 = 20;
 /// DSH default maximum limit (`maxLimit`).
 pub const MAX_LIMIT: i64 = 100;
+
+/// Messages backfilled per search while the embedding index builds.
+const INDEX_BATCH: i64 = 50;
 
 /// Contract fields accepted in `fields` (a bad name is a 400, not a 422).
 const CONTRACT_FIELDS: [&str; 6] = [
@@ -29,15 +37,25 @@ const INDEXED_FIELDS: [&str; 3] = ["prompt", "response", "tool-result"];
 
 pub struct SearchService {
     store: Arc<dyn SessionSearchStore>,
+    embedder: Arc<dyn Embedder>,
 }
 
 impl SearchService {
     #[must_use]
     pub fn new(store: Arc<dyn SessionSearchStore>) -> Self {
-        Self { store }
+        Self {
+            store,
+            embedder: default_embedder(),
+        }
     }
 
-    /// Run a session search over the live message table.
+    #[must_use]
+    pub fn with_embedder(store: Arc<dyn SessionSearchStore>, embedder: Arc<dyn Embedder>) -> Self {
+        Self { store, embedder }
+    }
+
+    /// Run a hybrid session search over the live message table plus the
+    /// embedding index.
     ///
     /// # Errors
     ///
@@ -119,22 +137,111 @@ impl SearchService {
         // Over-fetch only when post-filters can drop hits, so the page is full.
         let filtered = session_filter.is_some() || kind_filter.is_some();
         let fetch_limit = if filtered { MAX_LIMIT + 1 } else { limit + 1 };
-        let mut hits = self.store.search(user_id, q, fetch_limit).await?;
+
+        let mut lexical = self.store.search(user_id, q, fetch_limit).await?;
+
+        // Semantic retrieval is additive and best-effort; field-filtered
+        // searches stay purely lexical (a field list never admits `semantic`).
+        let mut semantic = Vec::new();
+        if kind_filter.is_none() {
+            semantic = self.semantic_hits(user_id, q, fetch_limit).await;
+        }
         if let Some(session_id) = session_filter {
-            hits.retain(|hit| hit.session_id == session_id);
+            lexical.retain(|hit| hit.session_id == session_id);
+            semantic.retain(|hit| hit.session_id == session_id);
         }
         if let Some(kinds) = kind_filter.as_ref() {
-            hits.retain(|hit| kinds.contains(&hit.kind.as_str()));
+            lexical.retain(|hit| kinds.contains(&hit.kind.as_str()));
         }
         let limit_usize = usize::try_from(limit).unwrap_or(usize::MAX);
-        let has_more = hits.len() > limit_usize;
-        hits.truncate(limit_usize);
+        let (hits, has_more) = merge_ranked(lexical, semantic, limit_usize);
+
+        let (complete, progress) = if kind_filter.is_some() {
+            (true, None)
+        } else {
+            self.coverage(user_id).await
+        };
         Ok(SearchResult {
             matches: hits.into_iter().map(|hit| to_match(hit, q)).collect(),
             has_more,
-            complete: true,
-            progress: None,
+            complete,
+            progress,
         })
+    }
+
+    /// Backfill the embedding index, then return semantic hits; never fails.
+    async fn semantic_hits(&self, user_id: uuid::Uuid, q: &str, limit: i64) -> Vec<SearchHit> {
+        let Some(embedding) = self.embed_query(q).await else {
+            return Vec::new();
+        };
+        self.backfill(user_id).await;
+        self.store
+            .search_semantic(user_id, &embedding, limit)
+            .await
+            .unwrap_or_default()
+    }
+
+    async fn embed_query(&self, q: &str) -> Option<Vec<f32>> {
+        let embedding = self
+            .embedder
+            .embed(&[q.to_string()])
+            .await
+            .ok()?
+            .into_iter()
+            .next()?;
+        (embedding.len() == EMBEDDING_DIM).then_some(embedding)
+    }
+
+    async fn backfill(&self, user_id: uuid::Uuid) {
+        let Ok(pending) = self.store.unembedded_messages(user_id, INDEX_BATCH).await else {
+            return;
+        };
+        if pending.is_empty() {
+            return;
+        }
+        let texts: Vec<String> = pending.iter().map(|m| m.content.clone()).collect();
+        let Ok(embeddings) = self.embedder.embed(&texts).await else {
+            return;
+        };
+        if embeddings.len() != texts.len() {
+            return;
+        }
+        let mut rows = Vec::with_capacity(pending.len());
+        for (message, embedding) in pending.into_iter().zip(embeddings) {
+            if embedding.len() != EMBEDDING_DIM {
+                continue;
+            }
+            rows.push(NewMessageEmbedding {
+                message_id: message.message_id,
+                chat_id: message.chat_id,
+                user_id: message.user_id,
+                kind: message.kind,
+                content: message.content,
+                model: DEFAULT_EMBED_MODEL.to_string(),
+                embedding,
+            });
+        }
+        if !rows.is_empty() {
+            let _ = self.store.index_embeddings(rows).await;
+        }
+    }
+
+    async fn coverage(&self, user_id: uuid::Uuid) -> (bool, Option<SearchProgress>) {
+        let (indexed, total) = self
+            .store
+            .embedding_coverage(user_id)
+            .await
+            .unwrap_or((0, 0));
+        let complete = indexed >= total;
+        let progress = if complete {
+            None
+        } else {
+            Some(SearchProgress {
+                state: "indexing".to_string(),
+                counts: Some(SearchProgressCounts { indexed, total }),
+            })
+        };
+        (complete, progress)
     }
 }
 

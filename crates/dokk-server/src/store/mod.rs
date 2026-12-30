@@ -53,7 +53,7 @@ pub use models::{ModelRecord, ModelStore};
 pub use pins::{PinRecord, PinStore};
 pub use prompts::{PromptHistoryRecord, PromptRecord, PromptStore};
 pub use realtime::{RealtimeHandle, SequenceAllocator};
-pub use search::{SearchHit, SessionSearchStore};
+pub use search::{MessageToEmbed, NewMessageEmbedding, SearchHit, SessionSearchStore};
 pub use session_events::{EventLogStore, SessionEventRecord};
 pub use sessions::{SessionRecord, SessionStore};
 pub use tools::{ToolServerPatch, ToolServerRecord, ToolServerStore};

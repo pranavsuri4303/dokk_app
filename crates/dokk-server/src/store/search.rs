@@ -1,9 +1,8 @@
-//! Session-search port (Wave 2).
+//! Session-search port (Wave 2): lexical full-text plus pgvector semantic.
 //!
-//! x-dokk-note: v1 `SessionSearchStore::search` is lexical only — a
-//! trigram-accelerated ILIKE over `messages.content` (`ix_messages_content_trgm`).
-//! Semantic pgvector retrieval over knowledge chunks is a later lane; hits
-//! therefore never carry `kind: "semantic"`.
+//! x-dokk-note: `search` is lexical (trigram-accelerated ILIKE over
+//! `messages.content`); `search_semantic` retrieves nearest `message_embeddings`
+//! rows for an embedded query. Semantic hits carry `kind: "semantic"`.
 
 #![allow(missing_docs, clippy::missing_errors_doc)]
 
@@ -18,22 +17,69 @@ pub struct SearchHit {
     pub session_id: Uuid,
     pub title: Option<String>,
     pub excerpt: String,
-    /// Matched field kind (`prompt` | `response` | `tool-result` in v1).
+    /// Matched field kind (`prompt` | `response` | `tool-result` | `semantic`).
     pub kind: String,
     pub score: f64,
+}
+
+/// A stored message that still needs an embedding (backfill input).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MessageToEmbed {
+    pub message_id: Uuid,
+    pub chat_id: Uuid,
+    pub user_id: Uuid,
+    pub kind: String,
+    pub content: String,
+}
+
+/// An embedded-message row to persist (backfill output).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewMessageEmbedding {
+    pub message_id: Uuid,
+    pub chat_id: Uuid,
+    pub user_id: Uuid,
+    pub kind: String,
+    pub content: String,
+    pub model: String,
+    pub embedding: Vec<f32>,
 }
 
 /// Server-side session search over stored message content.
 #[async_trait]
 pub trait SessionSearchStore: Send + Sync {
-    /// Best-first hits, one per session, at most `limit`.
+    /// Best-first lexical hits, one per session, at most `limit`.
     async fn search(
         &self,
         user_id: Uuid,
         query: &str,
         limit: i64,
     ) -> Result<Vec<SearchHit>, ServerError>;
+
+    /// Nearest embedded messages for `query_embedding` (`EMBEDDING_DIM` dims),
+    /// one hit per session, highest cosine score first, all `kind: "semantic"`.
+    async fn search_semantic(
+        &self,
+        user_id: Uuid,
+        query_embedding: &[f32],
+        limit: i64,
+    ) -> Result<Vec<SearchHit>, ServerError>;
+
+    /// Newest messages without an embedding, at most `limit`.
+    async fn unembedded_messages(
+        &self,
+        user_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<MessageToEmbed>, ServerError>;
+
+    /// Persist embeddings idempotently (skip already-embedded message ids).
+    async fn index_embeddings(&self, rows: Vec<NewMessageEmbedding>) -> Result<u64, ServerError>;
+
+    /// `(indexed, total)` embedding coverage for a user.
+    async fn embedding_coverage(&self, user_id: Uuid) -> Result<(i64, i64), ServerError>;
 }
+
+/// `kind` carried by pgvector semantic hits.
+pub(crate) const SEMANTIC_KIND: &str = "semantic";
 
 /// DSH default excerpt bound: 160 Unicode code points.
 pub(crate) const EXCERPT_CHARS: usize = 160;

@@ -67,6 +67,8 @@ pub mod prompts_pg;
 pub(crate) mod prompts_rows;
 pub mod realtime_mocks;
 pub mod search_mocks;
+#[cfg(test)]
+mod search_mocks_tests;
 pub mod search_pg;
 #[cfg(test)]
 mod search_pg_tests;

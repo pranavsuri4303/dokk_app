@@ -11,6 +11,7 @@ mod tests {
 
     use crate::error::ServerError;
     use crate::infra::search_mocks::{MockSearchMessage, MockSessionSearchStore};
+    use crate::knowledge::embedder::DeterministicEmbedder;
     use crate::store::{SearchHit, SessionSearchStore};
 
     use super::super::service::{highlight_spans, SearchService, DEFAULT_LIMIT, MAX_LIMIT};
@@ -27,7 +28,10 @@ mod tests {
     }
 
     fn service_with(messages: Vec<MockSearchMessage>) -> SearchService {
-        SearchService::new(Arc::new(MockSessionSearchStore::with_messages(messages)))
+        SearchService::with_embedder(
+            Arc::new(MockSessionSearchStore::with_messages(messages)),
+            Arc::new(DeterministicEmbedder),
+        )
     }
 
     fn query(q: &str) -> SearchQuery {
@@ -398,11 +402,40 @@ mod tests {
         ) -> Result<Vec<SearchHit>, ServerError> {
             Err(ServerError::Database("boom".into()))
         }
+
+        async fn search_semantic(
+            &self,
+            _user_id: Uuid,
+            _query_embedding: &[f32],
+            _limit: i64,
+        ) -> Result<Vec<SearchHit>, ServerError> {
+            Ok(Vec::new())
+        }
+
+        async fn unembedded_messages(
+            &self,
+            _user_id: Uuid,
+            _limit: i64,
+        ) -> Result<Vec<crate::store::MessageToEmbed>, ServerError> {
+            Ok(Vec::new())
+        }
+
+        async fn index_embeddings(
+            &self,
+            _rows: Vec<crate::store::NewMessageEmbedding>,
+        ) -> Result<u64, ServerError> {
+            Ok(0)
+        }
+
+        async fn embedding_coverage(&self, _user_id: Uuid) -> Result<(i64, i64), ServerError> {
+            Ok((0, 0))
+        }
     }
 
     #[tokio::test]
     async fn store_errors_propagate() {
-        let svc = SearchService::new(Arc::new(FailingStore));
+        let svc =
+            SearchService::with_embedder(Arc::new(FailingStore), Arc::new(DeterministicEmbedder));
         let err = svc.search(Uuid::nil(), query("needle")).await.unwrap_err();
         assert!(matches!(err, ServerError::Database(_)));
     }
@@ -410,8 +443,10 @@ mod tests {
     #[tokio::test]
     async fn http_search_requires_auth_and_only_returns_the_callers_sessions() {
         use crate::auth::flow_tests::{api_key, bearer_req, body_json, harness, send};
+        use crate::knowledge::embedder::{install_test_embedder, DeterministicEmbedder};
         use axum::http::StatusCode;
 
+        install_test_embedder(Arc::new(DeterministicEmbedder));
         let h = harness();
         let owner = Uuid::now_v7();
         let other = Uuid::now_v7();

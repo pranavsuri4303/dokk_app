@@ -5,8 +5,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::infra::search_pg::PgSessionSearchStore;
+use crate::knowledge::embedder::embed_text;
 use crate::require_db;
-use crate::store::SessionSearchStore;
+use crate::store::{NewMessageEmbedding, SessionSearchStore};
 
 async fn connect(url: &str) -> PgPool {
     crate::infra::migrated_test_pool(url).await
@@ -51,6 +52,30 @@ async fn insert_message(
     .execute(pool)
     .await
     .expect("insert test message");
+}
+
+async fn insert_message_id(
+    pool: &PgPool,
+    chat_id: Uuid,
+    user_id: Uuid,
+    role: &str,
+    content: Option<Value>,
+    created_at: DateTime<Utc>,
+) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO messages (id, chat_id, user_id, role, content, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6)",
+    )
+    .bind(id)
+    .bind(chat_id)
+    .bind(user_id)
+    .bind(role)
+    .bind(content)
+    .bind(created_at)
+    .execute(pool)
+    .await
+    .expect("insert test message");
+    id
 }
 
 #[tokio::test]
@@ -300,4 +325,119 @@ async fn pg_search_ignores_title_only_hits_and_bounds_excerpt() {
         hits[0].excerpt
     );
     assert!(hits[0].excerpt.contains(&token), "{}", hits[0].excerpt);
+}
+
+#[tokio::test]
+async fn pg_search_semantic_retrieves_nearest_embedding() {
+    let pool = connect(&require_db!()).await;
+    let uid = Uuid::now_v7();
+    crate::infra::insert_test_user(&pool, uid).await;
+
+    let pipeline_chat = Uuid::now_v7();
+    insert_chat(&pool, pipeline_chat, uid, Some("Pipeline"), Utc::now()).await;
+    let pipeline_msg = insert_message_id(
+        &pool,
+        pipeline_chat,
+        uid,
+        "user",
+        Some(json!("configure the deployment pipeline")),
+        Utc::now(),
+    )
+    .await;
+    let food_chat = Uuid::now_v7();
+    insert_chat(&pool, food_chat, uid, Some("Food"), Utc::now()).await;
+    let food_msg = insert_message_id(
+        &pool,
+        food_chat,
+        uid,
+        "user",
+        Some(json!("a recipe for chocolate cake")),
+        Utc::now(),
+    )
+    .await;
+
+    let store = PgSessionSearchStore::new(pool);
+    let embedded = store
+        .index_embeddings(vec![
+            NewMessageEmbedding {
+                message_id: pipeline_msg,
+                chat_id: pipeline_chat,
+                user_id: uid,
+                kind: "prompt".into(),
+                content: "configure the deployment pipeline".into(),
+                model: "all-minilm".into(),
+                embedding: embed_text("configure the deployment pipeline"),
+            },
+            NewMessageEmbedding {
+                message_id: food_msg,
+                chat_id: food_chat,
+                user_id: uid,
+                kind: "prompt".into(),
+                content: "a recipe for chocolate cake".into(),
+                model: "all-minilm".into(),
+                embedding: embed_text("a recipe for chocolate cake"),
+            },
+        ])
+        .await
+        .unwrap();
+    assert_eq!(embedded, 2);
+
+    let hits = store
+        .search_semantic(uid, &embed_text("deploy the pipeline"), 10)
+        .await
+        .unwrap();
+    assert!(!hits.is_empty());
+    assert_eq!(hits[0].session_id, pipeline_chat);
+    assert_eq!(hits[0].kind, "semantic");
+    assert!((0.0..=1.0).contains(&hits[0].score));
+    assert_eq!(hits[0].title.as_deref(), Some("Pipeline"));
+    assert!(hits[0].excerpt.contains("deployment"));
+}
+
+#[tokio::test]
+async fn pg_search_backfill_tracks_coverage_and_skips_indexed() {
+    let pool = connect(&require_db!()).await;
+    let uid = Uuid::now_v7();
+    crate::infra::insert_test_user(&pool, uid).await;
+    let chat = Uuid::now_v7();
+    insert_chat(&pool, chat, uid, None, Utc::now()).await;
+    let base = Utc::now() - Duration::minutes(1);
+    insert_message_id(&pool, chat, uid, "user", Some(json!("hello world")), base).await;
+    insert_message_id(
+        &pool,
+        chat,
+        uid,
+        "assistant",
+        Some(json!("hi there")),
+        base + Duration::seconds(1),
+    )
+    .await;
+
+    let store = PgSessionSearchStore::new(pool);
+    let (indexed, total) = store.embedding_coverage(uid).await.unwrap();
+    assert_eq!((indexed, total), (0, 2));
+
+    let pending = store.unembedded_messages(uid, 10).await.unwrap();
+    assert_eq!(pending.len(), 2);
+    assert_eq!(pending[0].kind, "response");
+    assert_eq!(pending[1].kind, "prompt");
+
+    let rows = pending
+        .into_iter()
+        .map(|m| NewMessageEmbedding {
+            message_id: m.message_id,
+            chat_id: m.chat_id,
+            user_id: m.user_id,
+            kind: m.kind,
+            content: m.content.clone(),
+            model: "all-minilm".into(),
+            embedding: embed_text(&m.content),
+        })
+        .collect();
+    let n = store.index_embeddings(rows).await.unwrap();
+    assert_eq!(n, 2);
+
+    let (indexed, total) = store.embedding_coverage(uid).await.unwrap();
+    assert_eq!((indexed, total), (2, 2));
+    assert!(store.unembedded_messages(uid, 10).await.unwrap().is_empty());
 }
