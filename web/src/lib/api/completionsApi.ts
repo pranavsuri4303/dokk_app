@@ -10,6 +10,8 @@ export interface CompletionInput {
     chatId: string | null;
     /** Live socket.io connection id (sid) — null when no socket is connected. */
     sessionId: string | null;
+    /** Dokk-native per-turn permission mode (defaults to "supervised"). */
+    permissionMode: string;
 }
 
 /**
@@ -30,6 +32,7 @@ export function buildCompletionBody(
     if (input.chatId) body.chat_id = input.chatId;
     else body.parent_id = null;
     if (input.sessionId) body.session_id = input.sessionId;
+    body.permission_mode = input.permissionMode;
     return body;
 }
 

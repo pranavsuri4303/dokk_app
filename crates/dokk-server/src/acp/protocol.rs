@@ -86,6 +86,10 @@ pub struct PermissionRequest {
     pub title: String,
     pub command: String,
     pub tool_call_id: Option<String>,
+    /// `subject.type` ("command" | "`tool_call`" | …).
+    pub subject_type: String,
+    /// `subject.toolCall.kind` (edit | delete | move | execute | …).
+    pub tool_kind: Option<String>,
     /// (optionId, kind) pairs as offered by the agent.
     pub options: Vec<(String, String)>,
 }
@@ -100,6 +104,8 @@ pub fn parse_permission(msg: &Value) -> Option<PermissionRequest> {
         .as_str()
         .map_or_else(|| title.clone(), String::from);
     let tool_call_id = subject["toolCallId"].as_str().map(String::from);
+    let subject_type = subject["type"].as_str().unwrap_or("command").to_string();
+    let tool_kind = subject["toolCall"]["kind"].as_str().map(String::from);
     let options = params["options"]
         .as_array()
         .map(|arr| {
@@ -117,6 +123,8 @@ pub fn parse_permission(msg: &Value) -> Option<PermissionRequest> {
         title,
         command,
         tool_call_id,
+        subject_type,
+        tool_kind,
         options,
     })
 }

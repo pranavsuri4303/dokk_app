@@ -31,6 +31,32 @@ pub struct AcpTurnOutcome {
     pub finish_reason: Option<String>,
 }
 
+/// Per-thread permission mode (T3 Code semantics, Dokk defaults to Supervised).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PermissionMode {
+    /// Ask on every non-read action.
+    Supervised,
+    /// Auto-allow in-workspace edit/delete/move; ask on commands and everything else.
+    AutoAcceptEdits,
+    /// Auto-allow (provider's own review decides).
+    Auto,
+    /// Auto-allow commands and edits without prompts.
+    FullAccess,
+}
+
+impl PermissionMode {
+    /// Resolve from an optional wire string; `None`/unknown → [`Self::Supervised`].
+    #[must_use]
+    pub fn resolve(value: Option<&str>) -> Self {
+        match value {
+            Some("auto-accept-edits") => Self::AutoAcceptEdits,
+            Some("auto") => Self::Auto,
+            Some("full-access") => Self::FullAccess,
+            _ => Self::Supervised,
+        }
+    }
+}
+
 /// Run one ACP session for a single prompt. Streams text deltas to `tx` (SSE)
 /// and `emit` (realtime), emits tool events, and answers permission requests
 /// through the durable approval service.
@@ -43,6 +69,7 @@ pub async fn run_acp_session(
     user_query: &str,
     user_id: Uuid,
     session_id: Uuid,
+    mode: PermissionMode,
     tx: Option<&tokio::sync::mpsc::UnboundedSender<Delta>>,
     emit: Option<&RealtimeEmit>,
     approvals: &ApprovalService,
@@ -163,7 +190,7 @@ pub async fn run_acp_session(
             },
             "session/request_permission" => {
                 let outcome =
-                    handle_permission(&msg, approvals, user_id, session_id, events).await?;
+                    handle_permission(&msg, mode, approvals, user_id, session_id, events).await?;
                 proc.send(&outcome).await.map_err(|e| e.to_string())?;
             }
             _ => {}
@@ -187,6 +214,7 @@ pub async fn run_acp_session(
 
 async fn handle_permission(
     msg: &Value,
+    mode: PermissionMode,
     approvals: &ApprovalService,
     user_id: Uuid,
     session_id: Uuid,
@@ -198,6 +226,29 @@ async fn handle_permission(
             json!({ "outcome": { "outcome": "cancelled" } }),
         ));
     };
+
+    // Auto-approve per the thread mode (fail closed: unknown kinds still ask).
+    let auto_allow = match mode {
+        PermissionMode::Auto | PermissionMode::FullAccess => true,
+        PermissionMode::AutoAcceptEdits => {
+            req.subject_type == "tool_call"
+                && matches!(req.tool_kind.as_deref(), Some("edit" | "delete" | "move"))
+        }
+        PermissionMode::Supervised => false,
+    };
+    if auto_allow {
+        let _ = events
+            .append_event(
+                session_id,
+                "approval/decided",
+                json!({ "auto": true, "status": "allowed", "tool": req.title }),
+            )
+            .await;
+        return Ok(protocol::response(
+            &req.id,
+            selected_outcome(&req.options, "allow_once"),
+        ));
+    }
 
     let record = approvals
         .request(

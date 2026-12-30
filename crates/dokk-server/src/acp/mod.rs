@@ -6,4 +6,4 @@ pub mod protocol;
 pub mod runtime;
 pub mod transport;
 
-pub use runtime::{run_acp_session, AcpAgent, AcpTurnOutcome};
+pub use runtime::{run_acp_session, AcpAgent, AcpTurnOutcome, PermissionMode};

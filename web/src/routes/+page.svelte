@@ -61,6 +61,8 @@
       modelsLoading={chat.modelsLoading}
       modelsError={chat.modelsError}
       onmodelchange={(id) => (chat.selectedModelId = id)}
+      permissionMode={chat.permissionMode}
+      onpermissionmodechange={(mode) => (chat.permissionMode = mode)}
       onsend={(text) => chat.send(text)}
       onstop={() => chat.stop()}
       onretry={() => void chat.retryOpen()}

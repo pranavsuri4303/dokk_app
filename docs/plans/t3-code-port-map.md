@@ -27,7 +27,7 @@ Auto-accept edits / Auto / Full access).
 | 2 | Local ACP command (executable + literal args + display name, no shell) | `connections` kind `acp` + `config{command,args,display_name}` | **Adapt — P0** | Landed (Wave 3) |
 | 3 | ACP Registry catalog + SHA-256 installer | future providers domain | **Skip → later — P2** | — |
 | 4 | `session/request_permission` → durable approval (hold request, options, native id) | `approvals` + `acp` bridge | **Adapt — P0** | Landed (Wave 3) |
-| 5 | Per-thread permission modes (Supervised / Auto-accept edits / Auto / Full access) | thread meta + approvals policy | **Adapt — P0** | Wave 4 |
+| 5 | Per-thread permission modes (Supervised / Auto-accept edits / Auto / Full access) | thread meta + approvals policy | **Adapt — P0** | Landed (Wave 4, request-scoped) |
 | 6 | Provider → model → options picker (ACP `configOptions`, custom models, defaults) | `models` + web/Apple picker | **Adapt — P0** | Wave 4 |
 | 7 | Thread view, sidebar/project grouping, Working/status sections | web `Sidebar`/`chatList` | **Port — P1** | Wave 4 |
 | 8 | Composer queue/steer, cancel ordering | web `Composer` + server loop | **Adapt — P1** | Wave 4 |

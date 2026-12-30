@@ -151,14 +151,16 @@ test('buildCompletionBody enforces the rule-3 quad and never fabricates session_
     messages,
     assistantMessageId: 'assistant-1',
     chatId: null,
-    sessionId: null
+    sessionId: null,
+    permissionMode: 'supervised'
   });
   expect(newChat).toEqual({
     model: 'm1',
     messages,
     id: 'assistant-1',
     stream: true,
-    parent_id: null
+    parent_id: null,
+    permission_mode: 'supervised'
   });
   expect('chat_id' in newChat).toBe(false);
   expect('session_id' in newChat).toBe(false);
@@ -168,7 +170,8 @@ test('buildCompletionBody enforces the rule-3 quad and never fabricates session_
     messages,
     assistantMessageId: 'assistant-2',
     chatId: 'chat-1',
-    sessionId: 'sid-abc'
+    sessionId: 'sid-abc',
+    permissionMode: 'auto'
   });
   expect(existing).toEqual({
     model: 'm1',
@@ -176,7 +179,8 @@ test('buildCompletionBody enforces the rule-3 quad and never fabricates session_
     id: 'assistant-2',
     stream: true,
     chat_id: 'chat-1',
-    session_id: 'sid-abc'
+    session_id: 'sid-abc',
+    permission_mode: 'auto'
   });
   expect('parent_id' in existing).toBe(false);
 
@@ -185,7 +189,8 @@ test('buildCompletionBody enforces the rule-3 quad and never fabricates session_
     messages,
     assistantMessageId: 'assistant-3',
     chatId: 'chat-1',
-    sessionId: null
+    sessionId: null,
+    permissionMode: 'supervised'
   });
   expect('session_id' in noSocket).toBe(false);
 });

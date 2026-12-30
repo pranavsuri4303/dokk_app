@@ -35,6 +35,10 @@ pub struct CompletionRequest {
     pub session_id: Option<String>,
     #[serde(default)]
     pub stream: bool,
+    /// Dokk-native per-turn permission mode: `supervised` | `auto-accept-edits`
+    /// | `auto` | `full-access`. Defaults to `supervised`.
+    #[serde(default)]
+    pub permission_mode: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,6 +88,7 @@ pub async fn chat_completions(
 
     // ACP agent backend: session-oriented, separate from the provider loop.
     if let Some(agent) = acp_agent_for_model(&model) {
+        let mode = crate::acp::PermissionMode::resolve(body.permission_mode.as_deref());
         if do_stream {
             return Ok(spawn_acp_stream(
                 state,
@@ -92,6 +97,7 @@ pub async fn chat_completions(
                 model_id,
                 ctx,
                 agent,
+                mode,
                 approvals,
                 events,
                 user_query,
@@ -104,6 +110,7 @@ pub async fn chat_completions(
             &user_query,
             auth.user_id,
             ctx.chat_id,
+            mode,
             None,
             None,
             &approvals,

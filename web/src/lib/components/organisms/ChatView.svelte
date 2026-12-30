@@ -23,13 +23,15 @@
     modelsError = null,
     approvals = [],
     decidingApprovalId = null,
+    permissionMode = 'supervised',
     onmodelchange,
     onsend,
     onstop,
     onretry,
     onretrymodels,
     onapprove,
-    onreject
+    onreject,
+    onpermissionmodechange
   }: {
     title: string;
     messages: AppMessage[];
@@ -42,6 +44,7 @@
     modelsError?: string | null;
     approvals?: ApprovalView[];
     decidingApprovalId?: string | null;
+    permissionMode?: string;
     onmodelchange: (id: string) => void;
     onsend: (text: string) => void;
     onstop: () => void;
@@ -49,6 +52,7 @@
     onretrymodels?: () => void;
     onapprove?: (id: string) => void;
     onreject?: (id: string) => void;
+    onpermissionmodechange?: (mode: string) => void;
   } = $props();
 
   let scrollContainer: HTMLDivElement | undefined = $state();
@@ -84,29 +88,50 @@
       label: model.name || model.id
     }))
   );
+
+  const modeOptions = [
+    { value: 'supervised', label: 'Supervised' },
+    { value: 'auto-accept-edits', label: 'Auto-accept edits' },
+    { value: 'auto', label: 'Auto' },
+    { value: 'full-access', label: 'Full access' }
+  ];
 </script>
 
 <section class="dokk-chat" aria-labelledby="dokk-chat-title">
   <header class="dokk-chat__header">
     <h1 id="dokk-chat-title" class="dokk-chat__title">{title || 'New chat'}</h1>
-    <div class="dokk-chat__model">
-      {#if modelsError}
-        <span class="dokk-chat__model-error" role="alert">Models unavailable</span>
-        {#if onretrymodels}
-          <Button variant="ghost" size="sm" onclick={onretrymodels}>Retry</Button>
+    <div class="dokk-chat__controls">
+      <div class="dokk-chat__model">
+        {#if modelsError}
+          <span class="dokk-chat__model-error" role="alert">Models unavailable</span>
+          {#if onretrymodels}
+            <Button variant="ghost" size="sm" onclick={onretrymodels}>Retry</Button>
+          {/if}
+        {:else if modelsLoading && models.length === 0}
+          <Spinner size="sm" />
+          <span class="sr-only">Loading models</span>
+        {:else}
+          <Select
+            value={selectedModelId}
+            options={modelOptions}
+            placeholder="Model"
+            disabled={streaming || models.length === 0}
+            ariaLabel="Model"
+            onchange={onmodelchange}
+          />
         {/if}
-      {:else if modelsLoading && models.length === 0}
-        <Spinner size="sm" />
-        <span class="sr-only">Loading models</span>
-      {:else}
-        <Select
-          value={selectedModelId}
-          options={modelOptions}
-          placeholder="Model"
-          disabled={streaming || models.length === 0}
-          ariaLabel="Model"
-          onchange={onmodelchange}
-        />
+      </div>
+      {#if onpermissionmodechange}
+        <div class="dokk-chat__mode">
+          <Select
+            value={permissionMode}
+            options={modeOptions}
+            placeholder="Mode"
+            disabled={streaming}
+            ariaLabel="Permission mode"
+            onchange={onpermissionmodechange}
+          />
+        </div>
       {/if}
     </div>
   </header>
@@ -208,7 +233,15 @@
     color: var(--dokk-semantic-onSurface);
   }
 
-  .dokk-chat__model {
+  .dokk-chat__controls {
+    display: flex;
+    align-items: center;
+    gap: var(--dokk-spacing-sm);
+    flex-shrink: 0;
+  }
+
+  .dokk-chat__model,
+  .dokk-chat__mode {
     display: flex;
     align-items: center;
     gap: var(--dokk-spacing-sm);

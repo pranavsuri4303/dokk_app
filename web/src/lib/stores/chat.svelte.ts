@@ -35,6 +35,7 @@ class ChatStore {
     streaming = $state(false);
     models = $state<ModelSummary[]>([]);
     selectedModelId = $state("");
+    permissionMode = $state("supervised");
     modelsLoading = $state(false);
     modelsError = $state<string | null>(null);
 
@@ -133,6 +134,7 @@ class ChatStore {
         this.error = null;
         this.models = [];
         this.selectedModelId = "";
+        this.permissionMode = "supervised";
         this.modelsLoading = false;
         this.modelsError = null;
     }
@@ -236,6 +238,7 @@ class ChatStore {
             assistantMessageId: assistantId,
             chatId,
             sessionId: socketSid,
+            permissionMode: this.permissionMode,
         });
         const useSocket = socketSid !== null;
         try {

@@ -40,7 +40,7 @@ Server-side surfaces only; client/FFI/UI layers have not started.
 |---|---|---|---|---|---|---|---|
 | agent | ✅ | ✅ loop/tools/RAG + session-event log | -- | -- | -- | -- | -- |
 | approvals | ✅ | ✅ durable request/decide/cancel + realtime notices | -- | -- | -- | -- | ✅ approval card + decide |
-| acp | partial | ✅ ACP connector + demo agent + approval bridge (v2; v1 fallback, real-agent quirks, registry, worktrees deferred) | -- | -- | -- | -- | ✅ tool-call + approval surface |
+| acp | partial | ✅ ACP connector + demo agent + approval bridge + permission modes (v2; v1 fallback, real-agent quirks, registry, worktrees deferred) | -- | -- | -- | -- | ✅ tool-call + approval surface + mode selector |
 | mcp | ✅ | partial — registry/status; live client + tool discovery pending | -- | -- | -- | -- | -- |
 | workspaces | ✅ | partial — CRUD/resources; session listing empty until association | -- | -- | -- | -- | -- |
 | search | ✅ | partial — lexical trigram FTS; pgvector semantic pending | -- | -- | -- | -- | -- |
