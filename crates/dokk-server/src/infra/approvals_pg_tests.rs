@@ -64,7 +64,10 @@ async fn pg_approval_create_get_roundtrip_and_null_optionals() {
     assert_eq!(created.status, "pending");
     assert!(created.decided_at.is_none());
     assert!(created.decided_by.is_none());
-    assert_eq!(created.expires_at, rec.expires_at);
+    assert_eq!(
+        created.expires_at.map(|t| t.timestamp_micros()),
+        rec.expires_at.map(|t| t.timestamp_micros())
+    );
     assert_eq!(
         created.created_at.timestamp_micros(),
         rec.created_at.timestamp_micros()
@@ -163,7 +166,10 @@ async fn pg_approval_decide_is_single_use() {
         decided.created_at.timestamp_micros(),
         rec.created_at.timestamp_micros()
     );
-    assert_eq!(decided.expires_at, rec.expires_at);
+    assert_eq!(
+        decided.expires_at.map(|t| t.timestamp_micros()),
+        rec.expires_at.map(|t| t.timestamp_micros())
+    );
     assert_eq!(decided.tool_name, rec.tool_name);
     assert_eq!(decided.state_token.as_deref(), rec.state_token.as_deref());
 

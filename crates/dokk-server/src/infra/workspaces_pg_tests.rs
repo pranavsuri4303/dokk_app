@@ -329,13 +329,14 @@ async fn pg_workspace_sessions_attach_prepend_conflict_detach_and_order() {
     let s2 = insert_chat(&pool, owner, base - Duration::seconds(5)).await;
 
     assert!(store.list_session_ids(ws_a.id).await.unwrap().is_empty());
+    let before_attach = store.get(ws_a.id, owner).await.unwrap().unwrap().0;
     assert_eq!(
         store.attach_session(ws_a.id, s1).await.unwrap(),
         SessionAttachOutcome::Attached
     );
     let after_first = store.get(ws_a.id, owner).await.unwrap().unwrap().0;
     assert!(
-        after_first.updated_at > ws_a.updated_at,
+        after_first.updated_at > before_attach.updated_at,
         "a real attach advances the workspace updated_at"
     );
     assert_eq!(
@@ -376,8 +377,9 @@ async fn pg_workspace_sessions_attach_prepend_conflict_detach_and_order() {
             .unwrap()
             .unwrap()
             .0
-            .updated_at,
-        ws_b.updated_at,
+            .updated_at
+            .timestamp_micros(),
+        ws_b.updated_at.timestamp_micros(),
         "a refused attach writes nothing"
     );
 
