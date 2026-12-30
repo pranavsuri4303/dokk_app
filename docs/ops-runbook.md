@@ -1,6 +1,6 @@
 # dokk-server ops runbook
 
-> Automation plan: [`plans/release-ops-2026-12-30.md`](plans/release-ops-2026-12-30.md) (R3 server deploy helper/layout, R4 web/domain, backups, service users). Manual steps below remain the fallback/first-run reference.
+> Automation plan: [`plans/release-ops-2026-12-30.md`](plans/release-ops-2026-12-30.md) (R3 server deploy helper/layout, R4 web/domain, backups, service users). Manual steps below remain the fallback/first-run reference. **Current exposure is tailnet-only** (`tailscale serve`); public Cloudflare/`dokk.pranav-suri.com` deferred. Production deploy uses a `production` environment with operator reviewer; R1/R2 (version gate + tag build/publish) landed 2026-12-30.
 
 Plan: `docs/plans/stability-machinery-2026-12-25.md` P2.5, P5.1–P5.3. Every
 production step needs the operator's explicit OK. Nothing here has been run

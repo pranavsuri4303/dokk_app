@@ -207,3 +207,14 @@ after U1/U2 stubs exist; integrator wires + merges each wave.
 - Gates: `make check`; server lanes `make test-db` + `server-smoke`; web
   `make web-check` (build/check/lint/computed-styles/axe/Playwright).
 - Operator-approved merge checkpoint; beta tag after W-0.
+
+## 11. Decisions resolved (2026-12-30)
+
+| # | Resolution |
+|---|---|
+| P1 | **W-A engines first**, then UI batch C1 (as recommended). |
+| P2 | Support **as many ACP agents as possible**: ACP registry + local-command entries for Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, plus any ACP command. Operator installs/authenticates agents; no credentials in repo; bundled demo agent stays the offline fallback. |
+| P3 | Deps approved: **Sparkle** (macOS updates) + **markdown renderer**; `xterm.js` deferred to the terminal slice. |
+| P4 | Settings = modal shell + sections (DSH/T3 pattern), deep-linkable. |
+| P5 | Apple parity after W-D web remote/surfaces. |
+| P6 | Adopt 8-lane cap + flash for UI; track per-wave in the journal. |

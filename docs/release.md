@@ -37,3 +37,26 @@ test suite.
 - Platform matrix grows with the native-everywhere scope (Windows/Linux/
   Android): each new platform adds one parallel job to `scripts/release.sh`
   and one required entry in the manifest — no procedure change.
+## Automation (2026-12-30)
+
+- **Versioning**: `scripts/version.py {current,check,set,release,verify-tag,notes}`
+  syncs `Cargo.toml`, `web/package.json` + `package-lock.json`, and Apple
+  `project*.yml` + committed `project.pbxproj` files. `make version-check` is in
+  `make check-linux`.
+- **Cut a release**: `python3 scripts/version.py release X.Y.Z` (updates versions
+  + moves CHANGELOG `[Unreleased]` under `## [X.Y.Z] - date`) → commit
+  `chore(release): vX.Y.Z` → merge to `main` → `git tag -s vX.Y.Z` → push tag.
+  `-beta.N` tags are marked prerelease.
+- **Tag workflow** (`.github/workflows/release.yml`): verify tag == sources +
+  changelog + tag is on main + `make check-linux` → build Linux server/CLI
+  (`scripts/release/linux.sh`) and web (`scripts/release/web.sh`) → publish
+  GitHub Release with `manifest.json` + `SHA256SUMS`
+  (`scripts/release/manifest.py`). Deploy jobs are R3/R4 (plan:
+  `plans/release-ops-2026-12-30.md`); no public domain yet.
+- **Apple = local**: `make ffi` → open `apple/DokkApple.xcworkspace` → run
+  `DokkMac` or `DokkiOS`; login uses browser PKCE and defaults to the tailnet
+  server URL (`https://rocket-server.falcon-lydian.ts.net:8443`). `make app`,
+  `make ios-sim`, and `make release` produce local artifacts. No hosted macOS
+  runner / TestFlight / notarization automation yet (decisions D3–D5).
+- **Access**: tailnet-only for now (`tailscale serve`); Cloudflare Tunnel +
+  `dokk.pranav-suri.com` are the approved future public path.

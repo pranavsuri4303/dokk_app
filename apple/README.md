@@ -13,6 +13,18 @@ The UI talks to the Rust core through `DokkBridgeProtocol`. Apps construct
 `DokkCoreBridge`. `MockDokkBridge` is for tests and gallery fixtures. UniFFI
 bindings come from `make ffi` into gitignored `Binaries/` + `Bindings/`.
 
+## Run in Xcode & sign in (current flow)
+
+No TestFlight/hosted runner: build locally on the MacBook.
+
+1. `make ffi` (generates Bindings/ + Binaries/), then open `apple/DokkApple.xcworkspace`.
+2. Pick `DokkMac` (My Mac) or `DokkiOS` (iPhone simulator) and Run.
+3. Sign-in shows a **Server URL** field, defaulting to the tailnet server
+   (`https://rocket-server.falcon-lydian.ts.net:8443`). Keep it or change it to
+   your tailnet host.
+4. **Sign In with Browser** opens the PKCE approval page; approve there and the
+   app lands signed in. Signing is ad-hoc (`-`) for local runs.
+
 ## Xcode projects (dev surface)
 
 ```sh

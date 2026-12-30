@@ -128,6 +128,11 @@ environment.
 
 ### 5.2 Web + `dokk.pranav-suri.com`
 
+**Current (2026-12-30): tailnet-only.** Use Caddy on loopback +
+`tailscale serve --bg --https=8443 http://127.0.0.1:8081`; Cloudflare DNS/
+Tunnel + public `dokk.pranav-suri.com` are approved as the future public path
+but deferred. Everything below stays the target for public launch.
+
 Recommended single-origin topology:
 
 ```
@@ -304,3 +309,22 @@ Files to add: `scripts/version.py`, `scripts/bootstrap-secrets.sh`,
 | D6 | Runner placement | Linux stays self-hosted on rocket-server; Apple on GitHub-hosted macOS runner (or dedicated Mac runner user) — decide by cost/Xcode 26 availability |
 | D7 | Production deploy policy | beta auto; stable auto after trust, or required reviewer env initially (recommended) |
 | D8 | Public signup + off-host backups | keep signup closed after first admin; backup to second location (rclone/Back2 or rsync over Tailscale) — pick one |
+
+## 11. Decisions resolved (2026-12-30)
+
+| # | Resolution |
+|---|---|
+| D1 | Cloudflare DNS + Tunnel approved as the **future** public path; **deferred** — access is **tailnet-only** now via `tailscale serve`. No public `dokk.pranav-suri.com` yet. |
+| D2 | No `pranav-suri.com` link yet; add at public launch. |
+| D3 | Keep `app.dokk.mac` / `app.dokk.ios`. Apple flow = **open Xcode on the MacBook and run**; browser PKCE login against the tailnet server (`https://rocket-server.falcon-lydian.ts.net:8443` is the app default). No TestFlight/App Store automation now. |
+| D4 | No hosted/self-hosted macOS CI runner; Apple builds are local on the operator's MacBook. Sparkle approved for later; notarization/App Store signing deferred. |
+| D5 | TestFlight / App Store submission deferred. |
+| D6 | Linux stays on the existing self-hosted runner; Apple local. |
+| D7 | Production deploy uses the `production` GitHub environment with required reviewer (operator) first; beta auto. Deploy jobs land with R3/R4 after host provisioning. |
+| D8 | Signup stays closed after the first admin; tailnet-only; off-host backup target TBD (local daily + pre-deploy dumps now). |
+
+**Landed now:** R1 (`scripts/version.py`, `make version-check`) + R2
+(`.github/workflows/release.yml`, `scripts/release/{linux,web,manifest.py}`,
+tag-driven build/publish, no deploy). **Next:** R3 server deploy helper +
+provisioning + backups; R4-tailnet Caddy + `tailscale serve` + web deploy; Apple
+stays local Xcode. Deps approved: Sparkle + markdown renderer; xterm.js later.
