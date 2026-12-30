@@ -8,6 +8,24 @@ WAL size and session rows move while the live service runs.
 Observer: Grok Build session on Mac `pranav` (macOS 26.5.2, Tailscale
 `100.126.109.23`). Production was **not** stopped, copied, or modified.
 
+## Live owned-server cutover (2026-12-30)
+
+The owned Dokk server replaced Open WebUI on the tailnet URL. Observed from the
+Mac and over SSH after deploy (secrets omitted):
+
+| Piece | Live state |
+|---|---|
+| `dokk-server.service` | active + enabled; `/opt/dokk/current` → `/opt/dokk/releases/72e3a98` (built on-host from `main`); `127.0.0.1:18080` |
+| Tailnet exposure | `tailscale serve --https=8443` → `http://127.0.0.1:18080`; `https://rocket-server.falcon-lydian.ts.net:8443/health` → `{"status":"ok"}` |
+| Open WebUI | `open-webui.service` disabled + stopped (code/data kept at `/home/pranav/open-webui` for rollback) |
+| Secrets | 1Password `Dokk/rocket-server-dokk-server` (`DOKK_DATABASE_URL`, `DOKK_JWT_SECRET`, `DOKK_BIND`) is the source of truth; `/etc/dokk` is `0711 root:root`, `/etc/dokk/dokk.env` `0600 root:root` seeded from that item; `/etc/dokk/ci.env` is absent (CI loads its DB/JWT from 1Password `rocket-server-ci-runner`) |
+| Postgres | 18.7 on `127.0.0.1:5432`; roles/dbs `dokk`, `dokk_ci`, `dokk_smoke`, `dokk_drill` (+ `vector`); `crates/dokk-server/deployed-migration` = `0009` |
+| Deploy service account | Linux user `dokk-deploy` + runner `dokk-deploy` (online, label `dokk-deploy`); sudoers: `dokk-deploy ALL=(root) NOPASSWD: /usr/local/sbin/dokk-deploy` only; `/usr/local/sbin/dokk-deploy` + `/usr/local/sbin/dokk-backup`; `dokk-backup.timer` enabled; pre-deploy dump `/var/backups/dokk/pre-deploy-20261230T225830Z.dump` |
+| CI runner | `github-actions-runner-dokk.service` running as `gha-dokk` (labels `self-hosted, linux, dokk`); CI jobs load secrets from 1Password via `OP_SERVICE_ACCOUNT_TOKEN` |
+| Web UI | not yet published on `:8443` (server is API-only; `GET /` → 404) — Caddy + `/srv/dokk/web/current` static deploy is the remaining R4-tailnet piece |
+| GitHub environment | `production` exists but required-reviewer protection was rejected by GitHub ("billing plan does not support") — deploy runs on stable tags without a GitHub approval gate until the plan changes |
+| First admin | fresh `dokk` DB has no users; signup is open until the first account (operator signs up in the app, then signup closes) |
+
 ## Access verification
 
 | Path | Result |

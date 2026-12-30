@@ -3,8 +3,35 @@
 > Automation plan: [`plans/release-ops-2026-12-30.md`](plans/release-ops-2026-12-30.md) (R3 server deploy helper/layout, R4 web/domain, backups, service users). Manual steps below remain the fallback/first-run reference. **Current exposure is tailnet-only** (`tailscale serve`); public Cloudflare/`dokk.pranav-suri.com` deferred. Production deploy uses a `production` environment with operator reviewer; R1/R2 (version gate + tag build/publish) landed 2026-12-30.
 
 Plan: `docs/plans/stability-machinery-2026-12-25.md` P2.5, P5.1–P5.3. Every
-production step needs the operator's explicit OK. Nothing here has been run
-against a production host yet.
+production step needs the operator's explicit OK.
+
+## Live state (2026-12-30)
+
+- Provisioned and cut over on rocket-server: `dokk-server` active + enabled at
+  `/opt/dokk/current` → `/opt/dokk/releases/72e3a98`, bound to `127.0.0.1:18080`;
+  `tailscale serve --https=8443` → `http://127.0.0.1:18080`;
+  `https://rocket-server.falcon-lydian.ts.net:8443/health` → `{"status":"ok"}`.
+- Open WebUI is **disabled + stopped** (kept for rollback; rollback steps in
+  `deploy/README.md`).
+- `/etc/dokk/dokk.env` (`0600 root:root`) was seeded from 1Password item
+  `Dokk/rocket-server-dokk-server`; `/etc/dokk` is `0711 root:root` so the
+  DynamicUser server can stat it. `/etc/dokk/ci.env` is absent by design now —
+  CI loads its DB/JWT from 1Password (`OP_SERVICE_ACCOUNT_TOKEN` secret).
+- Deploy service account is live: Linux user `dokk-deploy` runs runner
+  `dokk-deploy` (label `dokk-deploy`), whose only sudo rule is
+  `NOPASSWD: /usr/local/sbin/dokk-deploy`. The existing CI runner stays on
+  `gha-dokk` (labels `self-hosted, linux, dokk`).
+- GitHub's plan rejected required-reviewer protection on the `production`
+  environment ("billing plan does not support"), so stable-tag deploys are not
+  GitHub-gated yet; tag protection + operator-controlled releases are the gate.
+- Remaining R4-tailnet piece: publish the web SPA (Caddy on loopback + static
+  `/srv/dokk/web/current` + proxy `/api /auth /ws` to `:18080`), then point
+  `:8443` at Caddy. Today `:8443/` returns 404 (API-only); Apple/CLI clients
+  work against the API.
+- First admin: the fresh `dokk` database has no users; sign up once in the app
+  (signup closes after the first admin).
+- `crates/dokk-server/deployed-migration` is `0009` (migration-safety gate now
+  enforces expand-only migrations after 0009).
 
 Migrations run when the binary boots (`sqlx::migrate!`); there is no separate
 migrate command. A backup is one `pg_dump` custom-format archive: schema,

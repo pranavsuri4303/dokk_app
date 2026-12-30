@@ -357,3 +357,31 @@ self-hosted runner; create the `production` GitHub environment with the operator
 as required reviewer; run a staging deploy + health + rollback drill. No public
 `dokk.pranav-suri.com`, Caddy, cloudflared, or DNS (tailnet-only; decisions
 D1–D2).
+
+
+## 13. Live cutover — 2026-12-30
+
+Executed over SSH with one operator sudo TTY (the deploy path itself uses the
+`dokk-deploy` service account + narrow sudoers):
+
+- Host provisioned from `scripts/provision-linux-host.sh` (idempotent; users
+  `dokk`/`dokk-deploy`/`dokk-ci`, dirs, Postgres roles/dbs + `vector`, units,
+  `dokk-deploy` helper, sudoers, backup timer, logrotate).
+- Secrets: `/etc/dokk/dokk.env` seeded from 1Password item
+  `Dokk/rocket-server-dokk-server` (`DOKK_DATABASE_URL`/`DOKK_JWT_SECRET`); the
+  `dokk` role password was set to that item's value. `ci.env` is no longer used
+  — CI jobs load from 1Password via `OP_SERVICE_ACCOUNT_TOKEN`.
+- Deployed release `72e3a98` (built on-host from `main`; pre-deploy pg_dump
+  backup taken) → `dokk-server` active+enabled, `/health` → `{"status":"ok"}`.
+- Cutover: `open-webui` disabled+stopped (data kept); `tailscale serve
+  --https=8443` → `127.0.0.1:18080`; tailnet health verified from the Mac.
+- Service runner: `dokk-deploy` registered as Linux user `dokk-deploy` (label
+  `dokk-deploy`, online); its only sudo privilege is
+  `/usr/local/sbin/dokk-deploy`.
+- `crates/dokk-server/deployed-migration` = `0009` (gate committed).
+
+Known gaps: GitHub plan rejected required-reviewer protection on the
+`production` environment; web SPA + Caddy are not published on `:8443` yet
+(API-only 404 at `/`); `dokk-ci` user exists but the CI runner still runs as
+`gha-dokk`; GitHub Actions "run start delays" incident (20:05 UTC) left CI runs
+queued during the cutover.

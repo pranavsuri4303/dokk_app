@@ -28,6 +28,8 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 - Compaction summarizer + token meter + shadow-history helper; aux-model catalog/effort validation + resolve
 - Workspace session accounting (`workspace_sessions`) + `GET /workspaces/{id}/sessions`
 - Reconciled the `groups`/`users` `UserInfoResponse` contract schema; `contract-types-check` now runs with `--strict-conflicts`
+- Live tailnet cutover: owned `dokk-server` on rocket-server (`/opt/dokk/current` → release `72e3a98`) behind `tailscale serve :8443`, Open WebUI disabled, 1Password-seeded env, `dokk-deploy` service runner + narrow sudoers, `deployed-migration` = `0009`
+- CI: PR #9 concurrency cancellation + docs-only job skipping + Postgres test fixes; deploy helper/backup use parsed `pg_dump` flags + `PGPASSWORD` (no URI in `PGDATABASE`)
 - Per-domain API contract slices with vendor citations + `make contract` aggregator
 - Release machinery: parallel platform builds, manifest + checksums (`make release`)
 - CI: wasm32 readiness, Swift build/test, secret scan, branch policy, token grep
