@@ -16,7 +16,7 @@ use super::types::{
 };
 
 fn service(state: &AppState) -> McpServerService {
-    McpServerService::new(state.stores.mcp.clone())
+    McpServerService::new(state.stores.mcp.clone(), super::runtime::global().clone())
 }
 
 /// MCP server routes for the integrator to merge.

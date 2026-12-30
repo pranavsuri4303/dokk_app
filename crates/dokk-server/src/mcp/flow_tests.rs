@@ -14,7 +14,7 @@ mod tests {
 
     fn service() -> McpServerService {
         let store = Arc::new(MockMcpServerStore::default());
-        McpServerService::new(store)
+        McpServerService::new(store, super::super::runtime::global().clone())
     }
 
     fn stdio_req(name: &str) -> CreateMcpServerRequest {
@@ -250,8 +250,10 @@ mod tests {
         let status = svc.status(created.id, user).await.unwrap();
         assert_eq!(status.state, McpServerState::Disabled);
 
-        let tools = svc.tools(created.id, user).await.unwrap();
-        assert!(tools.is_empty());
+        assert!(matches!(
+            svc.tools(created.id, user).await.unwrap_err(),
+            ServerError::Conflict(_)
+        ));
 
         assert!(svc.delete(created.id, user).await.unwrap());
         assert!(matches!(

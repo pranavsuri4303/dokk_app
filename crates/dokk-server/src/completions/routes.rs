@@ -79,7 +79,8 @@ pub async fn chat_completions(
         .map(|m| m.content.clone())
         .unwrap_or_default();
 
-    let tools = crate::agent::tool::ToolRegistry::default();
+    let mut tools = crate::agent::tool::ToolRegistry::default();
+    crate::mcp::tools::register_user_tools(&state.stores.mcp, auth.user_id, &mut tools).await;
     let approvals = crate::approvals::service::ApprovalService::new(
         state.stores.approvals.clone(),
         state.stores.realtime.clone(),

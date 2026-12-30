@@ -1,7 +1,6 @@
 //! MCP domain logic: CRUD + ownership over the managed fleet. The live
-//! stdio/streamable-HTTP client and `mcp__<server>__<tool>` registration land
-//! in a later lane; this service persists config and reports the slice's
-//! placeholder runtime status (enabled → `connecting`, disabled → `disabled`).
+//! stdio/streamable-HTTP client, status union, reconnect, and
+//! `mcp__<server>__<tool>` registration are owned by [`super::runtime`].
 #![allow(missing_docs, clippy::missing_errors_doc, clippy::too_many_arguments)]
 
 use std::sync::Arc;
@@ -12,25 +11,33 @@ use uuid::Uuid;
 use crate::error::ServerError;
 use crate::store::{McpServerPatch, McpServerRecord, McpServerStore};
 
+use super::client::McpError;
+use super::runtime::McpRuntime;
+use super::tools::public_tool_name;
 use super::types::{
-    status_state, view, CreateMcpServerRequest, McpServerStatusView, McpServerView, McpToolView,
+    view, CreateMcpServerRequest, McpServerStatusView, McpServerView, McpToolView,
     UpdateMcpServerRequest,
 };
 
 /// Managed MCP fleet domain service.
 pub struct McpServerService {
     store: Arc<dyn McpServerStore>,
+    runtime: Arc<McpRuntime>,
 }
 
 impl McpServerService {
     #[must_use]
-    pub fn new(store: Arc<dyn McpServerStore>) -> Self {
-        Self { store }
+    pub fn new(store: Arc<dyn McpServerStore>, runtime: Arc<McpRuntime>) -> Self {
+        Self { store, runtime }
+    }
+
+    fn with_status(&self, record: &McpServerRecord) -> McpServerView {
+        view(record, self.runtime.snapshot_status(record.id))
     }
 
     pub async fn list(&self, user_id: Uuid) -> Result<Vec<McpServerView>, ServerError> {
         let records = self.store.list(user_id).await?;
-        Ok(records.iter().map(view).collect())
+        Ok(records.iter().map(|r| self.with_status(r)).collect())
     }
 
     pub async fn get(&self, id: Uuid, user_id: Uuid) -> Result<McpServerView, ServerError> {
@@ -39,7 +46,7 @@ impl McpServerService {
             .get(id, user_id)
             .await?
             .ok_or_else(|| ServerError::NotFound("mcp server not found".into()))?;
-        Ok(view(&record))
+        Ok(self.with_status(&record))
     }
 
     pub async fn create(
@@ -66,7 +73,10 @@ impl McpServerService {
         validate_record(&record)?;
         ensure_unique_name(self.store.as_ref(), user_id, &record.name, None).await?;
         let record = self.store.create(record).await?;
-        Ok(view(&record))
+        if record.enabled {
+            self.runtime.ensure_mounted(&record, false);
+        }
+        Ok(self.with_status(&record))
     }
 
     pub async fn update(
@@ -97,13 +107,15 @@ impl McpServerService {
             ensure_unique_name(self.store.as_ref(), user_id, &merged.name, Some(id)).await?;
         }
         let record = self.store.update(id, user_id, patch).await?;
-        Ok(view(&record))
+        self.runtime.ensure_mounted(&record, false);
+        Ok(self.with_status(&record))
     }
 
     pub async fn delete(&self, id: Uuid, user_id: Uuid) -> Result<bool, ServerError> {
         if !self.store.delete(id, user_id).await? {
             return Err(ServerError::NotFound("mcp server not found".into()));
         }
+        self.runtime.remove(id);
         Ok(true)
     }
 
@@ -119,7 +131,8 @@ impl McpServerService {
                 },
             )
             .await?;
-        Ok(view(&record))
+        self.runtime.ensure_mounted(&record, false);
+        Ok(self.with_status(&record))
     }
 
     pub async fn disconnect(&self, id: Uuid, user_id: Uuid) -> Result<McpServerView, ServerError> {
@@ -134,12 +147,18 @@ impl McpServerService {
                 },
             )
             .await?;
-        Ok(view(&record))
+        self.runtime.remove(id);
+        Ok(self.with_status(&record))
     }
 
     pub async fn restart(&self, id: Uuid, user_id: Uuid) -> Result<McpServerView, ServerError> {
-        // Live remount lands with the live client lane; return the row as-is.
-        self.get(id, user_id).await
+        let record = self
+            .store
+            .get(id, user_id)
+            .await?
+            .ok_or_else(|| ServerError::NotFound("mcp server not found".into()))?;
+        self.runtime.ensure_mounted(&record, true);
+        Ok(self.with_status(&record))
     }
 
     pub async fn status(
@@ -152,18 +171,33 @@ impl McpServerService {
             .get(id, user_id)
             .await?
             .ok_or_else(|| ServerError::NotFound("mcp server not found".into()))?;
-        Ok(McpServerStatusView {
-            state: status_state(record.enabled),
-        })
+        Ok(self.runtime.status(record.id, record.enabled))
     }
 
     pub async fn tools(&self, id: Uuid, user_id: Uuid) -> Result<Vec<McpToolView>, ServerError> {
-        self.store
+        let record = self
+            .store
             .get(id, user_id)
             .await?
             .ok_or_else(|| ServerError::NotFound("mcp server not found".into()))?;
-        // Discovery is read-only (R8); the live client lane fills the list.
-        Ok(Vec::new())
+        let tools = self.runtime.tools(record.id).map_err(map_mcp_err)?;
+        Ok(tools
+            .into_iter()
+            .map(|t| McpToolView {
+                name: t.name.clone(),
+                public_name: public_tool_name(&record.name, &t.name),
+                description: t.description,
+                input_schema: t.input_schema,
+                output_schema: t.output_schema,
+            })
+            .collect())
+    }
+}
+
+fn map_mcp_err(e: McpError) -> ServerError {
+    match e {
+        McpError::NotConnected => ServerError::Conflict("mcp server has no live connection".into()),
+        other => ServerError::Downstream(other.to_string()),
     }
 }
 

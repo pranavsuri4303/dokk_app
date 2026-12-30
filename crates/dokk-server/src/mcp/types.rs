@@ -8,8 +8,8 @@ use uuid::Uuid;
 use crate::store::McpServerRecord;
 
 /// DSH connection-status union plus manager-owned conditions (exact slice
-/// values). The live client lane publishes the full union; until then an
-/// enabled row reads `connecting` (attempt 0) and a disabled row `disabled`.
+/// values). The live client publishes the full union; an enabled row with no
+/// published status reads `connecting` (attempt 0) and a disabled row `disabled`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum McpServerState {
@@ -74,11 +74,51 @@ pub struct UpdateMcpServerRequest {
 }
 
 /// Runtime status read (`GET /status`). `state` is the only required field;
-/// the live client lane supplies the state-specific optional fields.
+/// the live client supplies the state-specific optional fields.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpServerStatusView {
     pub state: McpServerState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attempt: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_attempts: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_retry_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_count: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connected_at: Option<i64>,
+}
+
+impl McpServerStatusView {
+    #[must_use]
+    pub fn state(state: McpServerState) -> Self {
+        Self {
+            state,
+            reason: None,
+            attempt: None,
+            max_attempts: None,
+            next_retry_at_ms: None,
+            last_error: None,
+            tool_count: None,
+            connected_at: None,
+        }
+    }
+
+    /// Placeholder status when the live client has no published status yet.
+    #[must_use]
+    pub fn fallback(enabled: bool) -> Self {
+        let mut s = Self::state(status_state(enabled));
+        if enabled {
+            s.attempt = Some(0);
+        }
+        s
+    }
 }
 
 /// Client-visible managed MCP server projection plus current runtime status.
@@ -98,8 +138,8 @@ pub struct McpServerView {
     pub status: McpServerStatusView,
 }
 
-/// One discovered MCP tool (read-only discovery; the live client lane fills
-/// this in). `publicName` is the deterministic `mcp__<server>__<tool>` name.
+/// One discovered MCP tool (read-only discovery). `publicName` is the
+/// deterministic `mcp__<server>__<tool>` name.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpToolView {
@@ -111,9 +151,6 @@ pub struct McpToolView {
     pub output_schema: Option<Value>,
 }
 
-/// Placeholder runtime state until the live client lands: an enabled row has
-/// no published status (DSH falls back to `connecting`, attempt 0); a disabled
-/// row reports `disabled`.
 #[must_use]
 pub fn status_state(enabled: bool) -> McpServerState {
     if enabled {
@@ -124,7 +161,7 @@ pub fn status_state(enabled: bool) -> McpServerState {
 }
 
 #[must_use]
-pub fn view(record: &McpServerRecord) -> McpServerView {
+pub fn view(record: &McpServerRecord, status: Option<McpServerStatusView>) -> McpServerView {
     McpServerView {
         id: record.id,
         name: record.name.clone(),
@@ -136,8 +173,6 @@ pub fn view(record: &McpServerRecord) -> McpServerView {
         env: record.env.clone(),
         cwd: record.cwd.clone(),
         config: record.config.clone(),
-        status: McpServerStatusView {
-            state: status_state(record.enabled),
-        },
+        status: status.unwrap_or_else(|| McpServerStatusView::fallback(record.enabled)),
     }
 }
