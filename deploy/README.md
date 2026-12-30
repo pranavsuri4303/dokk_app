@@ -3,19 +3,66 @@
 Self-host cutover of the owned Dokk server on a Linux systemd host, replacing
 Open WebUI on rocket-server. Env variables: `deploy/dokk.env.example`.
 
+The R3/R4 track (`docs/plans/release-ops-2026-12-30.md`) adds an automated deploy
+helper + provisioning + backups; the manual steps below remain the fallback and
+first-run reference. **Current exposure is tailnet-only** (`tailscale serve`, see
+[`deploy/tailscale-serve.md`](tailscale-serve.md)); no Caddy/cloudflared/DNS yet.
+
 ## Files
 
 | Source | Install to | Mode |
 |---|---|---|
+| `scripts/deploy/dokk-deploy.sh` | `/usr/local/sbin/dokk-deploy` | `0755` root:root |
+| `scripts/provision-linux-host.sh` | run in place (operator) | — |
+| `scripts/bootstrap-secrets.sh` | run in place (operator) | — |
 | `deploy/dokk-server.service` | `/etc/systemd/system/dokk-server.service` | `0644` |
+| `deploy/dokk-backup.service` | `/etc/systemd/system/dokk-backup.service` | `0644` |
+| `deploy/dokk-backup.timer` | `/etc/systemd/system/dokk-backup.timer` | `0644` |
+| `deploy/dokk-backup.sh` | `/usr/local/sbin/dokk-backup` | `0755` root:root |
 | `deploy/dokk.env.example` | `/etc/dokk/dokk.env` | `0600` root:root |
-| `target/release/dokk-server` | `/usr/local/bin/dokk-server` | `0755` |
+| `target/release/dokk-server` | `/opt/dokk/current/dokk-server` (release layout) | `0755` |
+
+## Automated deploy (R3)
+
+Production deploys run from `.github/workflows/release.yml` (`deploy-server` job,
+stable tags only, `environment: production` with operator reviewer). The
+self-hosted `dokk-deploy` runner invokes:
+
+```sh
+sudo /usr/local/sbin/dokk-deploy <artifact.tar.gz|binary> <sha256> --version <git-sha>
+```
+
+The helper verifies the SHA-256, takes a pre-deploy `pg_dump` backup, stages
+`/opt/dokk/releases/<id>/dokk-server`, atomically swaps `/opt/dokk/current`,
+restarts `dokk-server`, polls `http://127.0.0.1:18080/health`, auto-rolls back to
+the previous release on failure, prunes to keep 5 releases, and logs to
+`/var/log/dokk/deploy.log`. It never prints secrets. Dry-run without root:
+
+```sh
+scripts/deploy/dokk-deploy.sh artifact.tar.gz <sha256> --dry-run
+```
+
+First-time host setup is one operator command (idempotent, sudo TTY):
+
+```sh
+sudo scripts/provision-linux-host.sh            # users, dirs, DB, units, sudoers, logrotate, env
+sudo scripts/provision-linux-host.sh --dry-run  # preview only
+```
+
+Daily backups: `dokk-backup.timer` → `dokk-backup.service` →
+`/usr/local/sbin/dokk-backup` (14 daily + 4 weekly dumps under
+`/var/backups/dokk/`).
 
 Migrations are embedded in the binary (`sqlx::migrate!`) and applied at boot;
 there is no separate migrate step or binary. The service needs no writable
 paths — all state lives in Postgres (pgvector).
 
 ## Checklist
+
+> Prefer `sudo scripts/provision-linux-host.sh` (idempotent) on a fresh host; the
+> manual steps below are the un-provisioned fallback. On a provisioned host the
+> binary lives at `/opt/dokk/current/dokk-server` (release layout), not
+> `/usr/local/bin/dokk-server`.
 
 | # | Step | Command / check | Expected |
 |---|---|---|---|

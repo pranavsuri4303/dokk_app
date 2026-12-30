@@ -328,3 +328,32 @@ Files to add: `scripts/version.py`, `scripts/bootstrap-secrets.sh`,
 tag-driven build/publish, no deploy). **Next:** R3 server deploy helper +
 provisioning + backups; R4-tailnet Caddy + `tailscale serve` + web deploy; Apple
 stays local Xcode. Deps approved: Sparkle + markdown renderer; xterm.js later.
+
+## 12. R3/R4-tailnet status (2026-12-30)
+
+Implemented (agent-side, **unverified live** — no SSH access to rocket-server
+from the dev box):
+
+- `scripts/deploy/dokk-deploy.sh` — root deploy helper (verify SHA-256 →
+  pre-deploy `pg_dump` → `/opt/dokk/releases/<id>` → atomic `current` swap →
+  `systemctl restart` → `/health` poll → auto-rollback → prune keep 5 → log
+  `/var/log/dokk/deploy.log`; `--dry-run`; never prints secrets).
+- `scripts/provision-linux-host.sh` — idempotent host provisioning (users
+  `dokk`/`dokk-deploy`/`dokk-ci`, dirs, Postgres roles/dbs + `vector`, systemd
+  units, sudoers `dokk-deploy`, logrotate, `/etc/dokk/dokk.env` 0600, tailscale
+  docs), `--dry-run`.
+- `scripts/bootstrap-secrets.sh` — idempotent secret generation (JWT + DB
+  passwords) → `/etc/dokk/dokk.env` + 1Password mirror when `op` is signed in;
+  never echoes values.
+- `deploy/dokk-backup.{service,timer,sh}` — daily `pg_dump`, 14 daily + 4 weekly.
+- `deploy/tailscale-serve.md`; `deploy/dokk-server.service` now runs
+  `/opt/dokk/current/dokk-server`.
+- `.github/workflows/release.yml` — `deploy-server` job (stable tags only,
+  `environment: production`, runner `[self-hosted, linux, dokk-deploy]`).
+
+**Operator-run / remaining:** run `sudo scripts/provision-linux-host.sh` on
+rocket-server; sign into `op` for the 1Password mirror; register the `dokk-deploy`
+self-hosted runner; create the `production` GitHub environment with the operator
+as required reviewer; run a staging deploy + health + rollback drill. No public
+`dokk.pranav-suri.com`, Caddy, cloudflared, or DNS (tailnet-only; decisions
+D1–D2).

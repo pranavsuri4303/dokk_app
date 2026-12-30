@@ -51,8 +51,14 @@ test suite.
   changelog + tag is on main + `make check-linux` → build Linux server/CLI
   (`scripts/release/linux.sh`) and web (`scripts/release/web.sh`) → publish
   GitHub Release with `manifest.json` + `SHA256SUMS`
-  (`scripts/release/manifest.py`). Deploy jobs are R3/R4 (plan:
-  `plans/release-ops-2026-12-30.md`); no public domain yet.
+  (`scripts/release/manifest.py`) → `deploy-server` (stable tags only,
+  `environment: production`).
+- **Server deploy (R3)**: the `deploy-server` job runs the self-hosted
+  `dokk-deploy` helper (`/usr/local/sbin/dokk-deploy`) which verifies the
+  checksum, backs up, atomically swaps `/opt/dokk/current`, restarts, and
+  health-checks with auto-rollback. See [`docs/ops-runbook.md`](ops-runbook.md)
+  and [`deploy/README.md`](../deploy/README.md). Provisioning is one operator
+  command: `sudo scripts/provision-linux-host.sh`.
 - **Apple = local**: `make ffi` → open `apple/DokkApple.xcworkspace` → run
   `DokkMac` or `DokkiOS`; login uses browser PKCE and defaults to the tailnet
   server URL (`https://rocket-server.falcon-lydian.ts.net:8443`). `make app`,
