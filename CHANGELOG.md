@@ -14,6 +14,8 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 - Contract → TypeScript client types: `scripts/gen-contract-types.py` + generated `web/src/lib/api/generated/contract.ts` + drift check in `make check`
 - Server `workspace-files` domain (S13): read-only workspace list/stat/text/raw/search with path confinement and caps
 - Session search `workspaces` scope now filters to sessions accounted to the caller's workspaces (`workspace_sessions`)
+- Web Files inspector (U15–U18): lazy file tree, document preview (Markdown via `marked`+`dompurify`, paged text, images/PDF via blob URLs, CSV table), read-only code viewer (line numbers, wrap, copy, find, diff styling), clickable `path:line` file links in assistant/tool messages, desktop column + mobile sheet
+- Apple A-FILES: `WorkspaceFilesResource` in `dokk-client` + MockTransport tests, flat `DokkWorkspaceFile*` UniFFI records + `DokkController` methods, SwiftUI `WorkspaceFilesView`/`FilePreviewView` + bridge/mock + chat toolbar sheet
 - ACP external-agent connector (stdio JSON-RPC, approval bridge, demo agent) + permission modes
 - T3-inspired web sidebar, approval cards, tool-call rows, permission-mode selector
 - Version tooling (`scripts/version.py`, `make version-check`) + tag-driven release workflow

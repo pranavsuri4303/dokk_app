@@ -292,6 +292,22 @@ lead's sessions domain; integrated on `feat/wave-a-engines`:
   lines / 2 MiB text page, 2 MiB raw window, 32 MiB file, search 500 dirs /
   5000 files / 200 matches), error codes `<code>: message` on the standard
   envelope. No new tables or deps.
-- **Next:** web U15–U18 (Files inspector/tree, preview, code viewer, file
-  links), then A-FILES (Apple FFI + SwiftUI), S14/U10 diffs, R3/R4 tailnet
-  deploy.
+- **Web U15–U18** — `web/src/lib/components/files/*` (WorkspaceFilesPanel,
+  FileTree, DocumentPreview, CodeViewer, FilePathLink/Text), store + API
+  client; Markdown via `marked`+`dompurify` (dynamically imported), code
+  viewer without CodeMirror, images/PDF via blob URLs, CSV table, desktop
+  right column + mobile `aria-modal` sheet; Playwright `files.spec.ts`
+  (26 total tests green, axe green).
+- **A-FILES (Apple)** — `dokk-client` `WorkspaceFilesResource` (5 methods +
+  MockTransport wire tests), `dokk-core` flat `DokkWorkspaceFile*` records +
+  5 `DokkController` methods + tests, `DokkBridgeProtocol`/mock/real bridge,
+  `WorkspaceFilesView` + `FilePreviewView` + chat "Files" sheet, Swift unit
+  tests. Swift compile/xcframework build is unverified on the dev machine
+  used here (no iOS SDK; `make ffi` needs Xcode with iPhoneOS SDK); Rust
+  side and wire-coverage are green.
+- **Search workspace scope** — `scope.kind=workspaces` now filters through
+  `workspace_sessions` (caller-owned workspaces; empty/foreign ids yield no
+  hits).
+- **Next:** S14/U10 diffs (`workspace-changes`), R3/R4 tailnet deploy, FFI
+  binding regeneration + Swift verification on a machine with the iOS SDK,
+  web event-log replay UI, MCP boot reconcile.
