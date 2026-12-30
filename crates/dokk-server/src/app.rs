@@ -13,10 +13,11 @@ use std::sync::Arc;
 
 use crate::completions::providers::Provider;
 use crate::store::{
-    AccessGrantStore, ApiKeyStore, ApprovalStore, ChatStore, ConfigStore, ConnectionStore,
-    CredentialStore, EventLogStore, FileStore, FolderStore, GroupStore, KnowledgeChunkStore,
-    KnowledgeStore, MessageStore, ModelStore, PinStore, PromptStore, RealtimeHandle, SessionStore,
-    ToolServerStore, UserStore,
+    AccessGrantStore, ApiKeyStore, ApprovalStore, AuxModelStore, ChatStore, CompactionStore,
+    ConfigStore, ConnectionStore, CredentialStore, EventLogStore, FileStore, FolderStore,
+    GroupStore, KnowledgeChunkStore, KnowledgeStore, McpServerStore, MessageStore, ModelStore,
+    PinStore, PromptStore, RealtimeHandle, SessionSearchStore, SessionStore, ToolServerStore,
+    UserStore, WorkspaceStore,
 };
 
 /// Aggregated store facade: every persistence port behind one [`Arc`].
@@ -64,6 +65,16 @@ pub struct StoreSet {
     pub session_events: Arc<dyn EventLogStore>,
     /// Durable pending approvals (Wave 1).
     pub approvals: Arc<dyn ApprovalStore>,
+    /// MCP server registry (Wave 2).
+    pub mcp: Arc<dyn McpServerStore>,
+    /// Workspace registry (Wave 2).
+    pub workspaces: Arc<dyn WorkspaceStore>,
+    /// Session full-text search (Wave 2).
+    pub search: Arc<dyn SessionSearchStore>,
+    /// Compaction history (Wave 2).
+    pub compactions: Arc<dyn CompactionStore>,
+    /// Auxiliary-model preferences (Wave 2).
+    pub aux_models: Arc<dyn AuxModelStore>,
 }
 
 /// Shared application state passed to every handler via [`State`].
@@ -157,11 +168,12 @@ async fn health() -> Json<HealthResponse> {
 mod tests {
     use super::*;
     use crate::infra::{
-        MockAccessGrantStore, MockApiKeyStore, MockApprovalStore, MockChatStore, MockConfigStore,
-        MockConnectionStore, MockCredentialStore, MockEventLogStore, MockFileStore,
-        MockFolderStore, MockGroupStore, MockKnowledgeChunkStore, MockKnowledgeStore,
-        MockMessageStore, MockModelStore, MockPinStore, MockPromptStore, MockRealtimeHandle,
-        MockSessionStore, MockToolServerStore, MockUserStore,
+        MockAccessGrantStore, MockApiKeyStore, MockApprovalStore, MockAuxModelStore, MockChatStore,
+        MockCompactionStore, MockConfigStore, MockConnectionStore, MockCredentialStore,
+        MockEventLogStore, MockFileStore, MockFolderStore, MockGroupStore, MockKnowledgeChunkStore,
+        MockKnowledgeStore, MockMcpServerStore, MockMessageStore, MockModelStore, MockPinStore,
+        MockPromptStore, MockRealtimeHandle, MockSessionSearchStore, MockSessionStore,
+        MockToolServerStore, MockUserStore, MockWorkspaceStore,
     };
     use axum::body::Body;
     use axum::http::Request;
@@ -194,6 +206,11 @@ mod tests {
                 realtime: Arc::new(MockRealtimeHandle::default()),
                 session_events: Arc::new(MockEventLogStore::default()),
                 approvals: Arc::new(MockApprovalStore::default()),
+                mcp: Arc::new(MockMcpServerStore::default()),
+                workspaces: Arc::new(MockWorkspaceStore::default()),
+                search: Arc::new(MockSessionSearchStore::default()),
+                compactions: Arc::new(MockCompactionStore::default()),
+                aux_models: Arc::new(MockAuxModelStore::default()),
             }),
             jwt_secret: "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!".into(),
             default_user_role: "pending".into(),

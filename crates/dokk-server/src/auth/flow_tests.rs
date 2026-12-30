@@ -14,11 +14,13 @@ use tower::ServiceExt;
 use crate::app::{build_router, AppState, StoreSet};
 use crate::auth::tokens;
 use crate::infra::{
-    MockAccessGrantStore, MockApiKeyStore, MockChatStore, MockConfigStore, MockConnectionStore,
-    MockCredentialStore, MockFileStore, MockFolderStore, MockGroupStore, MockMessageStore,
-    MockModelStore, MockPinStore, MockPromptStore, MockRealtimeHandle, MockSessionStore,
-    MockToolServerStore, MockUserStore,
+    MockAccessGrantStore, MockApiKeyStore, MockAuxModelStore, MockChatStore, MockCompactionStore,
+    MockConfigStore, MockConnectionStore, MockCredentialStore, MockFileStore, MockFolderStore,
+    MockGroupStore, MockMcpServerStore, MockMessageStore, MockModelStore, MockPinStore,
+    MockPromptStore, MockRealtimeHandle, MockSessionSearchStore, MockSessionStore,
+    MockToolServerStore, MockUserStore, MockWorkspaceStore,
 };
+use crate::store::ApiKeyRecord;
 
 pub(crate) const TEST_SECRET: &str = "test-secret-key-for-jwt-encoding-at-least-256-bits-long!!";
 // RFC 7636 Appendix B vector.
@@ -34,6 +36,9 @@ pub(crate) struct Harness {
     pub credentials: Arc<MockCredentialStore>,
     pub api_keys: Arc<MockApiKeyStore>,
     pub signup_enabled: Arc<AtomicBool>,
+    pub chats: Arc<MockChatStore>,
+    pub messages: Arc<MockMessageStore>,
+    pub search: Arc<MockSessionSearchStore>,
 }
 
 pub(crate) fn harness() -> Harness {
@@ -54,6 +59,11 @@ pub(crate) fn harness() -> Harness {
     let groups = Arc::new(MockGroupStore::default());
     let access_grants = Arc::new(MockAccessGrantStore::default());
     let realtime = Arc::new(MockRealtimeHandle::default());
+    let mcp = Arc::new(MockMcpServerStore::default());
+    let workspaces = Arc::new(MockWorkspaceStore::default());
+    let search = Arc::new(MockSessionSearchStore::default());
+    let compactions = Arc::new(MockCompactionStore::default());
+    let aux_models = Arc::new(MockAuxModelStore::default());
     let knowledge = Arc::new(crate::infra::MockKnowledgeStore::new(access_grants.clone()));
     let knowledge_chunks = Arc::new(crate::infra::MockKnowledgeChunkStore::default());
     let signup_enabled = Arc::new(AtomicBool::new(true));
@@ -63,9 +73,9 @@ pub(crate) fn harness() -> Harness {
             credentials: credentials.clone(),
             sessions: sessions.clone(),
             api_keys: api_keys.clone(),
-            chats,
+            chats: chats.clone(),
             folders,
-            messages,
+            messages: messages.clone(),
             models,
             pins,
             prompts,
@@ -80,6 +90,11 @@ pub(crate) fn harness() -> Harness {
             realtime,
             session_events: Arc::new(crate::infra::MockEventLogStore::default()),
             approvals: Arc::new(crate::infra::MockApprovalStore::default()),
+            mcp: mcp.clone(),
+            workspaces: workspaces.clone(),
+            search: search.clone(),
+            compactions: compactions.clone(),
+            aux_models: aux_models.clone(),
         }),
         jwt_secret: TEST_SECRET.into(),
         default_user_role: "pending".into(),
@@ -93,7 +108,30 @@ pub(crate) fn harness() -> Harness {
         credentials,
         api_keys,
         signup_enabled,
+        chats,
+        messages,
+        search,
     }
+}
+
+pub(crate) async fn api_key(h: &Harness, user_id: uuid::Uuid) -> String {
+    use chrono::Utc;
+
+    let key = format!("sk-test-{}", uuid::Uuid::now_v7().simple());
+    h.api_keys
+        .insert(ApiKeyRecord {
+            id: uuid::Uuid::now_v7(),
+            user_id,
+            key_hash: crate::auth::sessions_types::sha256_hex(&key),
+            hint: Some("test".into()),
+            name: Some("flow test".into()),
+            expires_at: None,
+            last_used_at: None,
+            revoked_at: None,
+            created_at: Utc::now(),
+        })
+        .await;
+    key
 }
 
 pub(crate) async fn send(app: &Router, req: Request<Body>) -> axum::response::Response {

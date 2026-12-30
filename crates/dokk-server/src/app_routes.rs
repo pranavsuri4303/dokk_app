@@ -360,6 +360,16 @@ pub(crate) fn resource_routes() -> Router<crate::app::AppState> {
             "/api/v1/approvals/{id}",
             delete(crate::approvals::routes::cancel_approval),
         )
+        // MCP servers (mcp.json slice).
+        .merge(crate::mcp::routes::router())
+        // Workspaces (workspaces.json slice).
+        .merge(crate::workspaces::routes::router())
+        // Session search (search.json slice).
+        .merge(crate::search::routes::router())
+        // Compaction (compaction.json slice).
+        .merge(crate::compaction::routes::router())
+        // Aux models (aux-models.json slice).
+        .merge(crate::aux_models::routes::router())
         // File endpoints (vendor paths, files.json slice; router carries the
         // multipart body limit).
         .merge(crate::files::routes::router())

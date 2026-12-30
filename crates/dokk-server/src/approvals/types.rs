@@ -16,6 +16,7 @@ pub struct DecideApprovalRequest {
 
 /// Client-visible approval projection.
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ApprovalView {
     pub id: Uuid,
     pub session_id: Uuid,

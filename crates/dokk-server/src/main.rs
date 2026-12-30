@@ -11,10 +11,11 @@ use dokk_server::app::{build_router, AppState, StoreSet};
 use dokk_server::completions::providers::{OllamaProvider, OpenAiProvider, Provider};
 use dokk_server::config;
 use dokk_server::infra::{
-    PgAccessGrantStore, PgApiKeyStore, PgApprovalStore, PgChatStore, PgConfigStore,
-    PgConnectionStore, PgCredentialStore, PgEventLogStore, PgFileStore, PgFolderStore,
-    PgGroupStore, PgKnowledgeChunkStore, PgKnowledgeStore, PgMessageStore, PgModelStore,
-    PgPinStore, PgPromptStore, PgSessionStore, PgToolServerStore, PgUserStore,
+    PgAccessGrantStore, PgApiKeyStore, PgApprovalStore, PgAuxModelStore, PgChatStore,
+    PgCompactionStore, PgConfigStore, PgConnectionStore, PgCredentialStore, PgEventLogStore,
+    PgFileStore, PgFolderStore, PgGroupStore, PgKnowledgeChunkStore, PgKnowledgeStore,
+    PgMcpServerStore, PgMessageStore, PgModelStore, PgPinStore, PgPromptStore,
+    PgSessionSearchStore, PgSessionStore, PgToolServerStore, PgUserStore, PgWorkspaceStore,
 };
 use dokk_server::realtime::{build_socket_io, RealtimeContext};
 use dokk_server::store::ConfigStore;
@@ -104,6 +105,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             realtime: mount.handle,
             session_events: Arc::new(PgEventLogStore::new(pool.clone())),
             approvals: Arc::new(PgApprovalStore::new(pool.clone())),
+            mcp: Arc::new(PgMcpServerStore::new(pool.clone())),
+            workspaces: Arc::new(PgWorkspaceStore::new(pool.clone())),
+            search: Arc::new(PgSessionSearchStore::new(pool.clone())),
+            compactions: Arc::new(PgCompactionStore::new(pool.clone())),
+            aux_models: Arc::new(PgAuxModelStore::new(pool.clone())),
         }),
         jwt_secret: cfg.jwt_secret.clone(),
         default_user_role: cfg.default_user_role.clone(),

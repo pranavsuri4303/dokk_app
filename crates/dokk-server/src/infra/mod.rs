@@ -20,9 +20,17 @@ pub mod auth_mocks;
 mod auth_rows;
 #[cfg(test)]
 mod auth_tests;
+pub mod aux_models_mocks;
+pub mod aux_models_pg;
+#[cfg(test)]
+mod aux_models_pg_tests;
 pub mod chats_mocks;
 pub mod chats_pg;
 pub(crate) mod chats_rows;
+pub mod compaction_mocks;
+pub mod compaction_pg;
+#[cfg(test)]
+mod compaction_pg_tests;
 pub mod configs_mocks;
 pub mod configs_pg;
 pub mod connections_mocks;
@@ -45,6 +53,10 @@ pub mod knowledge_chunks_pg;
 pub mod knowledge_mocks;
 pub mod knowledge_pg;
 mod knowledge_rows;
+pub mod mcp_mocks;
+pub mod mcp_pg;
+#[cfg(test)]
+mod mcp_pg_tests;
 pub mod mocks;
 pub mod models_mocks;
 pub mod models_pg;
@@ -54,18 +66,30 @@ pub mod prompts_mocks;
 pub mod prompts_pg;
 pub(crate) mod prompts_rows;
 pub mod realtime_mocks;
+pub mod search_mocks;
+pub mod search_pg;
+#[cfg(test)]
+mod search_pg_tests;
 pub mod session_events_mocks;
 pub mod session_events_pg;
 pub mod tools_mocks;
 pub mod tools_pg;
 pub mod users_pg;
+pub mod workspaces_mocks;
+pub mod workspaces_pg;
+#[cfg(test)]
+mod workspaces_pg_tests;
 
 pub use approvals_mocks::MockApprovalStore;
 pub use approvals_pg::PgApprovalStore;
 pub use auth::{PgApiKeyStore, PgCredentialStore, PgSessionStore};
 pub use auth_mocks::{MockApiKeyStore, MockCredentialStore, MockSessionStore};
+pub use aux_models_mocks::MockAuxModelStore;
+pub use aux_models_pg::PgAuxModelStore;
 pub use chats_mocks::{MockChatStore, MockMessageStore};
 pub use chats_pg::{PgChatStore, PgMessageStore};
+pub use compaction_mocks::MockCompactionStore;
+pub use compaction_pg::PgCompactionStore;
 pub use configs_mocks::MockConfigStore;
 pub use configs_pg::PgConfigStore;
 pub use connections_mocks::MockConnectionStore;
@@ -80,6 +104,8 @@ pub use knowledge_chunks_mocks::MockKnowledgeChunkStore;
 pub use knowledge_chunks_pg::PgKnowledgeChunkStore;
 pub use knowledge_mocks::MockKnowledgeStore;
 pub use knowledge_pg::PgKnowledgeStore;
+pub use mcp_mocks::MockMcpServerStore;
+pub use mcp_pg::PgMcpServerStore;
 pub use mocks::MockUserStore;
 pub use models_mocks::MockModelStore;
 pub use models_pg::PgModelStore;
@@ -88,11 +114,15 @@ pub use pins_pg::PgPinStore;
 pub use prompts_mocks::MockPromptStore;
 pub use prompts_pg::PgPromptStore;
 pub use realtime_mocks::MockRealtimeHandle;
+pub use search_mocks::MockSessionSearchStore;
+pub use search_pg::PgSessionSearchStore;
 pub use session_events_mocks::MockEventLogStore;
 pub use session_events_pg::PgEventLogStore;
 pub use tools_mocks::MockToolServerStore;
 pub use tools_pg::PgToolServerStore;
 pub use users_pg::PgUserStore;
+pub use workspaces_mocks::MockWorkspaceStore;
+pub use workspaces_pg::PgWorkspaceStore;
 
 /// Integration tests that need a live Postgres set `DOKK_TEST_DATABASE_URL`.
 #[must_use]

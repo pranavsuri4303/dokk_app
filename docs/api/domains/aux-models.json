@@ -51,7 +51,7 @@
           }
         ],
         "description": "Sets the route override for one task (`model` and/or `reasoningEffort`; omitted fields follow the task's declared policy). DSH's independent preference row registers a live `{model, reasoningEffort}` pair for the task, and the next operation samples it once per call through the task's slot; `resolve()` returns the captured route plus an effort policy, and an unsupported effort for the selected model is rejected before dispatch (`UNSUPPORTED_REASONING_EFFORT`). `compaction` routes the compaction summarizer; per DSH it uses its own summarizer route, not the generic auxiliary slot.",
-        "x-dokk-note": "Dokk-native PUT mapping of DSH's independent `auxiliary-model-<task>` preference row; the response is the effective route after applying the override.",
+        "x-dokk-note": "Dokk-native PUT mapping of DSH's independent `auxiliary-model-<task>` preference row; the response is the effective route after applying the override. The live provider catalog check (candidate availability via `isModelInCatalog` and per-model `reasoningEffort` support rejected with `UNSUPPORTED_REASONING_EFFORT`) is a later lane; this wave resolves routing without contacting a provider.",
         "requestBody": {
           "required": true,
           "content": {

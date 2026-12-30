@@ -11,8 +11,10 @@ mod app_routes;
 pub mod approvals;
 /// Auth application layer: passwords, JWT, PKCE sessions, API keys.
 pub mod auth;
+pub mod aux_models;
 #[allow(missing_docs)]
 pub mod chats;
+pub mod compaction;
 #[allow(missing_docs)]
 pub mod completions;
 pub mod config;
@@ -24,11 +26,14 @@ pub mod folders;
 pub mod groups;
 pub mod infra;
 pub mod knowledge;
+pub mod mcp;
 #[allow(missing_docs)]
 pub mod models;
 pub mod pins;
 pub mod prompts;
 pub mod realtime;
+pub mod search;
 pub mod store;
 pub mod tools;
 pub mod users;
+pub mod workspaces;
