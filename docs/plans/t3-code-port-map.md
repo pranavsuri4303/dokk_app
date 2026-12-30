@@ -76,6 +76,25 @@ Auto-accept edits / Auto / Full access).
   `{command:"node", args:["scripts/demo-acp-agent.mjs"], display_name:"Demo ACP Agent"}`.
   Real agents (Claude Code etc.) are a config change, not code.
 
+## UI: sidebar adaptation (landed with the sidebar polish)
+
+Screenshots: `docs/screenshots/sidebar-before-*.png` and `sidebar-after-*.png`
+(sign-in, empty, chats, collapsed, mobile).
+
+| Pattern (source) | Dokk adaptation |
+|---|---|
+| No primary "New thread" button; quiet search + ghost action (T3 Code) | 32px ghost `New chat` row + filled low-contrast search; no white slab button |
+| Inactive rows muted (~75% ink), hover restores full text; active neutral 11% white; no per-row borders (T3 Code) | inactive `onSurfaceSecondary`; hover/active `color-mix(onSurface 6%/12%)`; no icons on expanded thread rows |
+| 36px rows, 4px gaps, section labels 12px muted (T3 Code); 32px rows, 2px gaps (DSH); 42px rail/rounded rows (Open WebUI) | 32px rows, 2px gaps, 11px uppercase `Chats` label; 48px collapsed rail with 32px icon buttons |
+| Header: wordmark + collapse; footer utility rows; quiet hairlines (T3/DSH/OWUI) | brand mark + `Dokk` wordmark + ghost collapse; `surfaceContainerHigh` hairlines only; footer `Settings / user / Sign out` |
+| Collapsed rail: centered icons, labels still accessible (DSH) | 48px rail, visually-hidden labels + `aria-label`/`aria-current`, rail keeps brand/expand/New chat |
+
+Deliberately skipped now: resizable sidebar, Working/Settled shelves and project
+grouping, `⌘N` hint tooltips, per-row project badges/branches/times, footer
+utility-icon-only rail (T3) — revisit with projects/workspaces UI. No T3 code
+was copied; patterns were re-implemented with Dokk tokens. Attribution recorded
+in `docs/legal.md`.
+
 ## Attribution
 
 If any T3/ACP logic is closely adapted (e.g. the `clientPolicy` path-containment rule),

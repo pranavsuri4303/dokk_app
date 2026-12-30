@@ -37,6 +37,17 @@ OWUI license terms (`vendor/open-webui/LICENSE`, "Open WebUI License"):
   pre-`a76068d` MIT. Record which terms apply to copied material by its
   origin commit.
 
+## T3 Code (architecture + UI inspiration)
+
+T3 Code (`github.com/pingdotgg/t3code`, MIT, copyright T3 Tools Inc) was
+studied for control-plane architecture and sidebar/UI patterns; see
+`docs/plans/t3-code-port-map.md`. No T3 source has been copied into Dokk — the
+ACP connector (`crates/dokk-server/src/acp/`) and the sidebar are
+re-implementations in Rust/Svelte. If a future change reuses T3 code or
+substantial snippets, copy the MIT copyright + permission notice into
+`docs/legal-notices.md` and the copied file, and never use the T3 name/logo to
+imply affiliation.
+
 ## Notice practice (cheap, durable)
 
 - Retain OWUI / historical copyright notices in `docs/legal-notices.md` for

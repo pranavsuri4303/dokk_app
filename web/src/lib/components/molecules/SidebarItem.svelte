@@ -30,6 +30,7 @@
     {onclick}
     title={label}
     aria-current={active ? 'page' : undefined}
+    aria-label={label}
   >
     {#if icon}
       <span class="dokk-sidebar-item__icon" aria-hidden="true">
@@ -47,7 +48,8 @@
     class="dokk-sidebar-item"
     data-active={active}
     data-muted={muted}
-    aria-pressed={active}
+    aria-current={active ? 'page' : undefined}
+    aria-label={label}
     {onclick}
     title={label}
   >

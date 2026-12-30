@@ -56,14 +56,14 @@
     left: var(--dokk-spacing-md);
   }
 
-  .dokk-search :global(.dokk-input-wrap) {
+  .dokk-search :global(div.dokk-input-wrap) {
     padding-left: calc(
       var(--dokk-component-input-padding-x) + var(--dokk-iconSize-sm) +
         var(--dokk-spacing-sm)
     );
   }
 
-  .dokk-search[data-labeled='true'] :global(.dokk-input-wrap) {
+  .dokk-search[data-labeled='true'] :global(div.dokk-input-wrap) {
     padding-left: calc(
       var(--dokk-spacing-md) + var(--dokk-iconSize-sm) + var(--dokk-spacing-sm)
     );

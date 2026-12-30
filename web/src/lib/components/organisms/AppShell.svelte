@@ -57,7 +57,10 @@
         label="Open sidebar"
         variant="secondary"
         size="lg"
-        onclick={() => sidebar.toggleMobile()}
+        onclick={() => {
+          sidebar.setExpanded(true);
+          sidebar.toggleMobile();
+        }}
       />
     </div>
     {@render children?.()}
