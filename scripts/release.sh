@@ -5,7 +5,8 @@
 # SHA256SUMS. Version comes from [workspace.package] in Cargo.toml (single
 # source). Procedure + tagging: docs/release.md.
 # build_* functions are invoked indirectly via `job <name> <fn>` (SC2329).
-# shellcheck disable=SC2329
+# ShellCheck 0.9 reports the same unreachable bodies as SC2317.
+# shellcheck disable=SC2329,SC2317
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 # shellcheck source=/dev/null
