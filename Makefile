@@ -3,8 +3,10 @@
 
 CARGO ?= cargo
 PYTHON ?= python3
+# This Mac lacks the `docker compose` plugin; use the standalone `docker-compose`.
+DOCKER_COMPOSE ?= docker-compose
 
-.PHONY: help fmt fmt-check lint test test-db tokens tokens-check icons icons-check contract contract-check contract-aggregate-check secret-check check check-linux cli ffi release app ios-sim clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server server-smoke web-check ci-db-reset ci-linux
+.PHONY: help fmt fmt-check lint test test-db tokens tokens-check icons icons-check contract contract-check contract-aggregate-check secret-check check check-linux cli ffi release app ios-sim clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server demo server-smoke web-check ci-db-reset ci-linux
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -131,17 +133,20 @@ cli: ## Run the Dokk CLI, e.g. make cli -- -- ARGS="models"
 	$(CARGO) run -p dokk-cli -- $(ARGS)
 
 db-up: ## Start the dev Postgres (pgvector) container and wait until healthy
-	docker compose -f docker-compose.dev.yml up -d --wait
+	$(DOCKER_COMPOSE) -f docker-compose.dev.yml up -d --wait
 
 db-down: ## Stop the dev Postgres container (keeps the volume)
-	docker compose -f docker-compose.dev.yml down
+	$(DOCKER_COMPOSE) -f docker-compose.dev.yml down
 
 db-reset: ## Destroy the dev Postgres volume and recreate (disposable test data)
-	docker compose -f docker-compose.dev.yml down -v
-	docker compose -f docker-compose.dev.yml up -d --wait
+	$(DOCKER_COMPOSE) -f docker-compose.dev.yml down -v
+	$(DOCKER_COMPOSE) -f docker-compose.dev.yml up -d --wait
 
 server: ## Run the owned Dokk server locally (auto-generates a dev JWT secret)
 	./scripts/dev-server.sh
+
+demo: ## Boot the Wave 3 demo: dev DB + server + web (Ctrl-C to stop)
+	./scripts/demo.sh
 
 db-backup: ## Back up DOKK_DATABASE_URL (default dev DB) to build/backups/
 	./scripts/db-backup.sh
