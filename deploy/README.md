@@ -192,7 +192,9 @@ older `dokk-server` at a newer schema.
 ```sh
 sudo systemctl disable --now dokk-server
 DOKK_DATABASE_URL=$(sudo sed -n 's/^DOKK_DATABASE_URL=//p' /etc/dokk/dokk.env)
-PGDATABASE="$DOKK_DATABASE_URL" pg_restore --clean --if-exists /var/backups/dokk/pre-cutover-<date>.dump
+# `dokk-deploy`/`dokk-backup` parse the URL into -h/-U/-d + PGPASSWORD; for a manual restore
+# pass the same -h/-p/-U/-d flags with PGPASSWORD in the environment (no URI in PGDATABASE).
+pg_restore --clean --if-exists -h 127.0.0.1 -U dokk -d dokk /var/backups/dokk/pre-cutover-<date>.dump
 # (--clean restores the archived objects; if the owned DB was fresh at backup time, drop and recreate it instead)
 sudo tailscale serve --bg --https=8443 http://127.0.0.1:8080
 sudo systemctl start open-webui

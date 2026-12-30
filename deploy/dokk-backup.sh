@@ -7,7 +7,7 @@
 # /var/backups/dokk/daily/dokk-<UTC>.dump and keeps 14 daily dumps. On Sundays it
 # copies the newest dump to weekly/ and keeps 4 weekly copies.
 #
-# Secrets: the database URL is passed via the PGDATABASE environment variable,
+# Secrets: DOKK_DATABASE_URL is parsed and the password passed via PGPASSWORD,
 # never on argv, and is never printed (R9).
 set -euo pipefail
 

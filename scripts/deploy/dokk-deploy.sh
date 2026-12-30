@@ -19,9 +19,9 @@
 #   --dry-run  verify artifact + checksum and print the plan; makes no changes
 #              and does not require root.
 #
-# Secrets: the database URL is read from the 0600 /etc/dokk/dokk.env file and
-# passed to pg_dump via the PGDATABASE environment variable, never on argv, and
-# is never printed. Nothing here logs secret values (R9).
+# Secrets: the database URL is read from the 0600 /etc/dokk/dokk.env file; the
+# parsed password goes to pg_dump/pg_restore via PGPASSWORD (never argv) and is
+# never printed. Nothing here logs secret values (R9).
 #
 # Requires GNU coreutils (mv -T, find -printf) and GNU find — the target host is
 # Ubuntu 26.04.
