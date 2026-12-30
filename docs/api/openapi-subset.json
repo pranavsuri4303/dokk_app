@@ -9610,7 +9610,7 @@
           }
         ],
         "summary": "Set one auxiliary task's model/effort route",
-        "x-dokk-note": "Dokk-native PUT mapping of DSH's independent `auxiliary-model-<task>` preference row; the response is the effective route after applying the override.",
+        "x-dokk-note": "Dokk-native PUT mapping of DSH's independent `auxiliary-model-<task>` preference row; the response is the effective route after applying the override. The live provider catalog check (candidate availability via `isModelInCatalog` and per-model `reasoningEffort` support rejected with `UNSUPPORTED_REASONING_EFFORT`) is a later lane; this wave resolves routing without contacting a provider.",
         "x-source": "dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:46-93 (AuxiliarySelection / capture); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:132 (bindSlot); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:190-194 (registerPreference); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:224-245 (select); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/slot.ts:17-39 (Config / apply); dsh@0.4.0-rc.1 packages/llm/auxiliary-model/src/index.ts:36-45 (Config)"
       },
       "x-dokk-note": "Dokk-native per-task settings route on the owned server; DSH persists the same override in the task's `auxiliary-model-<task>` preference row."
