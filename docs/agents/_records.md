@@ -3,8 +3,9 @@
 One `Dokk<Name>` per concept across the whole FFI surface (invariant R5).
 Lanes **claim names here before** adding records to `crates/dokk-core/src/ffi/`;
 collisions are resolved by the integrator, never by renaming in-lane.
-Wave-2 names are not pre-declared: propose `Dokk<Concept>` in the lane's
-`docs/agents/<domain>.md` and get integrator sign-off at merge.
+The Dokk-native agentic names are pre-declared below; other new names are
+proposed in the owning `docs/agents/<domain>.md` card and get integrator
+sign-off at merge.
 
 Rules for every record:
 

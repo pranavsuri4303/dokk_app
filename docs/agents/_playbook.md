@@ -101,6 +101,8 @@ New domains, each with a contract slice at `docs/api/domains/<domain>.json`:
 | `aux-models` | per-task model/effort routing (titles, compaction, translation) |
 | `forge` | git remotes/upstream/ahead-behind + GitHub URL recognition + worktree |
 
+Per-domain instruction cards for these domains live in `docs/agents/<domain>.md`.
+
 `forge`/git is Mac-local (`crates/dokk-local`); the rest are server domains. CUA
 (`ComputerUse`) is a reserved capability seam, deferred; its loop/approval invariants
 follow NOCA's five controls (separation of authority, observation-bound actions,

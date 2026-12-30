@@ -1,8 +1,9 @@
 # DeepSeek Harness → Dokk: research report & implementation plan
 
-Status: **DRAFT for review — not yet binding.** Research only; no code or contracts
-changed. DeepSeek Harness inspected at `0.4.0-rc.1` (shallow clone). Dokk inspected
-at `main`. Every path below is a current, verified location.
+Status: **Decisions resolved 2026-12-29; execution underway.** Waves 1–2 (server loop,
+approvals, session events, capability domains) landed; Wave 0 DSH tokens remain open.
+DeepSeek Harness was inspected at `0.4.0-rc.1` (shallow clone). Every path below is a
+current, verified location.
 
 ---
 

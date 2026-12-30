@@ -1,0 +1,36 @@
+# agent domain
+
+Authority: root [`AGENTS.md`](../../AGENTS.md) > [`docs/agents/_invariants.md`](_invariants.md) > this card.
+Contract slice: [`docs/api/domains/agent.json`](../api/domains/agent.json).
+
+Server-owned turn loop (rules 3/5, R8). The loop has no HTTP routes of its own; it runs inside `/api/chat/completions`.
+
+## Owns
+
+- `crates/dokk-server/src/agent/` — `loop.rs` (bounded turn→step loop), `tool.rs` (`Tool` trait + `ToolRegistry`), `rag.rs` (knowledge context assembly).
+- `crates/dokk-server/src/store/session_events.rs` and `crates/dokk-server/src/infra/session_events_{pg,mocks,pg_tests}.rs` — append-only event log port and adapters.
+- `migrations/0005_agentic_core.sql` table `session_events`; `docs/api/domains/agent.json`.
+
+## Behavior
+
+- Turn → up to `MAX_STEPS` (4) model steps: stream deltas, accumulate tool calls, execute through the registry, feed results back.
+- The first stream is pre-flighted before any step; failures surface as a distinct `LoopError`.
+- Turns append durable session events; the log is append-only and model history is derived from it, never mutated.
+- Tools carry a JSON schema, execute server-side under `ToolContext` (user, session, message, requester sid), and return canonical JSON plus model text. `ApprovalRequired`/`ApprovalRejected` route through the approvals domain.
+- RAG resolves the model's knowledge ids and injects `retrieve()` context before the turn; retrieval misses never fail the turn.
+
+## Seams
+
+- Provider seam (`crates/dokk-server/src/completions/providers/`) supplies tool schemas and streaming tool-call parsing (OpenAI + Ollama).
+- `EventLogStore`, `ApprovalService`, `RealtimeEmit`; invoked from `completions/routes.rs`.
+- The contract slice is schema-only (`paths` empty by design).
+
+## Gates
+
+`cargo test -p dokk-server` · `make test-db` (PG event-log tests) · `make check` · `make server-smoke`.
+
+## Stop
+
+- Do not add client-side orchestration or execute-tool endpoints (R8, rule 5).
+- Event/schema changes are forward-only migrations; new SSE or tool shapes need contract and citation updates.
+- Never fabricate `session_id` (rule 3).

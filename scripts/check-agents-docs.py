@@ -26,6 +26,14 @@ REQUIRED_CARDS = [
     REPO / "apple/AGENTS.md",
     REPO / "web/AGENTS.md",
     REPO / "design/AGENTS.md",
+    REPO / "docs/agents/agent.md",
+    REPO / "docs/agents/approvals.md",
+    REPO / "docs/agents/mcp.md",
+    REPO / "docs/agents/workspaces.md",
+    REPO / "docs/agents/search.md",
+    REPO / "docs/agents/compaction.md",
+    REPO / "docs/agents/aux-models.md",
+    REPO / "docs/agents/forge.md",
 ]
 CANONICAL_DOCS = [
     REPO / "docs/agents/_playbook.md",

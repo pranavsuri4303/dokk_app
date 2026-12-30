@@ -1,6 +1,6 @@
 # Coverage matrix — current product
 
-Status as of 2026-12-25. Layers: **contract** (`docs/api/domains/<d>.json`),
+Status as of 2026-12-30. Layers: **contract** (`docs/api/domains/<d>.json`),
 **server** (`crates/dokk-server`), **owui** (`crates/dokk-owui`), **ffi**
 (`crates/dokk-core`), **cli** (`dokk`), **Apple UI**, **web**.
 
@@ -31,6 +31,21 @@ the source files, not the phantom `impl=0` rows.
 | groups | ✅ | ✅ | partial 9/12 (rest are server 501 stubs) | stub | -- | -- | -- |
 | users | ✅ | ✅ admin | partial 8/37 (rest are server 501 stubs) | stub | -- | -- | -- |
 | health | ✅ | ✅ | `/health` on `OwuiClient`; resource stub | stub | ✅ `status` | -- | -- |
+
+## Dokk-native agentic domains (Waves 1–2)
+
+Server-side surfaces only; client/FFI/UI layers have not started.
+
+| Domain | Contract | Server | OWUI client | FFI | CLI | Apple UI | Web |
+|---|---|---|---|---|---|---|---|
+| agent | ✅ | ✅ loop/tools/RAG + session-event log | -- | -- | -- | -- | -- |
+| approvals | ✅ | ✅ durable request/decide/cancel + realtime notices | -- | -- | -- | -- | -- |
+| mcp | ✅ | partial — registry/status; live client + tool discovery pending | -- | -- | -- | -- | -- |
+| workspaces | ✅ | partial — CRUD/resources; session listing empty until association | -- | -- | -- | -- | -- |
+| search | ✅ | partial — lexical trigram FTS; pgvector semantic pending | -- | -- | -- | -- | -- |
+| compaction | ✅ | partial — placeholder summary/record; summarizer + shadow replacement pending | -- | -- | -- | -- | -- |
+| aux-models | ✅ | partial — routing over prefs/shared config; catalog validation pending | -- | -- | -- | -- | -- |
+| forge | ✅ | -- (Mac-local git lane not started) | -- | -- | -- | -- | -- |
 
 ## Still stub on the client
 

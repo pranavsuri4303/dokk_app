@@ -42,7 +42,22 @@ make icons                  # regenerate Lucide icon catalogs
 | [`web/AGENTS.md`](web/AGENTS.md) | Svelte web app |
 | [`design/AGENTS.md`](design/AGENTS.md) | design tokens |
 
-Lane packs in `docs/agents/*.md` are historical unless a wave names them. Procedures live as skills in `.agents/skills/`; the binding rules are `_invariants.md`.
+## Domain cards
+
+Current cards for the Dokk-native agentic domains (contract slices under `docs/api/domains/`):
+
+| Domain | Owns |
+|---|---|
+| [`docs/agents/agent.md`](docs/agents/agent.md) | server-owned turn loop, tool registry, session events |
+| [`docs/agents/approvals.md`](docs/agents/approvals.md) | durable approvals: request, decide, cancel |
+| [`docs/agents/mcp.md`](docs/agents/mcp.md) | managed MCP server registry |
+| [`docs/agents/workspaces.md`](docs/agents/workspaces.md) | workspaces, ordered resources, session environments |
+| [`docs/agents/search.md`](docs/agents/search.md) | session search |
+| [`docs/agents/compaction.md`](docs/agents/compaction.md) | non-destructive compaction records |
+| [`docs/agents/aux-models.md`](docs/agents/aux-models.md) | per-task aux-model routing |
+| [`docs/agents/forge.md`](docs/agents/forge.md) | Mac-local git/forge (contract only) |
+
+The older `docs/agents/{chat-ui,demo-polish,ffi-streaming,live-verify}.md` files are historical lane packs unless a wave names them. Procedures live as skills in `.agents/skills/`; the binding rules are `_invariants.md`.
 
 Project skills live in [`.agents/skills/`](.agents/skills/). Load them for Svelte, SwiftUI, UI chrome, and card freshness. If a seam, path, or gate changes, update the nearest `AGENTS.md` in the same commit. `make agents-check` fails on missing cards or broken links.
 

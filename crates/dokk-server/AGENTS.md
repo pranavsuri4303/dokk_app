@@ -10,6 +10,7 @@ Owns HTTP, PKCE, persistence ports, Postgres adapters, completions, and realtime
 - `src/store/<domain>.rs` — port trait
 - `src/infra/<domain>_pg.rs` — Postgres adapter
 - `docs/api/domains/<domain>.json`
+- `docs/agents/<domain>.md` — current card for each Dokk-native agentic domain
 - `docs/plans/server-port.md` — wave ownership
 
 ## Own
