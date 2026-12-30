@@ -81,6 +81,14 @@ land here instead of inflating code comments or review prose (user directive
 - **Trigger:** server scaffolding settled (new names land there first);
   rename lanes scheduled after, one crate/bundle at a time.
 - **Owner:** integrator; `refactor/dokk-native-naming` lanes.
+- **Plan (2026-12-30):** rename `dokk-owui` → `dokk-client`
+  (`OwuiClient` → `DokkClient`, `OwuiError` → `DokkError`; skill →
+  `dokk-wire-check`); DSH-inspired vocabulary for new work (`workspace-files`,
+  `workspace-changes`, `WorkspaceFilesPanel`, `DocumentPreview`, `CodeViewer`,
+  `DokkWorkspaceFile*`). Keep `dokk-domain` (neutral; optional later
+  `dokk-protocol` rename); Apple target rename separate. README/architecture
+  drop OWUI branding; vendor citations + `docs/legal.md` + historical plans
+  stay. Details: `docs/plans/file-viewers-2026-12-30.md`.
 
 ## TD-10 — Apple native-UI correctness (remaining surfaces)
 

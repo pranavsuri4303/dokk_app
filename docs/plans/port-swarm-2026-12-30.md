@@ -218,3 +218,18 @@ after U1/U2 stubs exist; integrator wires + merges each wave.
 | P4 | Settings = modal shell + sections (DSH/T3 pattern), deep-linkable. |
 | P5 | Apple parity after W-D web remote/surfaces. |
 | P6 | Adopt 8-lane cap + flash for UI; track per-wave in the journal. |
+
+## 12. File viewers + naming (2026-12-30)
+
+Plan: [`file-viewers-2026-12-30.md`](file-viewers-2026-12-30.md). Adds:
+**S13** `workspace-files` server API (read-only, session/workspace-authorized,
+paged text/bytes, listing/search, path confinement + caps), **S14** `workspace-changes`
+(git diff, later), **U15** Files panel + tree, **U16** document preview
+(Markdown/text/code/images/PDF), **U17** read-only code viewer, **U18** file links
+in chat, **A-FILES** Apple workspace-files viewer via FFI. Naming (TD-8): rename
+`dokk-owui` → `dokk-client` (types `DokkClient`/`DokkError`), keep `dokk-domain`
+or later `dokk-protocol`; new artifacts use DSH-inspired `workspace-files` /
+`workspace-changes` / `WorkspaceFilesPanel` / `DocumentPreview` / `CodeViewer` /
+`DokkWorkspaceFile*`; README/architecture drop OWUI branding while vendor
+citations + legal notices stay. Wave placement: S13 after S3; U15–U18 in W-C
+(U15/U16 first); A-FILES + S14 in W-D.
