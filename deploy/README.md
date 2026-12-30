@@ -93,6 +93,16 @@ stat -c '%a %U:%G' /etc/dokk/dokk.env  # must be 600 root:root
 as PID 1; the service runs as `DynamicUser` and never reads the file itself.
 The unit pins `DOKK_ENV_FILE=/etc/dokk/dokk.env` for the server-side 0600 check.
 
+`sudo scripts/bootstrap-secrets.sh` is idempotent: an existing `dokk.env` with
+real values is kept as-is (operator edits preserved), and an existing
+`/etc/dokk` directory keeps its ownership/mode. On a host that already has a
+legacy env file with `DOKK_DATABASE_URL`/`DOKK_JWT_SECRET` (rocket-server's
+`/etc/dokk/ci.env`), seed the new file without rotating secrets:
+
+```sh
+sudo DOKK_ENV_SEED_FILE=/etc/dokk/ci.env scripts/bootstrap-secrets.sh
+```
+
 ### 5. Backup
 
 ```sh

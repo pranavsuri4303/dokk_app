@@ -16,6 +16,9 @@ set -euo pipefail
 
 ENV_DIR="${DOKK_ENV_DIR:-/etc/dokk}"
 ENV_FILE="$ENV_DIR/dokk.env"
+# Optional: seed DB URL/JWT from an existing env file (e.g. a legacy host env)
+# instead of generating fresh secrets. Values are never printed.
+SEED_FILE="${DOKK_ENV_SEED_FILE:-}"
 OP_VAULT="${DOKK_OP_VAULT:-Dokk}"
 OP_ITEM="${DOKK_OP_ITEM:-Dokk/linux/db}"
 
@@ -89,7 +92,11 @@ op_mirror() {
 
 write_env() {
   local db_url="$1" jwt="$2" staging_url="$3"
-  install -d -m 0700 "$ENV_DIR"
+  # Preserve an existing /etc/dokk directory's ownership/mode (the CI runner
+  # may share the directory for its own env file).
+  if [ ! -d "$ENV_DIR" ]; then
+    install -d -m 0700 "$ENV_DIR"
+  fi
   umask 077
   {
     cat <<'EOF'
@@ -145,10 +152,18 @@ main() {
   fi
 
   # Idempotency: reuse existing real values so re-running does not rotate secrets.
+  existing_env=0
   if [ -r "$ENV_FILE" ]; then
+    existing_env=1
     jwt="$(sed -n 's/^DOKK_JWT_SECRET=//p' "$ENV_FILE" | head -n1)"
     db_url="$(sed -n 's/^DOKK_DATABASE_URL=//p' "$ENV_FILE" | head -n1)"
     staging_url="$(sed -n 's/^DOKK_STAGING_DATABASE_URL=//p' "$ENV_FILE" | head -n1)"
+  fi
+  if [ "$existing_env" -eq 0 ] && [ -n "$SEED_FILE" ] && [ -r "$SEED_FILE" ]; then
+    info "seeding from $SEED_FILE (values not printed)"
+    jwt="$(sed -n 's/^DOKK_JWT_SECRET=//p' "$SEED_FILE" | head -n1)"
+    db_url="$(sed -n 's/^DOKK_DATABASE_URL=//p' "$SEED_FILE" | head -n1)"
+    info "seed: jwt=$([ -n "$jwt" ] && echo present || echo missing) db_url=$([ -n "$db_url" ] && echo present || echo missing)"
   fi
 
   if needs_secret "$jwt"; then jwt="$(gen_jwt)"; fi
@@ -167,9 +182,13 @@ main() {
     db_pw="${db_pw%%@*}"
   fi
 
-  write_env "$db_url" "$jwt" "$staging_url"
-  chmod 600 "$ENV_FILE" 2>/dev/null || true
-  info "wrote $ENV_FILE (0600 root:root)"
+  if [ "$existing_env" -eq 1 ] && ! needs_secret "$jwt" && ! needs_secret "$db_url"; then
+    info "keeping existing $ENV_FILE (secrets already set; operator edits preserved)"
+  else
+    write_env "$db_url" "$jwt" "$staging_url"
+    chmod 600 "$ENV_FILE" 2>/dev/null || true
+    info "wrote $ENV_FILE (0600 root:root)"
+  fi
 
   op_mirror "$db_url" "$jwt" "$db_pw"
   info "done. Next: run scripts/provision-linux-host.sh to create roles/users/systemd units."

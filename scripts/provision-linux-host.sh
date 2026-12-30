@@ -164,7 +164,11 @@ ensure_user dokk-ci /bin/bash
 ensure_dir /opt/dokk 0755 root:root
 ensure_dir "$RELEASES_ROOT" 0755 root:root
 ensure_dir /srv/dokk/web/releases 0755 root:root
-ensure_dir /etc/dokk 0700 root:root
+if [ -d /etc/dokk ]; then
+  info "/etc/dokk already exists — preserving its ownership/mode (shared with the CI runner env)"
+else
+  ensure_dir /etc/dokk 0700 root:root
+fi
 ensure_dir /var/backups/dokk 0750 root:root
 ensure_dir /var/log/dokk 0755 root:root
 ensure_dir /var/lib/dokk/incoming 0750 dokk-deploy:dokk

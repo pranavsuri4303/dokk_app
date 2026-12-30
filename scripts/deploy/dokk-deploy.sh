@@ -260,6 +260,9 @@ main() {
   fi
 
   prune_releases
+  # Make sure a first deploy survives a reboot (provisioning skips enable when
+  # no release exists yet).
+  systemctl enable "$SERVICE" >/dev/null 2>&1 || log "WARN: systemctl enable $SERVICE failed"
   log "deploy: released $version successfully"
 }
 
