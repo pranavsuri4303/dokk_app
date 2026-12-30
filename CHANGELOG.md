@@ -27,6 +27,7 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 - Hybrid session search: trigram lexical + pgvector semantic (`message_embeddings`, embedder backfill/progress)
 - Compaction summarizer + token meter + shadow-history helper; aux-model catalog/effort validation + resolve
 - Workspace session accounting (`workspace_sessions`) + `GET /workspaces/{id}/sessions`
+- Reconciled the `groups`/`users` `UserInfoResponse` contract schema; `contract-types-check` now runs with `--strict-conflicts`
 - Per-domain API contract slices with vendor citations + `make contract` aggregator
 - Release machinery: parallel platform builds, manifest + checksums (`make release`)
 - CI: wasm32 readiness, Swift build/test, secret scan, branch policy, token grep

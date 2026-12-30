@@ -7635,6 +7635,74 @@
             "$ref": "#/components/schemas/UserStatus"
           },
           {
+            "properties": {
+              "archived_at": {
+                "description": "Unix SECONDS.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "bio": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "type": "string"
+              },
+              "groups": {
+                "description": "Group refs [{id, name}] (routers/users.py:910, :931).",
+                "items": {
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "id": {
+                "type": "string"
+              },
+              "is_active": {
+                "description": "last_active_at within 180 s AND not archived (models/users.py:1011-1020).",
+                "type": "boolean"
+              },
+              "last_active_at": {
+                "description": "Unix SECONDS.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "profile_banner_image_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "role": {
+                "type": "string"
+              },
+              "timezone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "email",
+              "role",
+              "groups",
+              "is_active"
+            ],
+            "type": "object"
+          },
+          {
             "$ref": "#/components/schemas/UserStatus"
           },
           {
@@ -7707,67 +7775,6 @@
           }
         ],
         "description": "Reduced public user view (groups list + is_active computed at routers/users.py:926-934, :905-913).",
-        "properties": {
-          "archived_at": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "bio": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "email": {
-            "type": "string"
-          },
-          "groups": {
-            "items": {},
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "is_active": {
-            "type": "boolean"
-          },
-          "last_active_at": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "name": {
-            "type": "string"
-          },
-          "profile_banner_image_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "role": {
-            "type": "string"
-          },
-          "timezone": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "email",
-          "role"
-        ],
         "type": "object",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/models/users.py:328-339"
       },

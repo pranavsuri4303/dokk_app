@@ -56,7 +56,7 @@ contract-types: ## Regenerate web TS client types from the domain contract slice
 	$(PYTHON) scripts/gen-contract-types.py
 
 contract-types-check: ## Fail if generated web TS contract types drift (plus generator self-tests)
-	$(PYTHON) scripts/gen-contract-types.py --check
+	$(PYTHON) scripts/gen-contract-types.py --check --strict-conflicts
 	$(PYTHON) -m unittest scripts/test_gen_contract_types.py
 
 contract-aggregate-check: ## Main/integrator only: fail if the generated aggregate is stale

@@ -2424,21 +2424,19 @@ export interface UserInfoListResponse {
     users: Array<UserInfoResponse>;
 }
 
-// MERGED from groups.json + users.json (divergent; see docs/api/codegen.md)
 /** Reduced public user view (groups list + is_active computed at routers/users.py:926-934, :905-913). */
 export type UserInfoResponse = UserStatus & {
     email: string;
-    /** UUID string. */
+    /** Group refs [{id, name}] (routers/users.py:910, :931). */
+    groups: Array<Record<string, unknown>>;
     id: string;
+    /** last_active_at within 180 s AND not archived (models/users.py:1011-1020). */
+    is_active: boolean;
     name: string;
     role: string;
     /** Unix SECONDS. */
     archived_at?: number | null;
     bio?: string | null;
-    /** Group refs [{id, name}] (routers/users.py:910, :931). */
-    groups?: Array<Record<string, unknown>> | null;
-    /** last_active_at within 180 s AND not archived (models/users.py:1011-1020). */
-    is_active?: boolean;
     /** Unix SECONDS. */
     last_active_at?: number | null;
     profile_banner_image_url?: string | null;
