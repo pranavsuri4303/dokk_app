@@ -3,8 +3,8 @@ use crate::transport::{Transport, TransportRequest};
 
 use super::pkce::{is_challenge_charset_valid, is_state_charset_valid, is_valid_code_verifier};
 use super::types::{
-    AuthSource, RawCredentials, SessionRequestPayload, SessionRequestResponse, SessionTokens,
-    CODE_CHALLENGE_LEN, STATE_MAX_LEN, STATE_MIN_LEN,
+    AuthResponse, AuthSource, RawCredentials, SessionRequestPayload, SessionRequestResponse,
+    SessionTokens, SignInOutcome, CODE_CHALLENGE_LEN, STATE_MAX_LEN, STATE_MIN_LEN,
 };
 
 /// Path of the session-request creation endpoint.
@@ -13,6 +13,8 @@ pub const SESSION_REQUESTS_PATH: &str = "/api/v1/auths/sessions/requests";
 pub const SESSION_EXCHANGE_PATH: &str = "/api/v1/auths/sessions/exchange";
 /// Path of the access-token refresh endpoint.
 pub const SESSION_REFRESH_PATH: &str = "/api/v1/auths/sessions/refresh";
+/// Path of the owned-server email + password sign-in endpoint.
+pub const SIGNIN_PATH: &str = "/api/v1/auths/signin";
 
 fn validate_redirect_uri(redirect_uri: &str) -> Result<(), DokkClientError> {
     let parsed = url::Url::parse(redirect_uri).map_err(|_| {
@@ -76,6 +78,23 @@ pub async fn create_session_request(
     let req = TransportRequest::post(SESSION_REQUESTS_PATH, AuthSource::Anonymous, body);
     let resp = transport.request(req).await?;
     resp.json::<SessionRequestResponse>()
+}
+
+/// `POST /api/v1/auths/signin` — verify email + password, issue a bearer session.
+///
+/// # Errors
+///
+/// [`DokkClientError::Http`] (401/400), transport, or decode error.
+pub async fn signin(
+    transport: &dyn Transport,
+    email: &str,
+    password: &str,
+) -> Result<SignInOutcome, DokkClientError> {
+    let body = serde_json::json!({ "email": email, "password": password });
+    let req = TransportRequest::post(SIGNIN_PATH, AuthSource::Anonymous, body);
+    let resp = transport.request(req).await?;
+    let raw: AuthResponse = resp.json()?;
+    Ok(raw.into_outcome())
 }
 
 /// `POST /api/v1/auths/sessions/exchange` — callback code for session credentials.

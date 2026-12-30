@@ -220,6 +220,117 @@ impl RawCredentials {
     }
 }
 
+/// Wire response of `POST /api/v1/auths/signin` (owned-server account sign-in).
+///
+/// Vendor `BearerSessionUserResponse` (`models/auths.py:108-109`) carries the
+/// bearer token plus the `UserProfileImageResponse` subset; Dokk adds
+/// `refresh_token` (and, on the live server, `refresh_expires_at`) to the body,
+/// so both are optional on the wire.
+#[derive(Deserialize)]
+pub(crate) struct AuthResponse {
+    /// Bearer access token (vendor `token`).
+    #[serde(rename = "token")]
+    pub(crate) access_token: String,
+    /// Always `Bearer`; ignored beyond the wire shape.
+    #[serde(rename = "token_type", default)]
+    _token_type: Option<String>,
+    #[serde(default)]
+    pub(crate) refresh_token: Option<String>,
+    /// Access-token expiry, Unix **seconds**.
+    pub(crate) expires_at: i64,
+    /// Refresh-token expiry, Unix **seconds** (`None` when the server omits it).
+    #[serde(default)]
+    pub(crate) refresh_expires_at: Option<i64>,
+    #[serde(default)]
+    pub(crate) id: Option<String>,
+    #[serde(default)]
+    pub(crate) email: Option<String>,
+    #[serde(default)]
+    pub(crate) name: Option<String>,
+    #[serde(default)]
+    pub(crate) role: Option<String>,
+    #[serde(default)]
+    pub(crate) profile_image_url: Option<String>,
+}
+
+// Redacted like RawCredentials: token material never echoes (R9).
+impl std::fmt::Debug for AuthResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthResponse")
+            .field("access_token", &"<redacted>")
+            .field(
+                "refresh_token",
+                &self.refresh_token.as_ref().map(|_| "<redacted>"),
+            )
+            .field("expires_at", &self.expires_at)
+            .field("refresh_expires_at", &self.refresh_expires_at)
+            .field("id", &self.id)
+            .field("email", &self.email)
+            .field("name", &self.name)
+            .field("role", &self.role)
+            .field("profile_image_url", &self.profile_image_url)
+            .finish_non_exhaustive()
+    }
+}
+
+impl AuthResponse {
+    /// Split the wire payload into session tokens + profile, converting the
+    /// vendor Unix-seconds expiries to the client's Unix **milliseconds**.
+    pub(crate) fn into_outcome(self) -> SignInOutcome {
+        SignInOutcome {
+            tokens: SessionTokens {
+                // Account sign-in has no PKCE auth-session row id.
+                session_id: String::new(),
+                access_token: self.access_token,
+                refresh_token: self.refresh_token,
+                expires_at_unix_ms: unix_seconds_to_ms(self.expires_at),
+                refresh_expires_at_unix_ms: self.refresh_expires_at.map_or(0, unix_seconds_to_ms),
+            },
+            profile: SignInProfile {
+                id: self.id.unwrap_or_default(),
+                email: self.email.unwrap_or_default(),
+                name: self.name.unwrap_or_default(),
+                role: self.role.unwrap_or_default(),
+                profile_image_url: self.profile_image_url,
+            },
+        }
+    }
+}
+
+/// Profile of the authenticated user (never tokens — R9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignInProfile {
+    /// User id.
+    pub id: String,
+    /// Email address.
+    pub email: String,
+    /// Display name.
+    pub name: String,
+    /// Role (`admin` | `user` | `pending`).
+    pub role: String,
+    /// Profile image URL, when set.
+    pub profile_image_url: Option<String>,
+}
+
+/// Session + profile issued by `POST /api/v1/auths/signin`.
+#[derive(Clone)]
+pub struct SignInOutcome {
+    /// Session tokens (access + refresh), ready to adopt.
+    pub tokens: SessionTokens,
+    /// The authenticated user's profile.
+    pub profile: SignInProfile,
+}
+
+// Redacted: `SessionTokens` hides token material, the profile is secret-free.
+impl std::fmt::Debug for SignInOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SignInOutcome")
+            .field("tokens", &self.tokens)
+            .field("profile", &self.profile)
+            .finish()
+    }
+}
+
 /// Current wall clock in Unix milliseconds (0 before 1970, which cannot happen).
 #[must_use]
 pub fn now_unix_ms() -> i64 {

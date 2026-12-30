@@ -70,6 +70,14 @@ import Foundation
             try await c.logout()
         }
 
+        /// Email + password sign-in over the owned-server account endpoint.
+        public func signIn(email: String, password: String) async throws -> DokkSession {
+            guard let c = controller else {
+                throw DokkError.NotConfigured
+            }
+            return try await c.signIn(email: email, password: password)
+        }
+
         /// Expose the controller for direct access by streaming consumers that
         /// need the full event surface (Lane 1.5b). Type-erased to avoid
         /// a DokkCore import in app targets.
@@ -271,5 +279,8 @@ import Foundation
             throw DokkError.Generic(message: "No XCFramework")
         }
         public func logout() async throws {}
+        public func signIn(email _: String, password _: String) async throws -> DokkSession {
+            throw DokkError.Generic(message: "No XCFramework")
+        }
     }
 #endif

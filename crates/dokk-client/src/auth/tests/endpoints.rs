@@ -174,3 +174,96 @@ async fn exchange_sends_vendor_payload_and_parses_credentials() {
     assert_eq!(body["redirect_uri"], "http://127.0.0.1:9/callback");
     assert_eq!(body.as_object().unwrap().len(), 4);
 }
+
+#[tokio::test]
+async fn signin_sends_credentials_and_parses_tokens_and_profile() {
+    let mock = MockTransport::new();
+    mock.canned(
+        HttpMethod::Post,
+        SIGNIN_PATH,
+        200,
+        json!({
+            "token": "access-jwt",
+            "token_type": "Bearer",
+            "refresh_token": "refresh-jwt",
+            "expires_at": 1_800_000_000_i64,
+            "refresh_expires_at": 1_900_000_000_i64,
+            "id": "user-1",
+            "email": "a@b.c",
+            "name": "Alice",
+            "role": "admin",
+            "profile_image_url": "https://example.invalid/a.png"
+        }),
+    );
+    let outcome = signin(&mock, "a@b.c", "hunter2").await.unwrap();
+    assert_eq!(outcome.tokens.access_token, "access-jwt");
+    assert_eq!(outcome.tokens.refresh_token.as_deref(), Some("refresh-jwt"));
+    assert_eq!(outcome.tokens.expires_at_unix_ms, 1_800_000_000_000);
+    assert_eq!(outcome.tokens.refresh_expires_at_unix_ms, 1_900_000_000_000);
+    assert!(
+        outcome.tokens.session_id.is_empty(),
+        "signin has no PKCE session id"
+    );
+    assert_eq!(outcome.profile.id, "user-1");
+    assert_eq!(outcome.profile.email, "a@b.c");
+    assert_eq!(outcome.profile.name, "Alice");
+    assert_eq!(outcome.profile.role, "admin");
+    assert_eq!(
+        outcome.profile.profile_image_url.as_deref(),
+        Some("https://example.invalid/a.png")
+    );
+
+    let (path, body) = mock.last_body().unwrap();
+    assert_eq!(path, SIGNIN_PATH);
+    let body = body.expect("signin carries a body");
+    assert_eq!(body["email"], "a@b.c");
+    assert_eq!(body["password"], "hunter2");
+    assert_eq!(body.as_object().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn signin_without_refresh_expiry_defaults_to_zero() {
+    let mock = MockTransport::new();
+    mock.canned(
+        HttpMethod::Post,
+        SIGNIN_PATH,
+        200,
+        json!({
+            "token": "access-jwt",
+            "token_type": "Bearer",
+            "expires_at": 1_800_000_000_i64,
+            "id": "user-1",
+            "email": "a@b.c",
+            "name": "Alice",
+            "role": "user",
+            "profile_image_url": null
+        }),
+    );
+    let outcome = signin(&mock, "a@b.c", "hunter2").await.unwrap();
+    assert_eq!(outcome.tokens.refresh_token, None);
+    assert_eq!(outcome.tokens.refresh_expires_at_unix_ms, 0);
+    assert_eq!(outcome.profile.profile_image_url, None);
+}
+
+#[tokio::test]
+async fn signin_maps_401_and_400_to_http_errors() {
+    let mock = MockTransport::new();
+    mock.canned(
+        HttpMethod::Post,
+        SIGNIN_PATH,
+        401,
+        json!({ "detail": "Invalid email or password." }),
+    );
+    let err = signin(&mock, "a@b.c", "wrong").await.unwrap_err();
+    assert!(matches!(err, DokkClientError::Http { status: 401, .. }));
+
+    let mock = MockTransport::new();
+    mock.canned(
+        HttpMethod::Post,
+        SIGNIN_PATH,
+        400,
+        json!({ "detail": "bad input" }),
+    );
+    let err = signin(&mock, "a@b.c", "wrong").await.unwrap_err();
+    assert!(matches!(err, DokkClientError::Http { status: 400, .. }));
+}

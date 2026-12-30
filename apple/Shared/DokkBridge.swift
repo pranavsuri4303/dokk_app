@@ -13,6 +13,10 @@ public protocol DokkBridgeProtocol: Sendable {
     func fetchMessages(chatId: String) async -> [DokkMessage]
     func send(prompt: String, chatId: String, modelId: String) async -> AsyncStream<DokkStreamEvent>
 
+    /// Email + password sign-in over `POST /api/v1/auths/signin`. Returns the
+    /// adopted session metadata (never tokens) so the caller can mark signed-in.
+    func signIn(email: String, password: String) async throws -> DokkSession
+
     // Workspace files (read-only browser)
     func listWorkspaceFiles(
         workspaceId: String, path: String?, hidden: Bool?, respectIgnore: Bool?
@@ -33,6 +37,10 @@ public protocol DokkBridgeProtocol: Sendable {
 /// Defaults so existing test doubles and the no-framework stub conform without
 /// reimplementing the whole browser surface; real bridges override them.
 extension DokkBridgeProtocol {
+    public func signIn(email _: String, password _: String) async throws -> DokkSession {
+        throw DokkError.NotConfigured
+    }
+
     public func listWorkspaceFiles(
         workspaceId _: String, path _: String?, hidden _: Bool?, respectIgnore _: Bool?
     ) async throws -> DokkWorkspaceFileListing {
@@ -115,6 +123,13 @@ public struct MockDokkBridge: DokkBridgeProtocol {
                 model: "deepseek-v4.1-flash"
             ),
         ]
+    }
+
+    public func signIn(email: String, password: String) async throws -> DokkSession {
+        DokkSession(
+            sessionId: "mock-session",
+            expiresAtUnixMs: 4_102_444_800_000,
+            refreshExpiresAtUnixMs: 4_102_444_800_000)
     }
 
     public func send(prompt: String, chatId: String, modelId: String) async -> AsyncStream<DokkStreamEvent> {

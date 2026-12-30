@@ -51,3 +51,41 @@ struct MockDokkBridgeTests {
                 == ["qwen3.8-max", "qwen3.8-flash", "deepseek-v4.1-flash"])
     }
 }
+
+@Suite("ChatListModel sign-in", .tags(.unit))
+struct ChatListModelSignInTests {
+    @Test
+    @MainActor
+    func signIn_success_setsSignedInAndLoads() async {
+        let model = ChatListModel(bridge: MockDokkBridge())
+        await model.signIn(email: "pranav@gmail.com", password: "hunter2")
+        #expect(model.authState == .signedIn)
+        #expect(model.state == .loaded)
+    }
+
+    @Test
+    @MainActor
+    func signIn_failure_setsLoginError() async {
+        let model = ChatListModel(bridge: FailingSignInBridge())
+        await model.signIn(email: "pranav@gmail.com", password: "wrong")
+        guard case .loginError = model.authState else {
+            Issue.record("expected loginError, got \(model.authState)")
+            return
+        }
+    }
+}
+
+/// Bridge whose `signIn` always fails, exercising the error path.
+struct FailingSignInBridge: DokkBridgeProtocol {
+    func fetchModels() async -> [DokkModel] { [] }
+    func fetchChats() async -> [DokkChat] { [] }
+    func fetchMessages(chatId: String) async -> [DokkMessage] { [] }
+    func send(
+        prompt: String, chatId: String, modelId: String
+    ) async -> AsyncStream<DokkShared.DokkStreamEvent> {
+        AsyncStream { $0.finish() }
+    }
+    func signIn(email: String, password: String) async throws -> DokkSession {
+        throw DokkError.Auth
+    }
+}

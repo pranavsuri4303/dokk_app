@@ -31,15 +31,13 @@ public final class ChatListModel {
     public private(set) var isStreaming = false
     public var draft: String = ""
 
-    /// Session lifecycle state, driven by `DokkController.loginState()`.
-    /// Setter is internal so SignInView can reset to `.signedOut` on retry.
+    /// Session lifecycle state (internal set so SignInView can reset on retry).
     public internal(set) var authState: AuthState = .signedOut
 
     private let bridge: any DokkBridgeProtocol
     private let controller: DokkController?
 
-    /// The chat whose messages are currently on screen. Used to discard stale
-    /// `open` results when the user switches chats mid-load.
+    /// Chat on screen; used to discard stale open results when switching.
     private var activeChatId: String?
 
     private var loadTask: Task<Void, Never>?
@@ -54,13 +52,11 @@ public final class ChatListModel {
     public init(bridge: any DokkBridgeProtocol, controller: DokkController? = nil) {
         self.bridge = bridge
         self.controller = controller
-        // Flow state only; a stored session is restored below (the root view
-        // gates ChatListView — and its load() — behind signedIn).
+        // Flow state only; a stored session is restored below behind signedIn.
         authState = Self.mapLoginState(controller?.loginState() ?? .notStarted)
         if let controller {
             Task { @MainActor [weak self] in
-                // loginState is NotStarted between launches; without this
-                // every relaunch demands re-login despite a stored session.
+                // loginState is NotStarted between launches; without this every relaunch demands re-login.
                 guard let self, self.authState == .signedOut,
                     (try? await controller.currentSession()) != nil
                 else { return }
@@ -92,8 +88,7 @@ public final class ChatListModel {
         state = .loaded
     }
 
-    /// Cancels a refresh started by `reload()` and resets a loading state
-    /// synchronously so a re-entering view can trigger a fresh load immediately.
+    /// Cancels a reload and resets a loading state so re-entry can load fresh.
     public func cancelLoad() {
         loadTask?.cancel()
         loadTask = nil
@@ -122,8 +117,7 @@ public final class ChatListModel {
     public var activeModelId: String { models.first?.id ?? "default" }
 
     public func open(_ chat: DokkChat) async {
-        // Switching chats must never leave the previous chat's messages on
-        // screen or keep streaming a reply into the previous conversation.
+        // Switching chats must never leave the previous chat's messages on screen.
         cancelSend()
         openGeneration &+= 1
         let generation = openGeneration
@@ -140,8 +134,7 @@ public final class ChatListModel {
         messageState = .loaded
     }
 
-    /// Cancels any in-flight reply stream and resets streaming state. Called on
-    /// view disappear and whenever the user switches chats.
+    /// Cancels the in-flight reply stream and resets streaming state.
     public func cancelSend() {
         sendTask?.cancel()
         sendTask = nil
@@ -151,8 +144,7 @@ public final class ChatListModel {
 
     // MARK: - Session lifecycle
 
-    /// Kick off the PKCE login flow. Opens the approval URL in the system
-    /// browser and polls `loginState()` until resolved.
+    /// Kick off the PKCE login flow: open the approval URL, poll until resolved.
     public func startLogin() async {
         guard let c = controller else {
             authState = .loginError("No controller available")
@@ -190,6 +182,17 @@ public final class ChatListModel {
             }
         }
         loginPollTask = task
+    }
+
+    /// Email + password sign-in; marks signed-in + reloads, else surfaces the error.
+    public func signIn(email: String, password: String) async {
+        do {
+            _ = try await bridge.signIn(email: email, password: password)
+            authState = .signedIn
+            await load()
+        } catch {
+            authState = .loginError(error.localizedDescription)
+        }
     }
 
     /// Re-check the current login state from the controller.

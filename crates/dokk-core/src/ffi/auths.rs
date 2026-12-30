@@ -64,7 +64,7 @@ pub struct DokkLoginPrompt {
     pub state: DokkLoginState,
 }
 
-fn map_session(tokens: &dokk_client::auth::SessionTokens) -> DokkSession {
+pub(crate) fn map_session(tokens: &dokk_client::auth::SessionTokens) -> DokkSession {
     DokkSession {
         session_id: tokens.session_id.clone(),
         expires_at_unix_ms: tokens.expires_at_unix_ms,

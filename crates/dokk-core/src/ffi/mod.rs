@@ -109,6 +109,7 @@ mod scim;
 mod search;
 mod session;
 mod sessions;
+mod signin;
 mod skills;
 mod system_model;
 mod tasks;
