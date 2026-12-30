@@ -7,7 +7,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 branch="$(git symbolic-ref --short HEAD 2>/dev/null || echo detached)"
 [[ "$branch" != "main" ]] || { echo "pre-commit: refusing to commit directly to main" >&2; exit 1; }
-if [[ "$branch" != detached ]] && ! grep -qE '^(feat|fix|chore|docs|refactor|test|build)/[a-z0-9]+(-[a-z0-9]+)*$' <<< "$branch"; then
+if [[ "$branch" != detached ]] && ! grep -qE '^(feat|fix|chore|docs|refactor|test|build|cursor)/[a-z0-9]+(-[a-z0-9]+)*$' <<< "$branch"; then
   echo "pre-commit: branch '$branch' violates feat|fix|.../<kebab-slug>" >&2
   exit 1
 fi
