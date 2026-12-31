@@ -105,10 +105,12 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  # Self-hosted on purpose: GitHub-hosted runners are unavailable on this
+  # account (billing limit), and the publish job only needs gh + git + python.
   publish:
     name: Publish GitHub release
     needs: [verify, build-linux, build-web]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, dokk]
     permissions:
       contents: write
     steps:

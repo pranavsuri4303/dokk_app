@@ -156,8 +156,10 @@ Pushing a `v*` tag runs, in order:
    its commit must be an ancestor of `origin/main`; then `make check-linux`.
 2. **build-linux** / **build-web**: Linux server + CLI tarballs and the static
    web bundle.
-3. **publish** (GitHub-hosted `ubuntu-latest`, the **only** job with
-   `contents: write`): downloads the built artifacts, **merges** any assets
+3. **publish** (self-hosted `linux` `dokk` runner — GitHub-hosted runners are
+   unavailable on this account's billing — the **only** job with
+   `contents: write`; needs `gh` on the runner host): downloads the built
+   artifacts, **merges** any assets
    already attached to the release (e.g. from a local Mac `make release-publish`
    — `dokk-macos-*`, `dokk-ios-*`, `dokk-ffi-*` are carried forward,
    CI-built files win on clashes), regenerates `manifest.json` + `SHA256SUMS`
