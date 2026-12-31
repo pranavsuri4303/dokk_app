@@ -147,7 +147,9 @@ public struct SignInView: View {
                         SecureField(placeholder, text: text)
                     } else {
                         TextField(placeholder, text: text)
-                            .textInputAutocapitalization(.never)
+                            #if os(iOS)
+                                .textInputAutocapitalization(.never)
+                            #endif
                             .autocorrectionDisabled()
                     }
                 }
