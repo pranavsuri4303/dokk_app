@@ -34,6 +34,7 @@ has_label() {
 pick_from_json() {
   local payload="$1"
   local linux_online=false
+  local linux_lanes=0
   local macos_online=false
   local macos_labels="$macos_self"
   local count i runner status labels
@@ -47,6 +48,7 @@ pick_from_json() {
     if [[ "$status" == "online" ]]; then
       if has_label "$labels" "self-hosted" && has_label "$labels" "linux" && has_label "$labels" "dokk"; then
         linux_online=true
+        linux_lanes=$((linux_lanes + 1))
       fi
       if has_label "$labels" "self-hosted" && { has_label "$labels" "macOS" || has_label "$labels" "macos"; }; then
         macos_online=true
@@ -62,8 +64,13 @@ pick_from_json() {
 
   if [[ "$linux_online" == true ]]; then
     emit "$linux_self" true "$macos_online" "$macos_labels"
+    printf 'linux_lanes=%s\n' "$linux_lanes"
+    if [[ "$linux_lanes" -lt 2 ]]; then
+      echo "ci-pick-runners: one dokk Linux runner is online; independent jobs will queue on that process" >&2
+    fi
   else
     emit "$linux_hosted" false "$macos_online" "$macos_labels"
+    printf 'linux_lanes=0\n'
   fi
 }
 
@@ -72,6 +79,7 @@ self_test() {
   out="$(pick_from_json '{"runners":[{"status":"online","labels":[{"name":"self-hosted"},{"name":"linux"},{"name":"dokk"}]}]}')"
   grep -qx 'self_hosted=true' <<< "$out"
   grep -qx 'linux_json=\["self-hosted","linux","dokk"\]' <<< "$out"
+  grep -qx 'linux_lanes=1' <<< "$out"
   grep -qx 'macos_available=false' <<< "$out"
 
   out="$(pick_from_json '{"runners":[{"status":"offline","labels":[{"name":"self-hosted"},{"name":"linux"},{"name":"dokk"}]}]}')"

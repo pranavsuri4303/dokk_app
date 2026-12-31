@@ -165,6 +165,10 @@ Non-DB runner env (scripts default them; CI sets them explicitly):
 CI jobs reset their database with `scripts/ci-pg-reset.sh`. The product
 database is never the CI database.
 
+Independent CI jobs queue when only one `dokk` runner process is online.
+Add more processes on rocket-server with the same labels and separate
+directories; see `docs/ci.md` and `scripts/ci-runner-lanes.sh`.
+
 ## Open operator decisions
 
 | Decision | Why it blocks cutover |

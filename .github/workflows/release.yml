@@ -24,6 +24,7 @@ jobs:
     continue-on-error: true
     outputs:
       linux_json: ${{ steps.pick.outputs.linux_json }}
+      linux_lanes: ${{ steps.pick.outputs.linux_lanes }}
       self_hosted: ${{ steps.pick.outputs.self_hosted }}
       macos_available: ${{ steps.pick.outputs.macos_available }}
       macos_json: ${{ steps.pick.outputs.macos_json }}

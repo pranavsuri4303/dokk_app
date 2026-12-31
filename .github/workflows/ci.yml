@@ -33,6 +33,7 @@ jobs:
     continue-on-error: true
     outputs:
       linux_json: ${{ steps.pick.outputs.linux_json }}
+      linux_lanes: ${{ steps.pick.outputs.linux_lanes }}
       self_hosted: ${{ steps.pick.outputs.self_hosted }}
       macos_available: ${{ steps.pick.outputs.macos_available }}
       macos_json: ${{ steps.pick.outputs.macos_json }}
@@ -184,6 +185,9 @@ jobs:
     needs: [runners, changes]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
+    concurrency:
+      group: dokk-ci-db-test
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
         with:
@@ -225,6 +229,9 @@ jobs:
     needs: [runners, changes]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
+    concurrency:
+      group: dokk-ci-db-test
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
         with:
@@ -270,6 +277,9 @@ jobs:
     needs: [runners, changes, workspace]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.workspace.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
+    concurrency:
+      group: dokk-ci-db-smoke
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
         with:
@@ -297,17 +307,22 @@ jobs:
         if: needs.runners.result == 'success' && needs.runners.outputs.self_hosted != 'true'
         run: |
           ./scripts/ci-hosted-pg.sh
-          echo "DOKK_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::${jwt}"
+          echo "DOKK_JWT_SECRET=${jwt}" >> "$GITHUB_ENV"
 
       - name: Reset smoke database
         run: |
           : "${DOKK_SMOKE_DATABASE_URL:?set DOKK_SMOKE_DATABASE_URL on the runner}"
           ./scripts/ci-pg-reset.sh "$DOKK_SMOKE_DATABASE_URL"
 
+      - name: Choose smoke bind
+        run: |
+          port=$((18081 + GITHUB_RUN_ID % 400))
+          echo "DOKK_BIND=127.0.0.1:${port}" >> "$GITHUB_ENV"
+          echo "DOKK_SMOKE_BASE=http://127.0.0.1:${port}" >> "$GITHUB_ENV"
+
       - name: Run server smoke flow
-        env:
-          DOKK_BIND: 127.0.0.1:18081
-          DOKK_SMOKE_BASE: http://127.0.0.1:18081
         run: |
           : "${DOKK_SMOKE_DATABASE_URL:?set DOKK_SMOKE_DATABASE_URL on the runner}"
           : "${DOKK_JWT_SECRET:?set DOKK_JWT_SECRET on the runner}"
@@ -318,6 +333,9 @@ jobs:
     needs: [runners, changes, workspace]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.workspace.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
+    concurrency:
+      group: dokk-ci-db-drill
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
         with:
@@ -343,6 +361,11 @@ jobs:
       - name: Start hosted fallback Postgres
         if: needs.runners.result == 'success' && needs.runners.outputs.self_hosted != 'true'
         run: ./scripts/ci-hosted-pg.sh
+
+      - name: Choose drill bind
+        run: |
+          port=$((18501 + GITHUB_RUN_ID % 400))
+          echo "DOKK_DRILL_BIND=127.0.0.1:${port}" >> "$GITHUB_ENV"
 
       - name: Run backup/restore drill
         run: |
@@ -404,7 +427,7 @@ jobs:
 
       - name: Web gates
         env:
-          PLAYWRIGHT_INSTALL_FLAGS: ${{ (needs.runners.result != 'success' || needs.runners.outputs.self_hosted == 'true') && '' || '--with-deps' }}
+          PLAYWRIGHT_INSTALL_FLAGS: ${{ needs.runners.result == 'success' && needs.runners.outputs.self_hosted == 'false' && '--with-deps' || '' }}
         run: make web-check PLAYWRIGHT_INSTALL_FLAGS="$PLAYWRIGHT_INSTALL_FLAGS"
 
   apple:

@@ -120,6 +120,7 @@ ci-lint: ## actionlint the CI workflows and self-test path/runner classification
 	actionlint .github/workflows/*.yml
 	./scripts/ci-classify.sh --self-test
 	./scripts/ci-pick-runners.sh --self-test
+	./scripts/ci-runner-lanes.sh --self-test
 
 agents-check: ## Fail if AGENTS.md cards drift from the tree
 	$(PYTHON) scripts/check-agents-docs.py
