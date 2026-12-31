@@ -3,7 +3,10 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches-ignore:
+      - "gh-readonly-queue/**"
+    tags-ignore:
+      - "**"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -19,12 +22,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'workflow_call' }}
 
-# Runner policy: probe on ubuntu-latest, then prefer online [self-hosted, linux, dokk].
-# Fall back to ubuntu-latest when that Linux runner is offline. macOS jobs run only
-# when a self-hosted Mac runner is online. See docs/ci.md.
+# Commit pushes classify that commit. Pull requests run the full merge set.
+# Tags do not start this workflow; release.yml owns the tag path.
+# See docs/ci.md.
 
 jobs:
   runners:
@@ -90,8 +93,25 @@ jobs:
             exit 1
           fi
 
-  workspace:
-    name: Workspace (make check-linux)
+  ci-lint:
+    name: CI workflow lint (actionlint)
+    needs: runners
+    if: always() && needs.runners.result != 'cancelled'
+    runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - uses: ./.github/actions/setup-linux-ci
+
+      - name: make ci-lint
+        run: |
+          command -v actionlint >/dev/null
+          make ci-lint
+
+  cheap:
+    name: Cheap gates
     needs: [runners, changes]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.workspace == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
@@ -105,7 +125,34 @@ jobs:
       - name: Set up Rust toolchain
         uses: ./.github/actions/setup-rust
         with:
+          components: rustfmt
+
+      - name: make check-linux-fast
+        run: make check-linux-fast
+
+  workspace:
+    name: Workspace (make check-linux)
+    needs: [runners, changes, cheap]
+    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.workspace == 'true'
+    runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
+    steps:
+      - name: Cheap gates must pass
+        if: needs.cheap.result != 'success'
+        run: exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - uses: ./.github/actions/setup-linux-ci
+
+      - name: Set up Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
           components: rustfmt clippy
+
+      - name: Select Cargo target directory
+        run: ./scripts/ci-cargo-env.sh dev
 
       - name: Cache cargo registry
         uses: ./.github/actions/cargo-cache
@@ -115,8 +162,18 @@ jobs:
         with:
           tool: nextest
 
-      - name: make check-linux
-        run: make check-linux
+      - name: Clippy and tests
+        run: make lint test
+
+      - name: Build dokk-server
+        run: cargo build -p dokk-server
+
+      - name: Upload dokk-server
+        uses: actions/upload-artifact@v4
+        with:
+          name: dokk-server-dev
+          path: ${{ env.CARGO_TARGET_DIR }}/debug/dokk-server
+          if-no-files-found: error
 
       - name: Aggregate contract freshness (main only)
         if: github.ref == 'refs/heads/main'
@@ -140,23 +197,6 @@ jobs:
       - name: make citations-check
         run: make citations-check
 
-  ci-lint:
-    name: CI workflow lint (actionlint)
-    needs: runners
-    if: always() && needs.runners.result != 'cancelled'
-    runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: false
-
-      - uses: ./.github/actions/setup-linux-ci
-
-      - name: make ci-lint
-        run: |
-          command -v actionlint >/dev/null
-          make ci-lint
-
   wasm:
     name: WASM readiness (dokk-client)
     needs: [runners, changes]
@@ -174,6 +214,9 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
+      - name: Select Cargo target directory
+        run: ./scripts/ci-cargo-env.sh wasm
+
       - name: Cache cargo registry
         uses: ./.github/actions/cargo-cache
 
@@ -182,13 +225,17 @@ jobs:
 
   server-db:
     name: Server DB integration (dokk-server)
-    needs: [runners, changes]
+    needs: [runners, changes, workspace]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     concurrency:
       group: dokk-ci-db-test
       cancel-in-progress: false
     steps:
+      - name: Workspace build must pass
+        if: needs.workspace.result != 'success'
+        run: exit 1
+
       - uses: actions/checkout@v7
         with:
           submodules: false
@@ -197,6 +244,9 @@ jobs:
 
       - name: Set up Rust toolchain
         uses: ./.github/actions/setup-rust
+
+      - name: Select Cargo target directory
+        run: ./scripts/ci-cargo-env.sh dev
 
       - name: Cache cargo registry
         uses: ./.github/actions/cargo-cache
@@ -226,24 +276,22 @@ jobs:
 
   migrations:
     name: Migrations (fresh apply + schema drift + safety)
-    needs: [runners, changes]
+    needs: [runners, changes, workspace]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     concurrency:
-      group: dokk-ci-db-test
+      group: dokk-ci-db-migrate
       cancel-in-progress: false
     steps:
+      - name: Workspace build must pass
+        if: needs.workspace.result != 'success'
+        run: exit 1
+
       - uses: actions/checkout@v7
         with:
           submodules: false
 
       - uses: ./.github/actions/setup-linux-ci
-
-      - name: Set up Rust toolchain
-        uses: ./.github/actions/setup-rust
-
-      - name: Cache cargo registry
-        uses: ./.github/actions/cargo-cache
 
       - name: Load secrets from 1Password
         if: needs.runners.result != 'success' || needs.runners.outputs.self_hosted == 'true'
@@ -258,16 +306,24 @@ jobs:
         if: needs.runners.result == 'success' && needs.runners.outputs.self_hosted != 'true'
         run: ./scripts/ci-hosted-pg.sh
 
-      - name: Reset CI database
-        run: |
-          : "${DOKK_TEST_DATABASE_URL:?set DOKK_TEST_DATABASE_URL on the runner}"
-          ./scripts/ci-pg-reset.sh "$DOKK_TEST_DATABASE_URL"
+      - name: Select migrate database
+        run: ./scripts/ci-migrate-db.sh
 
-      - name: Migrate + store tests
-        run: cargo test -p dokk-server
+      - name: Download dokk-server
+        uses: actions/download-artifact@v4
+        with:
+          name: dokk-server-dev
+          path: ${{ runner.temp }}/dokk-bin
+
+      - name: Reset migrate database and apply migrations
+        run: |
+          : "${DOKK_MIGRATE_DATABASE_URL:?set DOKK_MIGRATE_DATABASE_URL}"
+          chmod +x "$RUNNER_TEMP/dokk-bin/dokk-server"
+          ./scripts/ci-pg-reset.sh "$DOKK_MIGRATE_DATABASE_URL"
+          DOKK_SERVER_BIN="$RUNNER_TEMP/dokk-bin/dokk-server" ./scripts/ci-apply-migrations.sh
 
       - name: Schema snapshot drift (P2.2)
-        run: make schema-check
+        run: DOKK_TEST_DATABASE_URL="$DOKK_MIGRATE_DATABASE_URL" make schema-check
 
       - name: Migration safety lint (P2.4)
         run: make migration-safety-check
@@ -275,23 +331,27 @@ jobs:
   server-smoke:
     name: Server HTTP smoke (boots the binary)
     needs: [runners, changes, workspace]
-    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.workspace.result == 'success' && needs.changes.outputs.server == 'true'
+    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     concurrency:
       group: dokk-ci-db-smoke
       cancel-in-progress: false
     steps:
+      - name: Workspace build must pass
+        if: needs.workspace.result != 'success'
+        run: exit 1
+
       - uses: actions/checkout@v7
         with:
           submodules: false
 
       - uses: ./.github/actions/setup-linux-ci
 
-      - name: Set up Rust toolchain
-        uses: ./.github/actions/setup-rust
-
-      - name: Cache cargo registry
-        uses: ./.github/actions/cargo-cache
+      - name: Download dokk-server
+        uses: actions/download-artifact@v4
+        with:
+          name: dokk-server-dev
+          path: ${{ runner.temp }}/dokk-bin
 
       - name: Load secrets from 1Password
         if: needs.runners.result != 'success' || needs.runners.outputs.self_hosted == 'true'
@@ -326,28 +386,34 @@ jobs:
         run: |
           : "${DOKK_SMOKE_DATABASE_URL:?set DOKK_SMOKE_DATABASE_URL on the runner}"
           : "${DOKK_JWT_SECRET:?set DOKK_JWT_SECRET on the runner}"
-          DOKK_DATABASE_URL="$DOKK_SMOKE_DATABASE_URL" ./scripts/server-smoke.sh
+          chmod +x "$RUNNER_TEMP/dokk-bin/dokk-server"
+          DOKK_SERVER_BIN="$RUNNER_TEMP/dokk-bin/dokk-server" \
+            DOKK_DATABASE_URL="$DOKK_SMOKE_DATABASE_URL" ./scripts/server-smoke.sh
 
   restore-drill:
     name: Backup/restore drill
     needs: [runners, changes, workspace]
-    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.workspace.result == 'success' && needs.changes.outputs.server == 'true'
+    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     concurrency:
       group: dokk-ci-db-drill
       cancel-in-progress: false
     steps:
+      - name: Workspace build must pass
+        if: needs.workspace.result != 'success'
+        run: exit 1
+
       - uses: actions/checkout@v7
         with:
           submodules: false
 
       - uses: ./.github/actions/setup-linux-ci
 
-      - name: Set up Rust toolchain
-        uses: ./.github/actions/setup-rust
-
-      - name: Cache cargo registry
-        uses: ./.github/actions/cargo-cache
+      - name: Download dokk-server
+        uses: actions/download-artifact@v4
+        with:
+          name: dokk-server-dev
+          path: ${{ runner.temp }}/dokk-bin
 
       - name: Load secrets from 1Password
         if: needs.runners.result != 'success' || needs.runners.outputs.self_hosted == 'true'
@@ -370,7 +436,9 @@ jobs:
       - name: Run backup/restore drill
         run: |
           : "${DOKK_DRILL_DATABASE_URL:?set DOKK_DRILL_DATABASE_URL on the runner}"
-          DOKK_DATABASE_URL="$DOKK_DRILL_DATABASE_URL" ./scripts/restore-drill.sh
+          chmod +x "$RUNNER_TEMP/dokk-bin/dokk-server"
+          DOKK_SERVER_BIN="$RUNNER_TEMP/dokk-bin/dokk-server" \
+            DOKK_DATABASE_URL="$DOKK_DRILL_DATABASE_URL" ./scripts/restore-drill.sh
 
   supply-chain:
     name: Supply chain (cargo-deny)

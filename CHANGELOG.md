@@ -19,6 +19,7 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 - Self-hosted web CI installs Playwright without `--with-deps`, which needs sudo the runner user does not have
 - Restore drill expects a second signup to succeed now that signup stays open after the first admin
 - Playbook records branch, merge, clean-tree, tag, and Mac-boundary rules
+- CI runs cheap gates before compile, reuses one `dokk-server` build, and stops repeating the server test suite in the migrations job
 
 ## [0.3.0] - 2026-12-31
 

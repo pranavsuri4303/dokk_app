@@ -183,6 +183,11 @@ self_test() {
   expect_flag "$out" workspace true
   expect_flag "$out" docs_only false
 
+  out="$(GITHUB_EVENT_NAME=pull_request CI_CLASSIFY_FORCE_ALL='' "$0")"
+  expect_flag "$out" workspace true
+  expect_flag "$out" server true
+  expect_flag "$out" web true
+
   echo "ci-classify: self-test ok"
 }
 
@@ -191,7 +196,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
   exit 0
 fi
 
-if [[ "${CI_CLASSIFY_FORCE_ALL:-}" == "true" || "${GITHUB_EVENT_NAME:-}" == "workflow_dispatch" || "${GITHUB_EVENT_NAME:-}" == "workflow_call" ]]; then
+if [[ "${CI_CLASSIFY_FORCE_ALL:-}" == "true" || "${GITHUB_EVENT_NAME:-}" == "workflow_dispatch" || "${GITHUB_EVENT_NAME:-}" == "workflow_call" || "${GITHUB_EVENT_NAME:-}" == "pull_request" ]]; then
   all_true
   emit
   exit 0

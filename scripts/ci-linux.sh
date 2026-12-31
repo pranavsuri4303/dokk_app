@@ -39,14 +39,22 @@ fi
 
 git submodule update --init --depth 1 vendor
 
-make check-linux
+make check-linux-fast
+make lint test
 make citations-check
 make ci-lint
 cargo check -p dokk-client --target wasm32-unknown-unknown
+cargo build -p dokk-server
+export DOKK_SERVER_BIN="${CARGO_TARGET_DIR:-target}/debug/dokk-server"
 
 ./scripts/ci-pg-reset.sh "$DOKK_TEST_DATABASE_URL"
 DOKK_TEST_DATABASE_URL="$DOKK_TEST_DATABASE_URL" cargo test -p dokk-server
-make schema-check
+# shellcheck source=scripts/lib-pg.sh
+source scripts/lib-pg.sh
+migrate_url="$(pg_url_with_db "$DOKK_TEST_DATABASE_URL" dokk_ci_migrate)"
+./scripts/ci-pg-reset.sh "$migrate_url"
+DOKK_MIGRATE_DATABASE_URL="$migrate_url" ./scripts/ci-apply-migrations.sh
+DOKK_TEST_DATABASE_URL="$migrate_url" make schema-check
 make migration-safety-check
 
 ./scripts/ci-pg-reset.sh "$DOKK_SMOKE_DATABASE_URL"

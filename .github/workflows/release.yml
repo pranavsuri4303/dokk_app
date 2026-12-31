@@ -117,6 +117,9 @@ jobs:
       - name: Set up Rust toolchain
         uses: ./.github/actions/setup-rust
 
+      - name: Select Cargo target directory
+        run: ./scripts/ci-cargo-env.sh release
+
       - name: Cache cargo registry
         uses: ./.github/actions/cargo-cache
 

@@ -64,9 +64,14 @@ fingerprint() {
     -c "SELECT version || ':' || encode(checksum, 'hex') || ':' || success FROM _sqlx_migrations ORDER BY version"
 }
 
-echo "=== building dokk-server ==="
-cargo build -p dokk-server
-BIN="${CARGO_TARGET_DIR:-target}/debug/dokk-server"
+if [[ -n "${DOKK_SERVER_BIN:-}" ]]; then
+  BIN="$DOKK_SERVER_BIN"
+  [[ -x "$BIN" ]] || { echo "restore-drill: DOKK_SERVER_BIN is not executable" >&2; exit 1; }
+else
+  echo "=== building dokk-server ==="
+  cargo build -p dokk-server
+  BIN="${CARGO_TARGET_DIR:-target}/debug/dokk-server"
+fi
 
 echo "=== seed: fresh source database ==="
 drop_scratch

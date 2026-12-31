@@ -74,7 +74,7 @@ until then a single `vX.Y.Z` tag is the rule.
 
 ## Tag-driven GitHub Actions (primary)
 
-Pushing an annotated, SSH-signed `v*` tag on `main` runs `.github/workflows/release.yml`:
+Pushing an annotated, SSH-signed `v*` tag on `main` runs `.github/workflows/release.yml` only:
 verify the tag, reuse `ci.yml` with every job forced on, build Linux server/CLI and
 the web bundle, publish the GitHub release, then deploy the server on a stable tag.
 Linux jobs prefer the self-hosted `dokk` runner and fall back to GitHub-hosted.

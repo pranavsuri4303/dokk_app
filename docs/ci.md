@@ -39,28 +39,48 @@ labels, each with its own directory. `scripts/ci-runner-lanes.sh` prints the
 layout. Four processes match the host's four CPUs. Do not add another GitHub
 account for this.
 
-`server-db` and `migrations` share `dokk_ci`, so those two jobs use one
-concurrency group. Smoke and the restore drill each keep their own database and
-concurrency group. Separate workflow runs also pick distinct smoke and drill
-ports.
+`server-db` uses `dokk_ci`. Migrations use `dokk_ci_migrate`, so those jobs no
+longer share one database. Smoke and the restore drill each keep their own
+database and concurrency group. Separate workflow runs also pick distinct smoke
+and drill ports.
 
 Until a second `dokk` process is online, independent jobs still queue on the
 one process.
 
 ## Path classification
 
-`scripts/ci-classify.sh` maps the PR/push diff to job flags. Docs-only Markdown
-skips compile jobs. Apple-only diffs set `apple`. Workflow, Makefile, or
-`scripts/` changes run every job. `workflow_dispatch`, `workflow_call` with
-`force_all`, and an empty diff fail closed to the full set. Release reuses
-`ci.yml` with `force_all: true`.
+`scripts/ci-classify.sh` maps a commit push diff to job flags. Docs-only
+Markdown skips compile jobs. Apple-only diffs set `apple`. Workflow, Makefile,
+or `scripts/` changes run every job. A pull request runs the full merge set.
+`workflow_dispatch`, `workflow_call` with `force_all`, and an empty diff fail
+closed to the full set. Release reuses `ci.yml` with `force_all: true`. Tags
+do not start `ci.yml`; `release.yml` is the tag path.
+
+## Waterfall
+
+Cheap gates run first: `make check-linux-fast` (fmt, contract, secrets,
+ratchets, shellcheck, agents). Clippy, tests, and the `dokk-server` build start
+only after those pass. Server DB tests, migrations, smoke, and the restore
+drill start only after that build. Smoke and the drill reuse the uploaded
+binary.
+
+The migrations job no longer runs `cargo test -p dokk-server`. Server DB
+already runs that suite, including the migration smoke test. Migrations boots
+the built server on `dokk_ci_migrate`, then runs `make schema-check` and
+`make migration-safety-check`. Citation checks stay in the citations job,
+which initializes `vendor`. `make check-linux` still runs `citations-check`
+locally; without `vendor` that command skips, so CI does not treat the skip
+as the citation gate.
 
 ## Caches
 
 Cargo registry/git: `${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}`
-with restore-key `${{ runner.os }}-cargo-registry-`. `target/` is not cached
-(unbounded). cargo-deny advisory DBs use a separate lockfile key. npm uses
-`web/package-lock.json`. Playwright browsers key on the same lockfile.
+with restore-key `${{ runner.os }}-cargo-registry-`. Self-hosted dev builds use
+`/srv/gha-dokk/ci-cache/target-dev`, outside the checkout, so `git clean` does
+not delete them. WASM and release builds use `target-wasm` and
+`target-release` beside it. cargo-deny advisory DBs use a separate lockfile
+key. npm uses `web/package-lock.json`. Playwright browsers key on the same
+lockfile.
 
 ## Permissions this workflow needs
 

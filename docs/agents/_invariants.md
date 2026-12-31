@@ -109,7 +109,8 @@ The Dokk-native agentic surface adds server domains `agent`, `approvals`, `mcp`,
 - A PR may merge only when the branch-policy job passed, the gates for that tree
   are green on the current head (`make check` on the Mac, `make check-linux` on
   Linux, `make test-db` and `scripts/server-smoke.sh` for `crates/dokk-server`),
-  the classified CI jobs are green, and the branch fast-forwards onto `main`.
+  the full pull-request CI set is green, and the branch fast-forwards onto `main`.
+  A commit push runs the checks for that commit's paths. A tag runs `release.yml` only.
   A skipped Apple job is not a Swift gate. A red, cancelled, or running gate
   blocks the merge. Re-gate after a conflict or content change. A pure rebase
   with the same patch-id and a green gate at the new head may keep the previous
