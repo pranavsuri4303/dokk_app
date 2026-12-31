@@ -1,0 +1,25 @@
+name: Set up Linux CI tools
+description: Install shellcheck, actionlint, and Postgres client tools when the runner lacks them.
+runs:
+  using: composite
+  steps:
+    - name: Ensure Linux CI tools
+      shell: bash
+      run: |
+        set -euo pipefail
+        need_apt=false
+        command -v shellcheck >/dev/null 2>&1 || need_apt=true
+        command -v psql >/dev/null 2>&1 || need_apt=true
+        command -v python3 >/dev/null 2>&1 || need_apt=true
+        if [[ "$need_apt" == true ]]; then
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck postgresql-client python3 curl ca-certificates
+        fi
+        if ! command -v actionlint >/dev/null 2>&1; then
+          tmp="$(mktemp -d)"
+          curl -sSfL -o "$tmp/actionlint.tgz" \
+            "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"
+          tar -xzf "$tmp/actionlint.tgz" -C "$tmp" actionlint
+          sudo install -m 0755 "$tmp/actionlint" /usr/local/bin/actionlint
+          rm -rf "$tmp"
+        fi

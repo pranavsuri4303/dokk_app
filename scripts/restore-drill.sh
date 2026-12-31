@@ -64,9 +64,14 @@ fingerprint() {
     -c "SELECT version || ':' || encode(checksum, 'hex') || ':' || success FROM _sqlx_migrations ORDER BY version"
 }
 
-echo "=== building dokk-server ==="
-cargo build -p dokk-server
-BIN="${CARGO_TARGET_DIR:-target}/debug/dokk-server"
+if [[ -n "${DOKK_SERVER_BIN:-}" ]]; then
+  BIN="$DOKK_SERVER_BIN"
+  [[ -x "$BIN" ]] || { echo "restore-drill: DOKK_SERVER_BIN is not executable" >&2; exit 1; }
+else
+  echo "=== building dokk-server ==="
+  cargo build -p dokk-server
+  BIN="${CARGO_TARGET_DIR:-target}/debug/dokk-server"
+fi
 
 echo "=== seed: fresh source database ==="
 drop_scratch
@@ -110,7 +115,7 @@ curl -sf "$BASE/api/v1/auths/me" -H "Authorization: Bearer $KEY" | jq -e ".email
 curl -sf "$BASE/api/v1/chats/$CHAT_ID" -H "Authorization: Bearer $TOKEN" | jq -e ".title == \"$TITLE\"" >/dev/null
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auths/signup" \
   -H 'Content-Type: application/json' \
-  -d '{"email":"second@test.local","name":"Second","password":"drillpass123"}')" = "403" ]
+  -d '{"email":"second@test.local","name":"Second","password":"drillpass123"}')" = "200" ]
 stop_server
 
 echo "=== rollback path: --clean restore over the populated database ==="

@@ -1,5 +1,9 @@
 # Dokk
 
+[![CI](https://github.com/pranavsuri4303/dokk_app/actions/workflows/ci.yml/badge.svg)](https://github.com/pranavsuri4303/dokk_app/actions/workflows/ci.yml)
+[![Release](https://github.com/pranavsuri4303/dokk_app/actions/workflows/release.yml/badge.svg)](https://github.com/pranavsuri4303/dokk_app/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 An open-source (MIT) AI workspace you own end to end: an owned Rust server over your
 own Postgres, with native macOS/iOS apps, a first-class CLI, and a web app on a shared
 Rust core. Open WebUI v0.14.3 is the behavioral reference (the API contract floor), not
@@ -37,6 +41,19 @@ Ollama fallback). The agentic loop, RAG, MCP, and subagents run **server-side**;
 never orchestrate them. Architecture detail: [`docs/architecture.md`](docs/architecture.md).
 Agent entry: [`AGENTS.md`](AGENTS.md). Engineering playbook + the five API contract rules: [`docs/agents/_playbook.md`](docs/agents/_playbook.md).
 
+## Live server
+
+The running instance is tailnet-only right now. Join the `falcon-lydian` tailnet, then use:
+
+| Surface | URL |
+|---|---|
+| API / health | [`https://rocket-server.falcon-lydian.ts.net:8443/health`](https://rocket-server.falcon-lydian.ts.net:8443/health) |
+| API base (Apple, CLI, clients) | [`https://rocket-server.falcon-lydian.ts.net:8443`](https://rocket-server.falcon-lydian.ts.net:8443) |
+| Public hostname (deferred) | [`https://dokk.pranav-suri.com`](https://dokk.pranav-suri.com) |
+
+`GET /` on `:8443` stays API-only until an approved stable tag deploys the web bundle and the host points that port at Caddy.
+Ops detail: [`docs/ops-runbook.md`](docs/ops-runbook.md). CI/CD runners and caches: [`docs/ci.md`](docs/ci.md).
+
 ## Quickstart — run the server locally
 
 Requires Docker (Colima on macOS: `colima start`), Rust via rustup, and `python3`.
@@ -48,7 +65,7 @@ make server                 # runs dokk-server on 127.0.0.1:18080, auto-migrates
                             # generates a dev JWT secret into .env (0600) once
 ```
 
-The first signup becomes admin and disables further signups. Point any client at it:
+The first signup becomes admin. Later signups stay open (default role `user`) until an admin turns signup off. Point any client at it:
 
 ```sh
 cargo run -p dokk-cli -- --server http://localhost:18080 login

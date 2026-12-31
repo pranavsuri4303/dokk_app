@@ -17,9 +17,14 @@ export DOKK_DATABASE_URL="${DOKK_DATABASE_URL:-postgres://dokk:dokk_dev_pw@local
 export DOKK_BIND="${DOKK_BIND:-127.0.0.1:18080}"
 export DOKK_JWT_SECRET="${DOKK_JWT_SECRET:-ci-smoke-jwt-secret-material-at-least-256-bits!!}"
 
-echo "=== building dokk-server ==="
-cargo build -p dokk-server
-BIN="${CARGO_TARGET_DIR:-target}/debug/dokk-server"
+if [[ -n "${DOKK_SERVER_BIN:-}" ]]; then
+  BIN="$DOKK_SERVER_BIN"
+  [[ -x "$BIN" ]] || { echo "server-smoke: DOKK_SERVER_BIN is not executable" >&2; exit 1; }
+else
+  echo "=== building dokk-server ==="
+  cargo build -p dokk-server
+  BIN="${CARGO_TARGET_DIR:-target}/debug/dokk-server"
+fi
 
 SERVER_PID=""
 cleanup() {
@@ -105,10 +110,10 @@ curl -sf -X POST "$BASE/api/v1/models/create" -H "Authorization: Bearer $TOKEN" 
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"model":"smoke-model","messages":[{"role":"user","content":"hi"}],"id":"r1","stream":true}')" = "502" ]
 
-echo "--- signup disabled after first admin ---"
+echo "--- second signup stays open ---"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auths/signup" \
   -H 'Content-Type: application/json' \
-  -d '{"email":"second@test.local","name":"Second","password":"testpass123"}')" = "403" ]
+  -d '{"email":"second@test.local","name":"Second","password":"testpass123"}')" = "200" ]
 
 rm -f "$JAR"
 echo "=== server-smoke: ALL PASSED ==="

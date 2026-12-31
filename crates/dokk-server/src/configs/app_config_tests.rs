@@ -46,13 +46,13 @@ async fn config_public_projection_anonymous_and_onboarding() {
     assert!(body.get("user_count").is_none());
     assert!(body.get("ui").is_none());
 
-    // First admin signup creates a user and flips the in-process signup gate.
+    // First admin signup creates a user; signup stays open.
     let _admin = admin_token(&h, "admin@test.local").await;
     let resp = get_anon(&h.app, "/api/config").await;
     assert_eq!(resp.status(), StatusCode::OK);
     let body = body_json(resp).await;
     assert!(body.get("onboarding").is_none());
-    assert_eq!(body["features"]["enable_signup"], false);
+    assert_eq!(body["features"]["enable_signup"], true);
 }
 
 #[tokio::test]

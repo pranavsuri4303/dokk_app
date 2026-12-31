@@ -6,7 +6,7 @@ PYTHON ?= python3
 # This Mac lacks the `docker compose` plugin; use the standalone `docker-compose`.
 DOCKER_COMPOSE ?= docker-compose
 
-.PHONY: help fmt fmt-check lint test test-db tokens tokens-check version-check icons icons-check contract contract-check contract-types contract-types-check contract-aggregate-check secret-check check check-linux cli ffi release release-publish release-tag app ios-sim gallery-mac clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server demo server-smoke web-check ci-db-reset ci-linux
+.PHONY: help fmt fmt-check lint test test-db tokens tokens-check version-check icons icons-check contract contract-check contract-types contract-types-check contract-aggregate-check secret-check check check-linux check-linux-fast cli ffi release release-publish release-tag app ios-sim gallery-mac clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server demo server-smoke web-check ci-db-reset ci-linux
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -114,10 +114,13 @@ swift-fmt: ## Format Swift sources in place (generated code excluded)
 	./scripts/swift-lint.sh --fix
 
 shell-check: ## shellcheck all shell scripts
-	shellcheck scripts/*.sh
+	shellcheck scripts/*.sh scripts/deploy/*.sh
 
-ci-lint: ## actionlint the CI workflow
+ci-lint: ## actionlint the CI workflows and self-test path/runner classification
 	actionlint .github/workflows/*.yml
+	./scripts/ci-classify.sh --self-test
+	./scripts/ci-pick-runners.sh --self-test
+	./scripts/ci-runner-lanes.sh --self-test
 
 agents-check: ## Fail if AGENTS.md cards drift from the tree
 	$(PYTHON) scripts/check-agents-docs.py
@@ -127,7 +130,10 @@ PLAYWRIGHT_INSTALL_FLAGS ?= --with-deps
 web-check: ## Web app gates (Node 22): build + svelte-check + prettier + token/a11y audits
 	cd web && npm ci && npx playwright install chromium $(PLAYWRIGHT_INSTALL_FLAGS) && npm run build && npm run check && npm run lint && npm run audit:computed-styles && npm run audit:axe
 
-CHECK_LINUX_GATES = fmt-check lint test tokens-check version-check icons-check contract-check contract-types-check secret-check citations-check migration-safety-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check contrast-check ui-tokens-check shell-check agents-check
+CHECK_LINUX_FAST = fmt-check tokens-check version-check icons-check contract-check contract-types-check secret-check migration-safety-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check contrast-check ui-tokens-check shell-check agents-check
+CHECK_LINUX_GATES = $(CHECK_LINUX_FAST) lint test citations-check
+
+check-linux-fast: $(CHECK_LINUX_FAST) ## Cheap Linux gates: no clippy, tests, or vendor citations
 
 check-linux: $(CHECK_LINUX_GATES) ## Linux gate bundle (make check without swift-lint)
 

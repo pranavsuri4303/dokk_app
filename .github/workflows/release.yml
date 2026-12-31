@@ -4,9 +4,12 @@ on:
   push:
     tags: ['v*']
 
-# Least privilege: only the publish job may write repository content (the
-# GitHub release). Everything else runs read-only; deploy-server uses the
-# narrow sudoers rule for /usr/local/sbin/dokk-deploy only.
+# Least privilege: publish and deploy-web may write repository content (the
+# GitHub release). Everything else runs read-only. Deploy jobs use the narrow
+# sudoers rules for /usr/local/sbin/dokk-deploy and dokk-deploy-web.
+# Checks reuse ci.yml (force_all). Linux jobs prefer the self-hosted dokk
+# runner and fall back to ubuntu-latest. macOS artifacts build only when a
+# self-hosted Mac runner is online; otherwise those jobs skip cleanly.
 permissions:
   contents: read
 
@@ -15,14 +18,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  runners:
+    name: Pick runners
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs:
+      linux_json: ${{ steps.pick.outputs.linux_json }}
+      linux_lanes: ${{ steps.pick.outputs.linux_lanes }}
+      self_hosted: ${{ steps.pick.outputs.self_hosted }}
+      macos_available: ${{ steps.pick.outputs.macos_available }}
+      macos_json: ${{ steps.pick.outputs.macos_json }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Probe runner availability
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/ci-pick-runners.sh >> "$GITHUB_OUTPUT"
+
   verify:
-    name: Verify tag, version sources, gate
-    runs-on: [self-hosted, linux, dokk]
+    name: Verify tag, version sources
+    needs: runners
+    if: always() && needs.runners.result != 'cancelled'
+    runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: false
           fetch-depth: 0
+
+      - uses: ./.github/actions/setup-linux-ci
+
+      - name: Ensure 1Password CLI
+        if: needs.runners.result == 'success' && needs.runners.outputs.self_hosted != 'true'
+        run: |
+          set -euo pipefail
+          if ! command -v op >/dev/null 2>&1; then
+            command -v unzip >/dev/null 2>&1 || sudo apt-get install -y -qq unzip
+            tmp="$(mktemp -d)"
+            curl -sSfL -o "$tmp/op.zip" \
+              "https://cache.agilebits.com/dist/1P/op2/pkg/v2.30.3/op_linux_amd64_v2.30.3.zip"
+            unzip -qo "$tmp/op.zip" -d "$tmp"
+            sudo install -m 0755 "$tmp/op" /usr/local/bin/op
+            rm -rf "$tmp"
+          fi
 
       # Supply-chain gate: only tags SSH-signed by the Dokk release key (held in
       # the 1Password SSH agent; public key + principal recorded in the
@@ -52,34 +94,34 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main
           echo "tag commit is an ancestor of origin/main"
 
-      - name: Set up Rust toolchain
-        run: |
-          rustup show
-          rustup component add rustfmt clippy
-
-      - name: make check-linux
-        run: make check-linux
+  checks:
+    name: Full CI gates
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+    with:
+      force_all: true
+    secrets: inherit
 
   build-linux:
     name: Build server + CLI tarballs
-    needs: verify
-    runs-on: [self-hosted, linux, dokk]
+    needs: [runners, checks]
+    if: always() && needs.runners.result != 'cancelled' && needs.checks.result == 'success'
+    runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: false
 
-      - name: Set up Rust toolchain
-        run: rustup show
+      - uses: ./.github/actions/setup-linux-ci
 
-      - name: Cache cargo registry and target
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-release-cargo-${{ hashFiles('**/Cargo.lock') }}
+      - name: Set up Rust toolchain
+        uses: ./.github/actions/setup-rust
+
+      - name: Select Cargo target directory
+        run: ./scripts/ci-cargo-env.sh release
+
+      - name: Cache cargo registry
+        uses: ./.github/actions/cargo-cache
 
       - name: Build Linux artifacts
         env:
@@ -94,8 +136,9 @@ jobs:
 
   build-web:
     name: Build static web bundle
-    needs: verify
-    runs-on: [self-hosted, linux, dokk]
+    needs: [runners, checks]
+    if: always() && needs.runners.result != 'cancelled' && needs.checks.result == 'success'
+    runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -119,12 +162,53 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  # Self-hosted on purpose: GitHub-hosted runners are unavailable on this
-  # account (billing limit), and the publish job only needs gh + git + python.
+  build-macos:
+    name: Build macOS server + CLI
+    needs: [runners, checks]
+    if: always() && needs.checks.result == 'success' && needs.runners.result == 'success' && needs.runners.outputs.macos_available == 'true'
+    runs-on: ${{ fromJSON(needs.runners.outputs.macos_json) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Set up Rust toolchain
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache cargo registry
+        uses: ./.github/actions/cargo-cache
+
+      - name: Build macOS artifacts
+        env:
+          OUT_DIR: dist
+        run: ./scripts/release/macos.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts
+          path: dist/*
+          if-no-files-found: error
+
+  macos-skip:
+    name: macOS skipped (no Mac runner)
+    needs: [runners, checks]
+    if: always() && needs.runners.result != 'cancelled' && needs.checks.result == 'success' && (needs.runners.result != 'success' || needs.runners.outputs.macos_available != 'true')
+    runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
+    steps:
+      - name: Skip cleanly
+        run: echo "::notice::No self-hosted macOS runner is online. Skipping macOS/FFI release builds; Linux/web publish continues."
+
   publish:
     name: Publish GitHub release
-    needs: [verify, build-linux, build-web]
-    runs-on: [self-hosted, linux, dokk]
+    needs: [runners, checks, build-linux, build-web, build-macos, macos-skip]
+    if: |
+      always() &&
+      needs.checks.result == 'success' &&
+      needs.build-linux.result == 'success' &&
+      needs.build-web.result == 'success' &&
+      (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped') &&
+      (needs.macos-skip.result == 'success' || needs.macos-skip.result == 'skipped')
+    runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     permissions:
       contents: write
     steps:
@@ -132,6 +216,8 @@ jobs:
         with:
           submodules: false
           fetch-depth: 0
+
+      - uses: ./.github/actions/setup-linux-ci
 
       - name: Download release artifacts
         uses: actions/download-artifact@v4
@@ -207,9 +293,10 @@ jobs:
   # R3: deploy the published server artifact to production over the tailnet.
   # Stable tags only (no prerelease `-`), and only real tag pushes — a manual
   # workflow_dispatch dry-run never reaches this job. The self-hosted runner is
-  # registered on rocket-server as the `dokk-deploy` user, which holds a narrow
-  # NOPASSWD sudoers rule for /usr/local/sbin/dokk-deploy only (see
-  # scripts/provision-linux-host.sh). The helper verifies the checksum, backs up,
+  # registered on rocket-server as the `dokk-deploy` user, which holds narrow
+  # NOPASSWD sudoers rules for /usr/local/sbin/dokk-deploy and
+  # /usr/local/sbin/dokk-deploy-web (see scripts/provision-linux-host.sh).
+  # The server helper verifies the checksum, backs up,
   # swaps /opt/dokk/current, restarts, health-checks, and auto-rolls back.
   deploy-server:
     name: Deploy server to production (tailnet)
@@ -251,3 +338,69 @@ jobs:
           grep -q '"status":"ok"' <<< "$health"
           systemctl is-active --quiet dokk-server
           echo "deploy-server: health ok, dokk-server active"
+
+  # Stable tags publish the web bundle after the server deploy. The job records
+  # the tailnet URL on the GitHub release. It does not install Caddy or move
+  # tailscale serve; those stay host settings.
+  deploy-web:
+    name: Deploy web UI (tailnet)
+    needs: [publish, deploy-server]
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    runs-on: [self-hosted, linux, dokk-deploy]
+    environment: production
+    permissions:
+      contents: write
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Download web artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: web-artifacts
+          path: dist
+
+      - name: Download published checksums
+        uses: actions/download-artifact@v4
+        with:
+          name: release-checksums
+          path: dist
+
+      - name: Verify checksum and deploy web bundle
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          name="dokk-web-${version}.tar.gz"
+          tarball="dist/${name}"
+          sha="$(awk -v n="$name" '$2 == n { print $1 }' dist/SHA256SUMS)"
+          [ -n "$sha" ] || { echo "deploy-web: no checksum for $name" >&2; exit 1; }
+          echo "deploy-web: deploying $name (git $GITHUB_SHA)"
+          sudo /usr/local/sbin/dokk-deploy-web "$tarball" "$sha" --version "$GITHUB_SHA" --release "$GITHUB_REF_NAME"
+
+      - name: Record versioned web URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ui="https://rocket-server.falcon-lydian.ts.net:8443/"
+          version_url="https://rocket-server.falcon-lydian.ts.net:8443/dokk-version.json"
+          body="$(curl -fsS "$version_url")"
+          printf '%s' "$body" | grep -q "\"version\":\"$GITHUB_REF_NAME\""
+          curl -fsS "$ui" | grep -qi '<html'
+          notes="$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)"
+          base="${notes%%$'\n## Web UI'*}"
+          {
+            printf '%s\n' "$base"
+            printf '\n## Web UI\n\n'
+            printf -- '- %s serves %s\n' "$ui" "$GITHUB_REF_NAME"
+            printf -- '- Version record: %s\n' "$version_url"
+          } > release-notes-web.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file release-notes-web.md
+          {
+            echo "### Web UI"
+            echo
+            echo "- $ui"
+            echo "- $version_url"
+          } >> "$GITHUB_STEP_SUMMARY"
+

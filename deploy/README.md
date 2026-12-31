@@ -13,6 +13,8 @@ first-run reference. **Current exposure is tailnet-only** (`tailscale serve`, se
 | Source | Install to | Mode |
 |---|---|---|
 | `scripts/deploy/dokk-deploy.sh` | `/usr/local/sbin/dokk-deploy` | `0755` root:root |
+| `scripts/deploy/dokk-deploy-web.sh` | `/usr/local/sbin/dokk-deploy-web` | `0755` root:root |
+| `deploy/Caddyfile` | `/etc/caddy/Caddyfile` | `0644` root:root |
 | `scripts/provision-linux-host.sh` | run in place (operator) | — |
 | `scripts/bootstrap-secrets.sh` | run in place (operator) | — |
 | `deploy/dokk-server.service` | `/etc/systemd/system/dokk-server.service` | `0644` |
@@ -40,6 +42,25 @@ the previous release on failure, prunes to keep 5 releases, and logs to
 
 ```sh
 scripts/deploy/dokk-deploy.sh artifact.tar.gz <sha256> --dry-run
+```
+
+## Automated web deploy
+
+Stable tags run `deploy-web` after `deploy-server`. The runner invokes:
+
+```sh
+sudo /usr/local/sbin/dokk-deploy-web <dokk-web-<v>.tar.gz> <sha256> --version <git-sha> --release <vX.Y.Z>
+```
+
+The helper verifies the checksum, extracts the static bundle to
+`/srv/dokk/web/releases/<id>`, writes `dokk-version.json`, and atomically flips
+`/srv/dokk/web/current`. It does not install Caddy or change `tailscale serve`.
+Until those host settings exist, `:8443/` stays API-only.
+
+Dry-run without root:
+
+```sh
+scripts/deploy/dokk-deploy-web.sh artifact.tar.gz <sha256> --version <git-sha> --release <vX.Y.Z> --dry-run
 ```
 
 First-time host setup is one operator command (idempotent, sudo TTY):
@@ -175,7 +196,7 @@ rm -f "$JAR"
 ```
 
 The PKCE verifier/challenge pair is the public RFC 7636 test vector, not a
-secret. Full assertion set (API keys, completions gate, signup auto-disable):
+secret. Full assertion set (API keys, completions gate, open signup after the first admin):
 `scripts/server-smoke.sh`.
 
 Owned-server health is `{"status":"ok"}`, not Open WebUI's `{"status":true}`;

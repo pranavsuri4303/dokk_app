@@ -86,7 +86,7 @@ pub struct AppState {
     pub jwt_secret: String,
     /// Role assigned to new signups.
     pub default_user_role: String,
-    /// Signup gate; flipped off when the first admin is bootstrapped.
+    /// Signup gate; persisted config wins over `DOKK_ENABLE_SIGNUP`.
     pub signup_enabled: Arc<AtomicBool>,
     /// OpenAI-compatible provider (optional).
     pub openai_provider: Option<Arc<dyn Provider>>,

@@ -1,0 +1,32 @@
+name: Cargo registry cache
+description: Lockfile-keyed cargo registry/git cache. Does not cache target/.
+inputs:
+  advisory:
+    description: Also cache cargo-deny advisory DBs
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Cache cargo registry
+      if: inputs.advisory != 'true'
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+        key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-registry-
+    - name: Cache cargo registry and advisory DB
+      if: inputs.advisory == 'true'
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ~/.cargo/advisory-dbs
+        key: ${{ runner.os }}-cargo-deny-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-deny-
+          ${{ runner.os }}-cargo-registry-

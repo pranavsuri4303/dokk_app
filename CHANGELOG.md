@@ -6,6 +6,23 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 
 ## [Unreleased]
 
+### Added
+- Path-classified GitHub Actions CI, lockfile cargo/npm/Playwright caches, and tag-driven release gates reused from `ci.yml`
+- Runner probe that prefers the online self-hosted Linux machine, falls back to GitHub-hosted, and skips macOS jobs when no Mac runner is online
+- README CI/Release/license badges and tailnet URLs for the running server
+- Extra self-hosted Linux runner processes can run independent CI jobs together; shared CI databases stay serialized
+- Stable tags can publish the static web bundle to `/srv/dokk/web/current` and record the tailnet UI URL
+
+### Changed
+- Public signup stays open after the first admin; new accounts default to role `user`
+- Migration `0011` reopens a persisted `ui.enable_signup=false` left by the old bootstrap close
+- Hosted CI Postgres generates a disposable password instead of a repository credential
+- Self-hosted web CI installs Playwright without `--with-deps`, which needs sudo the runner user does not have
+- Restore drill expects a second signup to succeed now that signup stays open after the first admin
+- Playbook records branch, merge, clean-tree, tag, and Mac-boundary rules
+- CI runs cheap gates before compile, reuses one `dokk-server` build, and stops repeating the server test suite in the migrations job
+- Stable release tags deploy the web bundle and record the tailnet UI URL on the GitHub release
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

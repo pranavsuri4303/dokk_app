@@ -97,6 +97,8 @@ The Dokk-native agentic surface adds server domains `agent`, `approvals`, `mcp`,
 
 - Branch `feat|fix|chore|docs|refactor|test|build/<slug>` from fresh main; worktree-isolated;
   `git submodule update --init --depth 1` in fresh worktrees before vendor reads.
+  Slug is lowercase kebab-case, 2–5 words. CI also accepts `cursor/<slug>` and skips `dependabot/`.
+  Product lanes use `feat/<domain>-<layer>`. One domain per branch.
 - ALL git/file ops inside your own worktree path — never the repo root checkout.
 - Atomic Conventional Commits; checkpoint only after `make check` green
   (`source "$HOME/.cargo/env"` first). Never commit to main; never force-push;
@@ -104,6 +106,23 @@ The Dokk-native agentic surface adds server domains `agent`, `approvals`, `mcp`,
   **never switch the root checkout off main** (a worktree holds the lane branch).
   Merges happen only via the integrator's ff-only merge train. (D2/S3 retro:
   an agent switched root HEAD and pushed an empty lane branch — both forbidden.)
+- A PR may merge only when the branch-policy job passed, the gates for that tree
+  are green on the current head (`make check` on the Mac, `make check-linux` on
+  Linux, `make test-db` and `scripts/server-smoke.sh` for `crates/dokk-server`),
+  the full pull-request CI set is green, and the branch fast-forwards onto `main`.
+  A commit push runs the checks for that commit's paths. A tag runs `release.yml` only.
+  A skipped Apple job is not a Swift gate. A red, cancelled, or running gate
+  blocks the merge. Re-gate after a conflict or content change. A pure rebase
+  with the same patch-id and a green gate at the new head may keep the previous
+  verdict. The operator approves that merge and push; one approval covers only
+  the merges it named. LLM review is not required unless the operator asks.
+- Keep the tree clean: `git status --porcelain` is empty before a checkpoint,
+  `make release`, or `make release-tag`. Untracked leftovers count. After merge,
+  remove the worktree and delete the local branch.
+- Do not push a new commit while the CI run you need is still going; a new push
+  cancels that PR run. Do not tag while a full CI run holds the Linux runners.
+  Do not mix `.github/`, `Makefile`, or `scripts/` changes into a product lane;
+  those paths run every CI job.
 - Builds go through `scripts/gate.sh <cmd>` (machine-wide lock) when other
   lanes are running. clippy pedantic `-D warnings`; `unsafe_code` denied.
 - **Deterministic gates (TD-2, in `make check`):** citation validator,
