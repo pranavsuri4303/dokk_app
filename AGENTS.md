@@ -63,7 +63,7 @@ Current cards for the Dokk-native agentic domains (contract slices under `docs/a
 
 The older `docs/agents/{chat-ui,demo-polish,ffi-streaming,live-verify}.md` files are historical lane packs unless a wave names them. Procedures live as skills in `.agents/skills/`; the binding rules are `_invariants.md`.
 
-Project skills live in [`.agents/skills/`](.agents/skills/). Load them for Svelte, SwiftUI, UI chrome, and card freshness. If a seam, path, or gate changes, update the nearest `AGENTS.md` in the same commit. `make agents-check` fails on missing cards or broken links.
+Project skills live in [`.agents/skills/`](.agents/skills/). Load them for Svelte, SwiftUI, UI chrome, card freshness, and code quality. Use `dokk-code-architecture` for modular, protocol-oriented, testable changes and `dokk-comment-killer` for deliberate comment cleanup. If a seam, path, or gate changes, update the nearest `AGENTS.md` in the same commit. `make agents-check` fails on missing cards or broken links.
 
 ## Always / ask / never
 
