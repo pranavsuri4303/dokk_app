@@ -9952,7 +9952,7 @@
     },
     "/api/v1/auths/signup": {
       "post": {
-        "description": "Owned-server endpoint. Inserts the user with the default role FIRST, then if count==1 promotes to admin and disables signup (insert-then-count, TOCTOU-safe). The first user is never gated by the signup flag. Returns a bearer session + profile and sets the dokk_session cookie.",
+        "description": "Owned-server endpoint. Inserts the user with the default role FIRST, then if count==1 promotes to admin (insert-then-count, TOCTOU-safe). Signup stays open unless an admin disables it. The first user is never gated by the signup flag. Returns a bearer session + profile and sets the dokk_session cookie.",
         "operationId": "signup",
         "requestBody": {
           "content": {
@@ -10013,8 +10013,8 @@
             "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:1008-1009"
           }
         },
-        "summary": "Register a user; the first user becomes admin and signup auto-disables",
-        "x-dokk-bootstrap": "Vendor signup_handler inserts with default role then checks get_num_users()==1 to promote admin and Config.upsert({'ui.enable_signup': False}). x-source: vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:944-965",
+        "summary": "Register a user; the first user becomes admin and later signups stay open",
+        "x-dokk-bootstrap": "Vendor signup_handler inserts with default role then checks get_num_users()==1 to promote admin and Config.upsert({'ui.enable_signup': False}). Dokk keeps signup open after the first admin. x-source: vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:944-965",
         "x-source": "vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:985-1038"
       }
     },
