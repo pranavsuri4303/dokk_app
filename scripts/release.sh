@@ -58,7 +58,7 @@ build_cli() {
   local bin; bin="$(cargo metadata --no-deps --format-version 1 \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/release/dokk"
   "$bin" --help > /dev/null   # artifact smoke
-  cp "$bin" "$out/dokk-$version-macos-arm64"
+  cp "$bin" "$out/dokk-cli-$version-macos-arm64"
 }
 
 build_server() {
@@ -83,13 +83,13 @@ build_swift() {
 build_ffi() {
   ./scripts/build-xcframework.sh
   ditto -c -k --keepParent apple/Binaries/DokkCore.xcframework \
-    "$out/DokkCore-$version.xcframework.zip"
+    "$out/dokk-ffi-$version.xcframework.zip"
 }
 
 build_macapp() {
   if [[ -x scripts/bundle-mac-app.sh ]]; then
     DOKK_VERSION="$version" ./scripts/bundle-mac-app.sh
-    ditto -c -k --keepParent build/DokkMac.app "$out/DokkMac-$version.app.zip"
+    ditto -c -k --keepParent build/DokkMac.app "$out/dokk-macos-$version.app.zip"
   else
     echo "pending: bundle-mac-app.sh lands in Lane 1.5"; return 2
   fi
@@ -98,7 +98,7 @@ build_macapp() {
 build_ios() {
   if [[ -x scripts/bundle-ios-sim.sh ]]; then
     DOKK_VERSION="$version" ./scripts/bundle-ios-sim.sh
-    ditto -c -k --keepParent build/DokkiOS-sim.app "$out/DokkiOS-$version-sim.app.zip"
+    ditto -c -k --keepParent build/DokkiOS-sim.app "$out/dokk-ios-$version-simulator.app.zip"
   else
     echo "pending: bundle-ios-sim.sh lands in Lane 1.5"; return 2
   fi

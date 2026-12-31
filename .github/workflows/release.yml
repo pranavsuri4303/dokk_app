@@ -4,8 +4,11 @@ on:
   push:
     tags: ['v*']
 
+# Least privilege: only the publish job may write repository content (the
+# GitHub release). Everything else runs read-only; deploy-server uses the
+# narrow sudoers rule for /usr/local/sbin/dokk-deploy only.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref_name }}
@@ -23,6 +26,11 @@ jobs:
 
       - name: Version sources + changelog match tag
         run: python3 scripts/version.py verify-tag "$GITHUB_REF_NAME"
+
+      - name: Release tag is annotated
+        run: |
+          type="$(git cat-file -t "$GITHUB_REF_NAME")"
+          [ "$type" = "tag" ] || { echo "release tags must be annotated (git tag -a/-s)"; exit 1; }
 
       - name: Tag commit is on main
         run: |
@@ -101,6 +109,8 @@ jobs:
     name: Publish GitHub release
     needs: [verify, build-linux, build-web]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -113,6 +123,26 @@ jobs:
           pattern: '*-artifacts'
           path: dist
           merge-multiple: true
+
+      # A local Mac release (make release-publish) may already have attached
+      # macOS/iOS/FFI artifacts. Carry those forward so the published asset set
+      # is the union of both builders; CI-built files win on name clashes.
+      - name: Merge with locally published assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME exists — carrying forward assets not built here"
+            mkdir -p existing
+            gh release download "$GITHUB_REF_NAME" --dir existing --clobber
+            for f in existing/*; do
+              [ -f "$f" ] || continue
+              base="$(basename "$f")"
+              case "$base" in manifest.json|SHA256SUMS) continue ;; esac
+              [ -e "dist/$base" ] || cp "$f" "dist/$base"
+            done
+          fi
 
       - name: Manifest + checksums
         run: |
@@ -148,7 +178,9 @@ jobs:
             # CI-built assets authoritative by replacing them in place.
             echo "release $GITHUB_REF_NAME exists — uploading CI artifacts (clobber)"
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
-            gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md
+            args=()
+            case "$GITHUB_REF_NAME" in *-*) args+=(--prerelease) ;; esac
+            gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md "${args[@]}"
           else
             gh release create "$GITHUB_REF_NAME" dist/* \
               --title "Dokk $GITHUB_REF_NAME" \
@@ -169,6 +201,9 @@ jobs:
     if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
     runs-on: [self-hosted, linux, dokk-deploy]
     environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     steps:
       - name: Download server artifact
         uses: actions/download-artifact@v4

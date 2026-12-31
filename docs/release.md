@@ -7,6 +7,40 @@ App bundles read the same version (`DOKK_VERSION` env passed by the release
 script). All platform artifacts build **in parallel**, all gated by the full
 test suite.
 
+## Version and tag conventions
+
+Dokk releases the **whole product** under one SemVer. There are no
+per-component tags: the server, web app, CLI, FFI and both Apple apps are built
+from the same commit, share the `[workspace.package]` version, and are only
+compatible as that set (the HTTP contract is the compatibility boundary).
+
+| Thing | Convention |
+|---|---|
+| Version source | `[workspace.package] version` in root `Cargo.toml`; `scripts/version.py` mirrors it to `web/package.json` (+ lock) and the Apple projects. Never edit one of those by hand. |
+| Stable tag | annotated (preferably signed, `git tag -s`) `vMAJOR.MINOR.PATCH` on the `chore(release): vX.Y.Z` commit on `main`. Never moved or deleted once pushed. |
+| Prerelease tag | `vX.Y.Z-rc.N` / `-beta.N` / `-alpha.N` (any tag containing `-`): built and published as a GitHub prerelease, never deployed. |
+| Deploy to production | stable tags only, via the `deploy-server` job behind the GitHub `production` environment. |
+| Tag creation | `make release-tag` (`scripts/release/tag.sh`): clean tree, on `main`, `HEAD == origin/main`, tag == version sources + changelog section with a section present, never reuses an existing local/remote tag. |
+| Traceability | `manifest.json` records `version`, `git_sha`, `built_at`, gate, per-job status and the full asset list; `SHA256SUMS` covers every other asset in the release. |
+
+**Naming.** Artifacts are `<component>-<version>[-<os>-<arch>][-<variant>].<ext>`,
+lowercase, with `DokkMac`/`DokkiOS` reserved for the bundle names *inside* the
+archives:
+
+| Component | Artifacts |
+|---|---|
+| server | `dokk-server-<v>-linux-x86_64.tar.gz`, `dokk-server-<v>-macos-arm64` (raw executable) |
+| CLI | `dokk-cli-<v>-linux-x86_64.tar.gz`, `dokk-cli-<v>-macos-arm64` (raw executable) |
+| web | `dokk-web-<v>.tar.gz` (static SPA bundle, extract root = build output) |
+| macOS app | `dokk-macos-<v>.app.zip` |
+| iOS app (simulator build) | `dokk-ios-<v>-simulator.app.zip` |
+| UniFFI bindings | `dokk-ffi-<v>.xcframework.zip` |
+| release metadata | `manifest.json`, `SHA256SUMS` |
+
+If a component ever needs an independent cadence, introduce
+`<component>-vX.Y.Z` tags **and** a compatibility matrix in this file first —
+until then a single `vX.Y.Z` tag is the rule.
+
 ## Cutting a release
 
 1. **Version bump** (integrator, on `chore/release-v<X.Y.Z>` from fresh main):
@@ -59,13 +93,13 @@ make release            # → build/release/v0.2.0/ (artifacts, logs/, manifest.
                         #   jobs: ffi (first), cli, server, swift, web, macapp, ios
 
 # 4. annotated tag on the release commit, then publish
-git tag -a v0.2.0 -m "Dokk v0.2.0" && git push origin v0.2.0
+make release-tag        # verifies + creates annotated/signed v0.2.0 on clean main and pushes it
 make release-publish    # gh release create/upload from build/release/v0.2.0 (or --dry-run via ARGS="--dry-run")
 ```
 
-`make release` artifacts (macOS arm64): `dokk-<v>-macos-arm64` (CLI),
-`dokk-server-<v>-macos-arm64`, `DokkMac-<v>.app.zip`,
-`DokkiOS-<v>-sim.app.zip`, `DokkCore-<v>.xcframework.zip`,
+`make release` artifacts (macOS arm64): `dokk-cli-<v>-macos-arm64`,
+`dokk-server-<v>-macos-arm64`, `dokk-macos-<v>.app.zip`,
+`dokk-ios-<v>-simulator.app.zip`, `dokk-ffi-<v>.xcframework.zip`,
 `dokk-web-<v>.tar.gz`, `manifest.json`, `SHA256SUMS`; per-job logs in `logs/`.
 The Linux server + web artifacts for the hosted deployment are built on
 rocket-server (`scripts/release/linux.sh` / `scripts/release/web.sh` build the
@@ -111,3 +145,52 @@ and verified with `curl /health` + the web smoke.
   runner / TestFlight / notarization automation yet (decisions D3–D5).
 - **Access**: tailnet-only for now (`tailscale serve`); Cloudflare Tunnel +
   `dokk.pranav-suri.com` are the approved future public path.
+
+## Tag-triggered pipeline (`.github/workflows/release.yml`)
+
+Pushing a `v*` tag runs, in order:
+
+1. **verify** (self-hosted `linux` `dokk` runner): the tag name must be SemVer
+   and match every version source (`scripts/version.py verify-tag`), include a
+   matching CHANGELOG section, be **annotated** (`git cat-file -t` = `tag`), and
+   its commit must be an ancestor of `origin/main`; then `make check-linux`.
+2. **build-linux** / **build-web**: Linux server + CLI tarballs and the static
+   web bundle.
+3. **publish** (GitHub-hosted `ubuntu-latest`, the **only** job with
+   `contents: write`): downloads the built artifacts, **merges** any assets
+   already attached to the release (e.g. from a local Mac `make release-publish`
+   — `dokk-macos-*`, `dokk-ios-*`, `dokk-ffi-*` are carried forward,
+   CI-built files win on clashes), regenerates `manifest.json` + `SHA256SUMS`
+   over the complete asset set, uploads them with `--clobber`, and marks `-`
+   tags as prereleases.
+4. **deploy-server** (self-hosted `dokk-deploy` runner, stable tags only):
+   `environment: production`, serialized by the job-level
+   `concurrency: deploy-production` group; it downloads the Linux server
+   tarball, verifies its SHA-256 against `SHA256SUMS`, runs the narrow-sudo
+   `/usr/local/sbin/dokk-deploy` (backup → atomic swap → restart → health with
+   automatic rollback), then re-checks `/health` and the unit.
+
+Least privilege: the workflow token is read-only by default; only `publish`
+gets `contents: write`; `deploy-server` relies on a single NOPASSWD entry for
+`/usr/local/sbin/dokk-deploy`; no secrets live in workflow files (host env is
+seeded from 1Password).
+
+Repository controls to keep configured (GitHub settings, not code):
+
+- **Tag ruleset** on `refs/tags/v*`: only maintainers/admins create tags;
+  updates and deletions blocked (no force-push, no re-tagging).
+- **`production` environment**: required reviewers and deployment branch
+  policies need a paid GitHub plan for private repositories (the API rejects
+  them on this repo with HTTP 422). Until then the **tag ruleset is the
+  release gate**: only repository admins can create `v*` tags, so a deploy can
+  only be triggered by an authorized tag push. Add reviewers/branch policy in
+  Settings → Environments when the plan allows.
+- `main` accepts only fast-forward merges from feature branches; releases are
+  tagged on `main` with `make release-tag`.
+
+Configured on the repo: ruleset `Release tags (v*)` (id 30939225) — creation,
+update and deletion restricted to repository admins. The local Mac path
+(`make release` + `make release-publish`) stays as the
+fallback that supplies macOS/iOS/FFI artifacts and works while CI runners are
+backlogged; the tag workflow completes the same release with Linux/web assets
+and the canonical merged manifest/checksums.

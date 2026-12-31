@@ -23,21 +23,47 @@ tag_commit="$(git rev-parse "$tag^{commit}" 2>/dev/null || true)"
   echo "publish: tag $tag missing or not on HEAD ($head); create it first:" >&2
   echo "  git tag -a $tag -m 'Dokk $tag' && git push origin $tag" >&2; exit 1; }
 
-mapfile -t files < <(find "$out" -maxdepth 1 -type f | sort)
 notes="$(mktemp)"
-trap 'rm -f "$notes"' EXIT
+existing="$(mktemp -d)"
+trap 'rm -rf "$notes" "$existing"' EXIT
 python3 scripts/version.py notes "$tag" > "$notes"
 
 if [[ "${1:-}" == "--dry-run" ]]; then
-  echo "publish: DRY-RUN — would publish $tag from $out ($((${#files[@]})) files):"
-  printf '  %s\n' "${files[@]#"$out"/}"
+  echo "publish: DRY-RUN — would publish $tag from $out ($(find "$out" -maxdepth 1 -type f | wc -l | tr -d ' ') files):"
+  ( cd "$out" && find . -maxdepth 1 -type f | sort | sed 's#^\./#  #' )
   exit 0
 fi
 
 if gh release view "$tag" >/dev/null 2>&1; then
+  echo "publish: release $tag exists — carrying forward assets built elsewhere"
+  gh release download "$tag" --dir "$existing" --clobber
+  for f in "$existing"/*; do
+    [ -f "$f" ] || continue
+    base="$(basename "$f")"
+    case "$base" in manifest.json|SHA256SUMS) continue ;; esac
+    [ -e "$out/$base" ] || cp "$f" "$out/$base"
+  done
+  python3 - "$out" <<'PYNEST'
+import json, pathlib, sys
+out = pathlib.Path(sys.argv[1])
+m = json.loads((out / "manifest.json").read_text())
+m["artifacts"] = sorted(
+    p.name for p in out.iterdir()
+    if p.is_file() and p.name not in ("manifest.json", "SHA256SUMS")
+)
+(out / "manifest.json").write_text(json.dumps(m, indent=2) + "\n")
+PYNEST
+  ( cd "$out" && find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' -exec shasum -a 256 {} + | sort -k2 > SHA256SUMS )
+fi
+mapfile -t files < <(find "$out" -maxdepth 1 -type f | sort)
+
+if gh release view "$tag" >/dev/null 2>&1; then
   echo "publish: release $tag exists — uploading/updating assets (clobber)"
   gh release upload "$tag" "${files[@]}" --clobber
-  gh release edit "$tag" --notes-file "$notes"
+  case "$version" in
+    *-*) gh release edit "$tag" --notes-file "$notes" --prerelease ;;
+    *)   gh release edit "$tag" --notes-file "$notes" ;;
+  esac
 else
   args=()
   case "$version" in *-*) args+=(--prerelease) ;; esac
