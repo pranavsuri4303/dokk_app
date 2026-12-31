@@ -4,6 +4,11 @@ export const DARK_THEMES = [
     { id: "slate", label: "Slate" },
     { id: "ember", label: "Ember" },
     { id: "tide", label: "Tide" },
+    { id: "forge", label: "Forge" },
+    { id: "plum", label: "Plum" },
+    { id: "harbor", label: "Harbor" },
+    { id: "ink", label: "Ink" },
+    { id: "oled", label: "OLED" },
 ] as const;
 
 export type DarkThemeId = (typeof DARK_THEMES)[number]["id"];

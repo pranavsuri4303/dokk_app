@@ -18,10 +18,11 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 - `src/lib/api/workspaceChangesApi.ts` — S14 workspace-changes REST client
 - `src/lib/api/connectionsApi.ts` — per-user provider-connections REST client (keys write-only)
 - `src/lib/stores/connections.svelte.ts` — Providers settings state (list, create/edit/delete, model discovery, add-to-models)
-- `src/lib/components/settings/` — Providers panel (`ProvidersPanel` + `ConnectionForm` + `ModelPickerList`); opened from the sidebar/gear and the empty-models hint
+- `src/lib/components/settings/` — settings shell (`SettingsShell` + Appearance + embedded `ProvidersPanel` + `ConnectionForm` + `ModelPickerList`); opened from the sidebar/gear (`#settings`) and the empty-models hint (`#settings/providers`)
 - `src/lib/providers/catalog.ts` — `PROVIDER_PRESETS` (import only; do not delete)
 - `src/routes/gallery/+page.svelte` — component and variant viewing page
-- `src/lib/stores/theme.svelte.ts` — five dark themes via `data-theme`
+- `src/lib/stores/theme.svelte.ts` — named dark themes via `data-theme`
+- `src/lib/stores/preferences.svelte.ts` — settings hash, density, browser-local appearance prefs
 - `design/generated/tokens.css`
 - `src/lib/icons/catalog.ts` — generated Lucide catalog; do not hand-edit
 - `src/lib/api/generated/contract.ts` — generated contract types from `docs/api/domains/`; do not hand-edit (see [`docs/api/codegen.md`](../docs/api/codegen.md))
@@ -41,7 +42,7 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 - Completion SSE frames carry `chat_id` (and `title` when set) so a brand-new chat is adopted deterministically from the terminal frame — never rely on a socket `done` event alone; socket deltas remain the content source when connected.
 - Tokens from `tokens.css` only. Missing token → design-system.
 - Icons from `Icon.svelte` and the generated Lucide catalog only.
-- Dark is the default (`html.dark`). Theme ids: `zinc` (default), `graphite`, `slate`, `ember`, `tide`.
+- Dark is the default (`html.dark`). Theme ids: `zinc` (default), `graphite`, `slate`, `ember`, `tide`, `forge`, `plum`, `harbor`, `ink`, `oled`.
 - Interactive overlays use Bits UI, styled with the same scoped `dokk-*` CSS as the other components.
 - Follow `.agents/skills/dokk-ui/SKILL.md`.
 - Chat history is a DAG; flatten before rendering a thread.

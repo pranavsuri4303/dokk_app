@@ -81,6 +81,15 @@
             "required": ["label", "semantic", "component"],
             "properties": {
               "label": {"type": "string"},
+              "font": {
+                "type": "object",
+                "required": ["ui", "mono"],
+                "properties": {
+                  "ui": {"type": "string", "pattern": "^[a-z][A-Za-z0-9]*$"},
+                  "mono": {"type": "string", "pattern": "^[a-z][A-Za-z0-9]*$"}
+                },
+                "additionalProperties": false
+              },
               "semantic": {
                 "type": "object",
                 "minProperties": 1,

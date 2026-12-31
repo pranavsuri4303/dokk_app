@@ -9,7 +9,7 @@ Binding history: `docs/plans/phase-r-architecture.md`. Current product:
 | `dokk-server` | axum + sqlx + pgvector. Auth, chats, completions, realtime, files, knowledge, prompts, tools, users. Email/password for the web SPA; PKCE remains the native-client session path. |
 | `web` | SvelteKit. Zinc is the default dark theme. Gallery is `/gallery`. Search is compact by default (`variant="plain"`); `variant="float"` floats the label. |
 | Apple | SwiftUI atoms + DEBUG gallery. Mac snapshots are a local gate. Apple tests are local-only (`swift build` + `swift test`); macOS/Swift CI jobs are removed (TD-11). |
-| Design | `design/tokens.json` → `DokkTheme.swift` + `tokens.css`. Themes: graphite, zinc, slate, ember, tide. |
+| Design | `design/tokens.json` → `DokkTheme.swift` + `tokens.css`. Themes: graphite, zinc, slate, ember, tide, forge, plum, harbor, ink, oled. |
 
 Do not treat the Phase R non-goals below as the current product. Those lines
 record what that refactor refused to change. The owned server, migrations,

@@ -2,8 +2,8 @@
 @import "tailwindcss";
 
 @theme {
-    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    --font-sans: var(--dokk-font-family-system);
+    --font-mono: var(--dokk-font-family-mono);
 }
 
 *,
@@ -20,7 +20,7 @@ html {
 body {
     margin: 0;
     padding: 0;
-    font-family: var(--dokk-font-family-inter);
+    font-family: var(--dokk-font-family-system);
     font-size: var(--dokk-font-size-body);
     line-height: var(--dokk-lineHeight-body);
     color: var(--dokk-semantic-onSurface);

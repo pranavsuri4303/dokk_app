@@ -376,6 +376,15 @@ def load_tokens() -> dict:
                 check_hex("theme semantic color", role, value, f"color.themes.{theme_id}.semantic")
             for role, value in theme_comp.items():
                 check_hex("theme component color", role, value, f"color.themes.{theme_id}.component")
+            theme_font = theme.get("font")
+            if theme_font is not None:
+                if not isinstance(theme_font, dict):
+                    fail(f"color.themes.{theme_id}.font must be an object")
+                families = tokens.get("font", {}).get("family", {})
+                for key in ("ui", "mono"):
+                    family = theme_font.get(key)
+                    if not isinstance(family, str) or family not in families:
+                        fail(f"color.themes.{theme_id}.font.{key} must name a font.family key")
 
     for family, scale in primitive.items():
         check_ident("primitive family", family, "color.primitive")
@@ -946,6 +955,20 @@ def render_css(tokens: dict) -> str:
     add("  font-style: normal;")
     add("  font-display: swap;")
     add("}")
+    add("@font-face {")
+    add("  font-family: 'Vazirmatn';")
+    add("  src: url('/fonts/Vazirmatn-Variable.ttf') format('truetype-variations');")
+    add("  font-weight: 100 900;")
+    add("  font-style: normal;")
+    add("  font-display: swap;")
+    add("}")
+    add("@font-face {")
+    add("  font-family: 'Montserrat';")
+    add("  src: url('/fonts/Montserrat-Variable.ttf') format('truetype-variations');")
+    add("  font-weight: 100 900;")
+    add("  font-style: normal;")
+    add("  font-display: swap;")
+    add("}")
     add("")
 
     add(":root {")
@@ -1184,10 +1207,20 @@ def render_css(tokens: dict) -> str:
     add("")
 
     themes = tokens["color"].get("themes")
+    families = tokens["font"]["family"]
     if isinstance(themes, dict):
         for theme_id, theme in themes.items():
             add(f':root.dark[data-theme="{theme_id}"] {{')
             emit_dark_vars(theme["semantic"], theme.get("component"), "  ")
+            theme_font = theme.get("font")
+            if isinstance(theme_font, dict):
+                ui = theme_font.get("ui")
+                mono = theme_font.get("mono")
+                if isinstance(ui, str) and ui in families:
+                    add(f"  --dokk-font-family-system: {families[ui]};")
+                    add(f"  --dokk-font-family-inter: {families[ui]};")
+                if isinstance(mono, str) and mono in families:
+                    add(f"  --dokk-font-family-mono: {families[mono]};")
             add("}")
             add("")
     return "\n".join(out)

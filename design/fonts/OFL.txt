@@ -22,3 +22,23 @@ https://github.com/JetBrains/JetBrainsMono
 OFL license terms permit bundling, embedding, and redistribution
 with both free and commercial software, provided the font files are
 not sold on their own.
+
+## Vazirmatn Variable
+
+Vazirmatn is copyright (c) 2015 The Vazirmatn Project Authors
+(https://github.com/rastikerdar/vazirmatn).
+Licensed under the SIL Open Font License, Version 1.1.
+Full license text: https://scripts.sil.org/OFL
+
+Vazirmatn-Variable.ttf is bundled from the Open WebUI vendor distribution
+(`vendor/open-webui/static/assets/fonts/Vazirmatn-Variable.ttf`).
+
+## Montserrat Variable
+
+Montserrat is copyright (c) 2011 The Montserrat Project Authors
+(https://github.com/JulietaUla/Montserrat).
+Licensed under the SIL Open Font License, Version 1.1.
+Full license text: https://scripts.sil.org/OFL
+
+Montserrat-Variable.ttf is bundled from the Google Fonts OFL tree:
+https://github.com/google/fonts/tree/main/ofl/montserrat

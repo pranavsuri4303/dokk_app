@@ -7,8 +7,28 @@
         <script>
             try {
                 var storedTheme = localStorage.getItem("dokk.darkTheme");
-                if (storedTheme) {
+                var allowed = [
+                    "graphite",
+                    "zinc",
+                    "slate",
+                    "ember",
+                    "tide",
+                    "forge",
+                    "plum",
+                    "harbor",
+                    "ink",
+                    "oled",
+                ];
+                if (storedTheme && allowed.indexOf(storedTheme) !== -1) {
                     document.documentElement.dataset.theme = storedTheme;
+                }
+                var storedDensity = localStorage.getItem("dokk.density");
+                if (
+                    storedDensity === "compact" ||
+                    storedDensity === "comfortable"
+                ) {
+                    document.documentElement.dataset.dokkDensity =
+                        storedDensity;
                 }
             } catch (e) {}
         </script>
