@@ -219,3 +219,66 @@ async fn children_endpoint_returns_not_found_for_missing_chat() {
     let resp = h.app.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn get_chat_includes_history_dag_from_messages() {
+    use crate::store::MessageRecord;
+    use chrono::{Duration, Utc};
+
+    let h = harness();
+    let token = auth_token(&h.app).await;
+    let chat_id = create_test_chat(&h.app, &token, "History Chat").await;
+    let cid: Uuid = chat_id.parse().unwrap();
+    let user_msg = Uuid::now_v7();
+    let assistant_msg = Uuid::now_v7();
+    let now = Utc::now();
+    let node = |id: Uuid, parent: Option<Uuid>, role: &str, content: &str, at| MessageRecord {
+        id,
+        chat_id: cid,
+        user_id: None,
+        parent_id: parent,
+        role: role.to_string(),
+        content: Some(json!(content)),
+        output: None,
+        model_id: Some("aliyun:test".into()),
+        files: None,
+        sources: None,
+        meta: None,
+        usage: None,
+        error: None,
+        status_history: None,
+        done: Some(true),
+        created_at: at,
+        updated_at: at,
+    };
+    h.messages
+        .insert_message(node(user_msg, None, "user", "Hello there", now))
+        .await;
+    h.messages
+        .insert_message(node(
+            assistant_msg,
+            Some(user_msg),
+            "assistant",
+            "Hi back",
+            now + Duration::seconds(1),
+        ))
+        .await;
+
+    let req = bearer_req("GET", &format!("/api/v1/chats/{chat_id}"), &token, None);
+    let resp = h.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_json(resp).await;
+    let history = &body["chat"]["history"];
+    let user_key = user_msg.to_string();
+    let assistant_key = assistant_msg.to_string();
+    assert_eq!(history["currentId"], assistant_key);
+    assert_eq!(history["messages"][&user_key]["role"], "user");
+    assert_eq!(history["messages"][&user_key]["content"], "Hello there");
+    assert_eq!(
+        history["messages"][&user_key]["childrenIds"],
+        json!([assistant_key])
+    );
+    assert_eq!(history["messages"][&assistant_key]["parentId"], user_key);
+    assert_eq!(history["messages"][&assistant_key]["content"], "Hi back");
+    assert_eq!(history["messages"][&assistant_key]["done"], true);
+}
