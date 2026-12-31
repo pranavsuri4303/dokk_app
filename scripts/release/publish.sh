@@ -55,7 +55,8 @@ m["artifacts"] = sorted(
 PYNEST
   ( cd "$out" && find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' -exec shasum -a 256 {} + | sort -k2 > SHA256SUMS )
 fi
-mapfile -t files < <(find "$out" -maxdepth 1 -type f | sort)
+files=()
+while IFS= read -r f; do files+=("$f"); done < <(find "$out" -maxdepth 1 -type f | sort)
 
 if gh release view "$tag" >/dev/null 2>&1; then
   echo "publish: release $tag exists — uploading/updating assets (clobber)"
