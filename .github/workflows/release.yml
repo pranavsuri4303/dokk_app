@@ -301,7 +301,7 @@ jobs:
   deploy-server:
     name: Deploy server to production (tailnet)
     needs: publish
-    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    if: ${{ !cancelled() && needs.publish.result == 'success' && github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
     runs-on: [self-hosted, linux, dokk-deploy]
     environment: production
     concurrency:
@@ -345,7 +345,7 @@ jobs:
   deploy-web:
     name: Deploy web UI (tailnet)
     needs: [publish, deploy-server]
-    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.deploy-server.result == 'success' && github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
     runs-on: [self-hosted, linux, dokk-deploy]
     environment: production
     permissions:
