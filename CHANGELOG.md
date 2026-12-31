@@ -21,6 +21,7 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 - Restore drill expects a second signup to succeed now that signup stays open after the first admin
 - Playbook records branch, merge, clean-tree, tag, and Mac-boundary rules
 - CI runs cheap gates before compile, reuses one `dokk-server` build, and stops repeating the server test suite in the migrations job
+- CI starts one run per commit: pull requests cover branch CI, and `push` runs on `main` after merge
 - Stable release tags deploy the web bundle and record the tailnet UI URL on the GitHub release
 
 ## [0.3.0] - 2026-12-31

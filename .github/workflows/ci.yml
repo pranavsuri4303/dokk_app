@@ -3,8 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches-ignore:
-      - "gh-readonly-queue/**"
+    branches: [main]
     tags-ignore:
       - "**"
   workflow_dispatch:
@@ -22,10 +21,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_call' && 'workflow_call' || 'run' }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'workflow_call' }}
 
-# Commit pushes classify that commit. Pull requests run the full merge set.
+# Pull requests run the full merge set. Pushes to main classify that commit.
+# Other branch pushes do not start this workflow; open a PR to get CI.
 # Tags do not start this workflow; release.yml owns the tag path.
 # See docs/ci.md.
 

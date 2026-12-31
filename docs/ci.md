@@ -4,6 +4,23 @@ GitHub Actions owns checks, tag builds, publish, and production deploy. The Mac 
 local fallback for incidents and for Apple artifacts when no macOS runner is
 online.
 
+## Triggers
+
+`ci.yml` starts one run per commit:
+
+| Event | When it runs |
+|---|---|
+| `pull_request` | Every pull request. This is the CI path for a branch that has an open PR. |
+| `push` to `main` | After merge, so `main` stays covered. Tag pushes do not start this workflow. |
+| `workflow_dispatch` | Manual run on the selected ref. |
+| `workflow_call` | `release.yml` reuses this workflow with `force_all: true`. |
+
+A push to a branch that also has an open pull request used to start both a `push` run and a `pull_request` run. Concurrency was keyed by `github.event_name`, so those two runs did not cancel each other. Push is now limited to `main`. Feature-branch commits get CI from the pull request.
+
+A branch with no open pull request does not get GitHub Actions CI until a pull request is opened. That is the tradeoff for never starting two runs for the same commit. `workflow_dispatch` can still run that branch by hand.
+
+Concurrency is keyed by workflow plus pull request number or ref. A newer run on the same pull request or on `main` cancels the older one. `workflow_call` stays in its own group, so a release verify keeps running if a dispatch or a `main` push starts.
+
 ## Runners
 
 A probe job on `ubuntu-latest` lists repository runners. Later Linux jobs then
@@ -49,7 +66,7 @@ one process.
 
 ## Path classification
 
-`scripts/ci-classify.sh` maps a commit push diff to job flags. Docs-only
+`scripts/ci-classify.sh` maps a `main` push diff to job flags. Docs-only
 Markdown skips compile jobs. Apple-only diffs set `apple`. Workflow, Makefile,
 or `scripts/` changes run every job. A pull request runs the full merge set.
 `workflow_dispatch`, `workflow_call` with `force_all`, and an empty diff fail
