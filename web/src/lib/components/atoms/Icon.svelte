@@ -11,7 +11,7 @@
     tone = 'default'
   }: {
     name: DokkIconName;
-    size?: 'sm' | 'md' | 'lg' | 'xl' | 'display';
+    size?: 'xs' | 'compact' | 'sm' | 'md' | 'lg' | 'xl' | 'display';
     tone?: 'default' | 'muted' | 'accent' | 'danger' | 'success' | 'warning';
   } = $props();
 
@@ -80,6 +80,14 @@
     color: var(--dokk-semantic-onStatusWarn);
   }
 
+  .dokk-icon[data-size='xs'] {
+    width: var(--dokk-iconSize-xs);
+    height: var(--dokk-iconSize-xs);
+  }
+  .dokk-icon[data-size='compact'] {
+    width: var(--dokk-iconSize-compact);
+    height: var(--dokk-iconSize-compact);
+  }
   .dokk-icon[data-size='sm'] {
     width: var(--dokk-iconSize-sm);
     height: var(--dokk-iconSize-sm);

@@ -11,7 +11,7 @@ Authority: root [`AGENTS.md`](../AGENTS.md) > this file.
 - `scripts/gen-tokens.py`
 - `icons/catalog.json`
 - `scripts/gen-icons.py`
-- `apple/Shared/Theme/DokkTheme.swift`
+- `apple/DesignSystem/Theme/DokkTheme.swift`
 - `design/generated/tokens.css`
 
 ## Own

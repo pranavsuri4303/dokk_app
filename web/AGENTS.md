@@ -9,8 +9,9 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 - `src/lib/api/http.ts` — fetch wrapper
 - `src/lib/api/socketio.ts` — realtime
 - `src/lib/stores/{auth,chat,realtime}.svelte.ts`
-- `src/lib/components/` — atoms / molecules / organisms
-- `src/lib/components/files/` — Files inspector (`WorkspaceFilesPanel` + `FileTree` + `DocumentPreview` + `CodeViewer` + file-link chips; see [`docs/agents/web-files-ui.md`](../docs/agents/web-files-ui.md))
+- `src/lib/components/` — atoms / molecules / organisms. Design-system pieces take props and callbacks; they do not import `$stores/*`.
+- `src/lib/components/organisms/` — `Sidebar` (`SidebarHeader` / `SidebarSearch` / `SidebarChatList` / `SidebarFooter`), `ChatView` (`ChatHeader` / `ChatTranscript` / `ChatComposerDock`), `SignInView` (`SignInBrand` / `SignInModeSwitch` / `SignInFields`). `AppShell` owns sidebar store wiring.
+- `src/lib/components/files/` — Files inspector (`WorkspaceFilesPanel` chrome: header/tabs/toolbar/search results/preview; `FileTree` + `DocumentPreview` + `CodeViewer` (`CodeViewerToolbar` / `CodeViewerBody`) + file-link chips; see [`docs/agents/web-files-ui.md`](../docs/agents/web-files-ui.md))
 - `src/lib/components/changes/` — Diff tab (`WorkspaceChangesPanel`) inside the Files inspector: changed-file list + unified diff via `CodeViewer`
 - `src/lib/stores/workspaceFiles.svelte.ts` — Files panel state
 - `src/lib/stores/workspaceChanges.svelte.ts` — Changes/Diff panel state
@@ -18,7 +19,7 @@ Browser client for the owned server. REST + `/ws/socket.io`. No client-side agen
 - `src/lib/api/workspaceChangesApi.ts` — S14 workspace-changes REST client
 - `src/lib/api/connectionsApi.ts` — per-user provider-connections REST client (keys write-only)
 - `src/lib/stores/connections.svelte.ts` — Providers settings state (list, create/edit/delete, model discovery, add-to-models)
-- `src/lib/components/settings/` — settings shell (`SettingsShell` + Appearance + embedded `ProvidersPanel` + `ConnectionForm` + `ModelPickerList`); opened from the sidebar/gear (`#settings`) and the empty-models hint (`#settings/providers`)
+- `src/lib/components/settings/` — settings shell (`SettingsShell` + `SettingsNav` / `SettingsHeader` + Appearance + embedded `ProvidersPanel` + `ProviderConnectionRow` + `ConnectionForm` + `ModelPickerList`); opened from the sidebar/gear (`#settings`) and the empty-models hint (`#settings/providers`). Route `+page.svelte` wires stores into these presentational pieces.
 - `src/lib/providers/catalog.ts` — `PROVIDER_PRESETS` (import only; do not delete)
 - `src/routes/gallery/+page.svelte` — component and variant viewing page
 - `src/lib/stores/theme.svelte.ts` — named dark themes via `data-theme`

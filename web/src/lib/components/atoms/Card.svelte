@@ -20,8 +20,8 @@
 
 <style>
   .dokk-card {
-    border-radius: var(--dokk-radius-lg);
-    border: var(--dokk-borderWidth-thin) solid var(--dokk-comp-card-border);
+    border-radius: var(--dokk-radius-xl);
+    border: var(--dokk-hairline-width) solid var(--dokk-comp-card-border);
     background: var(--dokk-comp-card-bg);
   }
 

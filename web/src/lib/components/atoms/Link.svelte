@@ -22,11 +22,13 @@
 <style>
   .dokk-link {
     color: var(--dokk-semantic-accent);
-    font: var(--dokk-style-body);
+    font: var(--dokk-style-bodyStrong);
     text-decoration: none;
   }
 
-  .dokk-link:hover {
-    text-decoration: underline;
+  .dokk-link:hover,
+  .dokk-link:focus-visible {
+    text-decoration: underline dotted;
+    text-underline-offset: var(--dokk-spacing-hair);
   }
 </style>

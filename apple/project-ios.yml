@@ -57,6 +57,37 @@ targets:
         product: DokkShared
       - package: DokkApple
         product: DokkBridge
+  DokkGalleryiOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: GalleryiOS/DokkGalleryiOSApp.swift
+      - path: GalleryiOS/Resources/Fonts
+        type: folder
+        buildPhase: resources
+    info:
+      path: GalleryiOS/Info.plist
+      properties:
+        CFBundleDisplayName: Dokk Gallery
+        CFBundleName: Dokk Gallery
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.gallery.ios
+        PRODUCT_NAME: DokkGalleryiOS
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: DokkApple
+        product: DokkDesignSystem
   DokkiOSUnitTests:
     type: bundle.unit-test
     platform: iOS
@@ -89,6 +120,23 @@ targets:
         product: DokkShared
       - package: SnapshotTesting
         product: SnapshotTesting
+  DokkDesignSystemiOSSnapshotTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/DokkDesignSystemTests/Snapshot/Support
+      - path: Tests/DokkDesignSystemTests/Snapshot/iOS
+      - path: Tests/DokkDesignSystemTests/Shared
+      - path: Tests/DokkDesignSystemTests/Unit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.design-system.ios.snapshot-tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - package: DokkApple
+        product: DokkDesignSystem
+      - package: SnapshotTesting
+        product: SnapshotTesting
   DokkiOSUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -101,6 +149,18 @@ targets:
         TEST_TARGET_NAME: DokkiOS
     dependencies:
       - target: DokkiOS
+  DokkGalleryiOSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests/GalleryiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.gallery.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: DokkGalleryiOS
+    dependencies:
+      - target: DokkGalleryiOS
 schemes:
   DokkiOS:
     build:
@@ -118,6 +178,26 @@ schemes:
           defaultPlan: true
         - path: TestPlans/iOS-Snapshot.xctestplan
         - path: TestPlans/iOS-UI.xctestplan
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+  DokkGalleryiOS:
+    build:
+      targets:
+        DokkGalleryiOS: all
+        DokkDesignSystemiOSSnapshotTests: [test]
+        DokkGalleryiOSUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      testPlans:
+        - path: TestPlans/iOS-DesignSystem-Snapshot.xctestplan
+          defaultPlan: true
+        - path: TestPlans/iOS-Gallery-UI.xctestplan
     profile:
       config: Release
     analyze:

@@ -343,19 +343,58 @@
         },
         "sidebar": {
           "type": "object",
-          "required": ["minWidth", "maxWidth", "defaultWidth"],
+          "required": ["minWidth", "maxWidth", "defaultWidth", "collapsedWidth"],
           "properties": {
             "minWidth": {"type": "number"},
             "maxWidth": {"type": "number"},
-            "defaultWidth": {"type": "number"}
+            "defaultWidth": {"type": "number"},
+            "collapsedWidth": {"type": "number"}
           },
           "additionalProperties": false
         },
         "content": {
           "type": "object",
-          "required": ["maxWidth"],
+          "required": ["minWidth", "maxWidth", "widthRatio"],
           "properties": {
-            "maxWidth": {"type": "number"}
+            "minWidth": {"type": "number"},
+            "maxWidth": {"type": "number"},
+            "widthRatio": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "frame": {
+          "type": "object",
+          "required": ["centerMin", "handleHit", "drawerReserve"],
+          "properties": {
+            "centerMin": {"type": "number"},
+            "handleHit": {"type": "number"},
+            "drawerReserve": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "rightbar": {
+          "type": "object",
+          "required": ["minWidth", "maxRatio", "defaultRatio", "tabStripHeight"],
+          "properties": {
+            "minWidth": {"type": "number"},
+            "maxRatio": {"type": "number"},
+            "defaultRatio": {"type": "number"},
+            "tabStripHeight": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "composer": {
+          "type": "object",
+          "required": ["sideClearance", "sideClearanceEmbedded", "dockInset", "cardExtra", "stackGap", "textMaxHeight", "heightFallback", "fade"],
+          "properties": {
+            "sideClearance": {"type": "number"},
+            "sideClearanceEmbedded": {"type": "number"},
+            "dockInset": {"type": "number"},
+            "cardExtra": {"type": "number"},
+            "stackGap": {"type": "number"},
+            "textMaxHeight": {"type": "number"},
+            "heightFallback": {"type": "number"},
+            "fade": {"type": "number"}
           },
           "additionalProperties": false
         },
@@ -470,12 +509,14 @@
         },
         "chatBubble": {
           "type": "object",
-          "required": ["radius", "paddingX", "paddingY", "maxWidth"],
+          "required": ["radius", "paddingX", "paddingY", "maxWidth", "maxWidthRatio", "maxWidthCap"],
           "properties": {
             "radius": {"type": "string"},
             "paddingX": {"type": "number"},
             "paddingY": {"type": "number"},
-            "maxWidth": {"type": "number"}
+            "maxWidth": {"type": "number"},
+            "maxWidthRatio": {"type": "number"},
+            "maxWidthCap": {"type": "number"}
           },
           "additionalProperties": false
         },
@@ -494,7 +535,12 @@
           "properties": {
             "radius": {"type": "string"},
             "padding": {"type": "number"},
-            "maxWidth": {"type": "number"}
+            "maxWidth": {"type": "number"},
+            "paddingX": {"type": "number"},
+            "paddingTop": {"type": "number"},
+            "paddingBottom": {"type": "number"},
+            "gap": {"type": "number"},
+            "closeSize": {"type": "number"}
           },
           "additionalProperties": false
         },
@@ -504,7 +550,14 @@
           "properties": {
             "radius": {"type": "string"},
             "padding": {"type": "number"},
-            "itemHeight": {"type": "number"}
+            "itemHeight": {"type": "number"},
+            "itemRadius": {"type": "string"},
+            "itemPaddingX": {"type": "number"},
+            "itemPaddingY": {"type": "number"},
+            "itemGap": {"type": "number"},
+            "iconSize": {"type": "number"},
+            "minWidth": {"type": "number"},
+            "maxWidth": {"type": "number"}
           },
           "additionalProperties": false
         },
@@ -514,7 +567,8 @@
           "properties": {
             "radius": {"type": "string"},
             "paddingX": {"type": "number"},
-            "paddingY": {"type": "number"}
+            "paddingY": {"type": "number"},
+            "gap": {"type": "number"}
           },
           "additionalProperties": false
         },
@@ -524,7 +578,9 @@
           "properties": {
             "width": {"type": "number"},
             "height": {"type": "number"},
-            "thumb": {"type": "number"}
+            "thumb": {"type": "number"},
+            "padding": {"type": "number"},
+            "travel": {"type": "number"}
           },
           "additionalProperties": false
         },
@@ -534,7 +590,8 @@
           "properties": {
             "radius": {"type": "string"},
             "paddingX": {"type": "number"},
-            "paddingY": {"type": "number"}
+            "paddingY": {"type": "number"},
+            "cornerShape": {"type": "string"}
           },
           "additionalProperties": false
         },
@@ -554,7 +611,10 @@
           "required": ["radius", "padding"],
           "properties": {
             "radius": {"type": "string"},
-            "padding": {"type": "number"}
+            "padding": {"type": "number"},
+            "borderWidth": {"type": "number"},
+            "stripPaddingX": {"type": "number"},
+            "stripPaddingY": {"type": "number"}
           },
           "additionalProperties": false
         },
@@ -576,7 +636,183 @@
             "rowHeight": {"type": "number"}
           },
           "additionalProperties": false
+        },
+        "sidebar": {
+          "type": "object",
+          "required": ["inlinePad", "blockPad", "rowPad", "labelGap", "paintInset", "rowHeight", "newSessionHeight", "railControl", "railIconRadius"],
+          "properties": {
+            "inlinePad": {"type": "number"},
+            "blockPad": {"type": "number"},
+            "rowPad": {"type": "number"},
+            "labelGap": {"type": "number"},
+            "paintInset": {"type": "number"},
+            "rowHeight": {"type": "number"},
+            "newSessionHeight": {"type": "number"},
+            "railControl": {"type": "number"},
+            "railIconRadius": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "composer": {
+          "type": "object",
+          "required": ["radius", "padTop", "gap", "send", "draftMinDocked", "draftMinHero", "draftPad"],
+          "properties": {
+            "radius": {"type": "string"},
+            "padTop": {"type": "number"},
+            "gap": {"type": "number"},
+            "send": {"type": "number"},
+            "draftMinDocked": {"type": "number"},
+            "draftMinHero": {"type": "number"},
+            "draftPad": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "chatHeader": {
+          "type": "object",
+          "required": ["padTop", "padEnd", "padStart", "padBottom", "titleRowMinHeight"],
+          "properties": {
+            "padTop": {"type": "number"},
+            "padEnd": {"type": "number"},
+            "padStart": {"type": "number"},
+            "padBottom": {"type": "number"},
+            "titleRowMinHeight": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "chatProcess": {
+          "type": "object",
+          "required": ["rowHeight", "leading", "glyph", "leadingGap", "thinkIndent", "thinkBodyPadY", "streamFade"],
+          "properties": {
+            "rowHeight": {"type": "number"},
+            "leading": {"type": "number"},
+            "glyph": {"type": "number"},
+            "leadingGap": {"type": "number"},
+            "thinkIndent": {"type": "number"},
+            "thinkBodyPadY": {"type": "number"},
+            "streamFade": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "toolCallCard": {
+          "type": "object",
+          "required": ["rowHeight", "rowFont", "glyphSize", "leadingGap", "sepGap", "connectorSize", "nestedIndent", "nestedPaddingLeft", "nestedGap", "detailMargin", "ioPaddingX", "ioPaddingY", "ioSectionMaxHeight", "ioColumnGap", "codeBodyMaxHeight", "terminalOutputMaxHeight", "readMaxLines", "searchMaxLines", "diffMaxLines", "webSourcesMaxHeight", "detailPaddingX", "detailPaddingY", "detailMaxHeight", "detailRadius"],
+          "properties": {
+            "rowHeight": {"type": "number"},
+            "rowFont": {"type": "string"},
+            "glyphSize": {"type": "number"},
+            "leadingGap": {"type": "number"},
+            "sepGap": {"type": "number"},
+            "connectorSize": {"type": "number"},
+            "nestedIndent": {"type": "number"},
+            "nestedPaddingLeft": {"type": "number"},
+            "nestedGap": {"type": "number"},
+            "detailMargin": {"type": "number"},
+            "ioPaddingX": {"type": "number"},
+            "ioPaddingY": {"type": "number"},
+            "ioSectionMaxHeight": {"type": "number"},
+            "ioColumnGap": {"type": "number"},
+            "codeBodyMaxHeight": {"type": "number"},
+            "terminalOutputMaxHeight": {"type": "number"},
+            "readMaxLines": {"type": "number"},
+            "searchMaxLines": {"type": "number"},
+            "diffMaxLines": {"type": "number"},
+            "webSourcesMaxHeight": {"type": "number"},
+            "detailPaddingX": {"type": "number"},
+            "detailPaddingY": {"type": "number"},
+            "detailMaxHeight": {"type": "number"},
+            "detailRadius": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "terminalBlock": {
+          "type": "object",
+          "required": ["radius", "gutter", "marginY", "lineHeight", "bannerPadY", "bannerPadX", "bannerGap", "bannerMaxHeight", "promptGap", "dotInset", "outputPadY", "outputPadX", "maxLines", "scrollbarThumbInset", "scrollbarTrackMargin"],
+          "properties": {
+            "radius": {"type": "string"},
+            "gutter": {"type": "number"},
+            "marginY": {"type": "number"},
+            "lineHeight": {"type": "number"},
+            "bannerPadY": {"type": "number"},
+            "bannerPadX": {"type": "number"},
+            "bannerGap": {"type": "number"},
+            "bannerMaxHeight": {"type": "number"},
+            "promptGap": {"type": "number"},
+            "dotInset": {"type": "number"},
+            "outputPadY": {"type": "number"},
+            "outputPadX": {"type": "number"},
+            "maxLines": {"type": "number"},
+            "scrollbarThumbInset": {"type": "number"},
+            "scrollbarTrackMargin": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "terminalCard": {
+          "type": "object",
+          "required": ["margin", "lineHeight", "outputMaxHeight", "border"],
+          "properties": {
+            "margin": {"type": "number"},
+            "lineHeight": {"type": "number"},
+            "outputMaxHeight": {"type": "number"},
+            "border": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "sidebarTerminal": {
+          "type": "object",
+          "required": ["padTop", "screenPad", "chromeFont", "statusPad", "statusGap", "errorPad", "emptyPad", "emptyGap", "emptyMax"],
+          "properties": {
+            "padTop": {"type": "number"},
+            "screenPad": {"type": "number"},
+            "chromeFont": {"type": "number"},
+            "statusPad": {"type": "string"},
+            "statusGap": {"type": "number"},
+            "errorPad": {"type": "string"},
+            "emptyPad": {"type": "number"},
+            "emptyGap": {"type": "number"},
+            "emptyMax": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "scrollbar": {
+          "type": "object",
+          "required": ["width", "thumbRadius"],
+          "properties": {
+            "width": {"type": "number"},
+            "thumbRadius": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "pill": {
+          "type": "object",
+          "required": ["radius", "cornerShape", "height", "paddingX", "gap", "font"],
+          "properties": {
+            "radius": {"type": "string"},
+            "cornerShape": {"type": "string"},
+            "height": {"type": "number"},
+            "paddingX": {"type": "number"},
+            "gap": {"type": "number"},
+            "font": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "stateDot": {
+          "type": "object",
+          "required": ["dot", "spinner"],
+          "properties": {
+            "dot": {"type": "number"},
+            "spinner": {"type": "number"}
+          },
+          "additionalProperties": false
         }
+      },
+      "additionalProperties": false
+    },
+    "cornerShape": {
+      "type": "object",
+      "required": ["surface", "round"],
+      "properties": {
+        "surface": {"type": "string"},
+        "round": {"type": "string"}
       },
       "additionalProperties": false
     }

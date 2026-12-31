@@ -24,10 +24,11 @@
     height: var(--dokk-controlSize-sm-height);
     padding: 0 var(--dokk-controlSize-sm-padding-x);
     border-radius: var(--dokk-radius-md);
-    border: var(--dokk-borderWidth-thin) solid var(--dokk-comp-button-secondary-border);
+    border: var(--dokk-hairline-width) solid
+      var(--dokk-comp-button-secondary-border);
     background: var(--dokk-comp-button-secondary-bg);
     color: var(--dokk-comp-button-secondary-fg);
-    font: var(--dokk-style-caption);
+    font: var(--dokk-style-small);
     cursor: pointer;
   }
 
@@ -42,7 +43,7 @@
   }
 
   :global(.dokk-toggle:focus-visible) {
-    outline: 2px solid var(--dokk-semantic-focusRing);
-    outline-offset: 2px;
+    outline: var(--dokk-borderWidth-focusRing) solid var(--dokk-semantic-focusRing);
+    outline-offset: var(--dokk-spacing-xxxs);
   }
 </style>

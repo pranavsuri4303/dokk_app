@@ -1,14 +1,11 @@
 import DokkCore
+import DokkDesignSystem
 import SwiftUI
 
-/// Streaming conversation view with native event rendering. Each event type
-/// gets a distinct visual treatment; deltas accumulate into the active
-/// assistant bubble. P4 bar: loading/empty/error states, cancel button during
-/// streaming, keyboard shortcut, a11y labels, tokens-only styling.
 public struct ChatStreamView: View {
     @Bindable private var model: ChatStreamModel
-
     private let availableModels: [DokkModel]
+    @State private var columnWidth = DokkTheme.Layout.Content.maxWidth
 
     public init(model: ChatStreamModel, availableModels: [DokkModel] = []) {
         self.model = model
@@ -20,31 +17,28 @@ public struct ChatStreamView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     contentView
+                        .frame(maxWidth: ChatFlowMetrics.contentWidth(column: columnWidth))
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, ChatFlowMetrics.transcriptPadX)
                 }
                 .background(DokkTheme.Palette.background)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
+                    columnWidth = $0
+                }
                 .onChange(of: model.items.count) {
                     if let last = model.items.last {
-                        withAnimation {
-                            proxy.scrollTo(last.id, anchor: .bottom)
-                        }
+                        withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
                     }
                 }
             }
 
             composerBar
-                .background(DokkTheme.Palette.surface)
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(DokkTheme.Palette.border)
-                        .frame(height: DokkTheme.BorderWidth.thin)
-                }
+                .background(DokkTheme.Palette.background)
         }
         .navigationTitle(model.title.isEmpty ? "Chat" : model.title)
         .toolbar { toolbarContent }
         .onDisappear { model.cancelStream() }
     }
-
-    // MARK: - Toolbar
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         if !availableModels.isEmpty {
@@ -60,46 +54,28 @@ public struct ChatStreamView: View {
         }
     }
 
-    // MARK: - Content
-
     @ViewBuilder
     private var contentView: some View {
         switch model.state {
         case .idle:
             emptyState
-
         case .loading:
             ProgressView("Loading conversation\u{2026}")
                 .controlSize(.regular)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, DokkTheme.Spacing.xl)
-
         case .ready where model.items.isEmpty:
             emptyState
-
         case .ready, .streaming:
-            LazyVStack(alignment: .leading, spacing: DokkTheme.Spacing.md) {
-                ForEach(model.items) { item in
+            LazyVStack(alignment: .leading, spacing: DokkTheme.Spacing.none) {
+                ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                     streamItemView(item)
+                        .padding(.top, flowGap(at: index))
                 }
             }
             .padding(.vertical, DokkTheme.Spacing.lg)
-
         case .error(let message):
-            VStack(spacing: DokkTheme.Spacing.sm) {
-                Label {
-                    Text("Something went wrong")
-                        .font(.dokkHeadline)
-                        .foregroundStyle(DokkTheme.Palette.text)
-                } icon: {
-                    DokkIcon(.alertTriangle, size: DokkTheme.IconSize.md, color: DokkTheme.Palette.accent)
-                }
-                Text(message)
-                    .font(.dokkBody)
-                    .foregroundStyle(DokkTheme.Palette.textSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.vertical, DokkTheme.Spacing.xl)
+            errorState(message)
         }
     }
 
@@ -116,127 +92,103 @@ public struct ChatStreamView: View {
         .padding(.vertical, DokkTheme.Spacing.xl)
     }
 
-    // MARK: - Item rendering
+    private func errorState(_ message: String) -> some View {
+        VStack(spacing: DokkTheme.Spacing.sm) {
+            Label {
+                Text("Something went wrong")
+                    .font(.dokkHeadline)
+                    .foregroundStyle(DokkTheme.Palette.text)
+            } icon: {
+                DokkIcon(
+                    .alertTriangle, size: DokkTheme.IconSize.md,
+                    color: DokkTheme.Palette.accent)
+            }
+            Text(message)
+                .font(.dokkBody)
+                .foregroundStyle(DokkTheme.Palette.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.vertical, DokkTheme.Spacing.xl)
+    }
+
     @ViewBuilder
     private func streamItemView(_ item: StreamItem) -> some View {
         switch item {
-        case .message(_, let role, let content, let isComplete):
-            ChatBubbleMolecule(role: role, content: content, isComplete: isComplete)
-
-        case .tool(let id, _, let name, let detail, let completed):
-            toolRow(id: id, name: name, detail: detail, completed: completed)
-
-        case .citation(let id, _, let title, let url):
-            citationRow(id: id, title: title, url: url)
-
-        case .status(let id, _, let text):
-            statusRow(id: id, text: text)
-
-        case .streamError(let id, _, let message):
-            errorRow(id: id, message: message)
-        }
-    }
-
-    // MARK: - Gutter
-    private var gutterMinLength: CGFloat {
-        DokkTheme.Spacing.xxl + DokkTheme.Spacing.lg
-    }
-
-    // MARK: - Tool row
-
-    private func toolRow(
-        id _: String, name: String, detail _: String, completed: Bool
-    ) -> some View {
-        HStack(spacing: DokkTheme.Spacing.sm) {
-            DokkIcon(.wrench, size: DokkTheme.IconSize.sm, color: DokkTheme.Palette.accent)
-            Text(name)
-                .font(.dokkBodyStrong)
-                .foregroundStyle(DokkTheme.Palette.text)
-            if !completed {
-                ProgressView()
-                    .controlSize(.small)
-                    .scaleEffect(0.6)
+        case .message(let id, let role, let content, let isComplete):
+            assistantOrUser(id: id, role: role, content: content, isComplete: isComplete)
+        case .tool(_, _, let name, let detail, let completed):
+            ChatProcessRowMolecule(
+                icon: .wrench,
+                title: name,
+                running: !completed,
+                accessibilityLabel: "Tool \(name) \(completed ? "completed" : "running")"
+            ) {
+                processBody(detail)
             }
-            Spacer()
-        }
-        .padding(DokkTheme.Spacing.md)
-        .background(DokkTheme.Palette.toolEventBackground)
-        .clipShape(
-            RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
-                .strokeBorder(DokkTheme.Palette.border, lineWidth: DokkTheme.BorderWidth.thin)
-        }
-        .padding(.horizontal, DokkTheme.Spacing.lg + gutterMinLength)
-        .accessibilityLabel(
-            "Tool \(name) \(completed ? "completed" : "running")")
-    }
-
-    // MARK: - Citation row
-
-    private func citationRow(id _: String, title: String, url: String) -> some View {
-        HStack(spacing: DokkTheme.Spacing.sm) {
-            DokkIcon(.fileText, size: DokkTheme.IconSize.sm, color: DokkTheme.Palette.accent)
-            VStack(alignment: .leading, spacing: DokkTheme.Spacing.xs) {
-                Text(title)
-                    .font(.dokkBodyStrong)
-                    .foregroundStyle(DokkTheme.Palette.text)
-                if !url.isEmpty {
-                    Text(url)
-                        .font(.dokkCaption)
-                        .foregroundStyle(DokkTheme.Palette.textSecondary)
-                        .lineLimit(1)
-                }
+        case .citation(_, _, let title, let url):
+            ChatProcessRowMolecule(
+                icon: .fileText,
+                title: title,
+                summary: url,
+                accessibilityLabel: "Citation: \(title)"
+            ) {
+                processBody(url.isEmpty ? title : url)
             }
-            Spacer()
-        }
-        .padding(DokkTheme.Spacing.md)
-        .background(DokkTheme.Palette.citationBackground)
-        .clipShape(
-            RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
-                .strokeBorder(DokkTheme.Palette.border, lineWidth: DokkTheme.BorderWidth.thin)
-        }
-        .padding(.horizontal, DokkTheme.Spacing.lg + gutterMinLength)
-        .accessibilityLabel("Citation: \(title)")
-    }
-
-    // MARK: - Status row
-
-    private func statusRow(id _: String, text: String) -> some View {
-        HStack(spacing: DokkTheme.Spacing.xs) {
+        case .status(_, _, let text):
             Text(text)
                 .font(.dokkCaption)
                 .foregroundStyle(DokkTheme.Palette.textMuted)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .accessibilityLabel("Status: \(text)")
+        case .streamError(_, _, let message):
+            ChatProcessRowMolecule(
+                icon: .alertTriangle,
+                title: message,
+                accessibilityLabel: "Error: \(message)"
+            )
         }
-        .padding(.horizontal, DokkTheme.Spacing.sm)
-        .frame(maxWidth: .infinity, alignment: .center)
-        .accessibilityLabel("Status: \(text)")
     }
 
-    // MARK: - Error row
-
-    private func errorRow(id _: String, message: String) -> some View {
-        HStack(spacing: DokkTheme.Spacing.sm) {
-            DokkIcon(.alertTriangle, size: DokkTheme.IconSize.sm, color: DokkTheme.Palette.accent)
-            Text(message)
-                .font(.dokkBody)
-                .foregroundStyle(DokkTheme.Palette.text)
-            Spacer()
+    @ViewBuilder
+    private func assistantOrUser(
+        id: String, role: StreamItemRole, content: String, isComplete: Bool
+    ) -> some View {
+        let reasoning = model.reasoning(for: id)
+        VStack(alignment: .leading, spacing: DokkTheme.Spacing.xs) {
+            if role == .assistant && !reasoning.isEmpty {
+                ChatThinkRowMolecule(reasoning: reasoning, running: !isComplete)
+            }
+            ChatBubbleMolecule(role: role, content: content, isComplete: isComplete)
         }
-        .padding(DokkTheme.Spacing.md)
-        .background(DokkTheme.Palette.toolEventBackground)
-        .clipShape(
-            RoundedRectangle(cornerRadius: DokkTheme.Radius.md, style: .continuous)
-        )
-        .padding(.horizontal, DokkTheme.Spacing.lg + gutterMinLength)
-        .accessibilityLabel("Error: \(message)")
     }
 
-    // MARK: - Composer
+    private func processBody(_ text: String) -> some View {
+        Text(text)
+            .font(.dokkSubhead)
+            .foregroundStyle(DokkTheme.Palette.onSurfaceTertiary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, Component.ChatProcess.thinkIndent)
+            .padding(.vertical, Component.ChatProcess.thinkBodyPadY)
+    }
+
+    private func flowGap(at index: Int) -> CGFloat {
+        guard index > 0 else { return DokkTheme.Spacing.none }
+        let current = model.items[index]
+        let previous = model.items[index - 1]
+        if isProcess(current) && isProcess(previous) {
+            return DokkTheme.Spacing.xs
+        }
+        return DokkTheme.Spacing.md
+    }
+
+    private func isProcess(_ item: StreamItem) -> Bool {
+        switch item {
+        case .tool, .citation, .status: return true
+        case .message: return false
+        case .streamError: return true
+        }
+    }
+
     private var composerBar: some View {
         ChatComposerMolecule(
             draft: $model.draft,
@@ -250,12 +202,16 @@ public struct ChatStreamView: View {
             sendShortcutModifiers: [.command],
             stopShortcutKey: ".",
             stopShortcutModifiers: [.command]
-        ).onSubmit { submitComposition() }
+        )
+        .frame(maxWidth: ChatFlowMetrics.composerWidth(column: columnWidth))
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, DokkTheme.Layout.Composer.sideClearance)
+        .padding(.bottom, DokkTheme.Layout.Composer.dockInset)
+        .onSubmit { submitComposition() }
     }
 
     private func submitComposition() {
-        let trimmed = model.draft.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+        let trimmed = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, model.state != .streaming else { return }
         if model.activeChatId != nil {
             model.send(modelId: model.activeModelId)

@@ -12,6 +12,10 @@ import { realtime } from "./realtime.svelte";
 
 export type ConversationState = "ready" | "loading" | "error";
 
+export type ChatThreadMessage = AppMessage & {
+    reasoning?: string;
+};
+
 interface RunCompletionArgs {
     token: string;
     assistantId: string;
@@ -27,7 +31,7 @@ const STREAM_TIMEOUT_MS = 120_000;
 class ChatStore {
     activeChatId = $state<string | null>(null);
     title = $state("");
-    messages = $state<AppMessage[]>([]);
+    messages = $state<ChatThreadMessage[]>([]);
     state = $state<ConversationState>("ready");
     error = $state<string | null>(null);
     streaming = $state(false);
@@ -169,12 +173,13 @@ class ChatStore {
             timestampSec: nowSec,
             done: true,
         };
-        const assistantMessage: AppMessage = {
+        const assistantMessage: ChatThreadMessage = {
             id: assistantId,
             role: "assistant",
             content: "",
             timestampSec: nowSec,
             done: false,
+            reasoning: "",
         };
         this.messages = [...this.messages, userMessage, assistantMessage];
         this.sendToken = token;
@@ -365,10 +370,7 @@ class ChatStore {
             case "reasoningDelta": {
                 if (!this.streaming || event.messageId !== this.assistantId)
                     return;
-                const prefix = this.messageContent(event.messageId)
-                    ? ""
-                    : "[thinking]\n";
-                this.appendToAssistant(event.messageId, prefix + event.text);
+                this.appendReasoning(event.messageId, event.text);
                 break;
             }
             case "toolItem": {
@@ -450,6 +452,7 @@ class ChatStore {
         const assistantId = this.assistantId;
         if (!assistantId) return;
         const content = this.messageContent(assistantId) ?? "";
+        const reasoning = this.messageReasoning(assistantId) ?? "";
         this.markMessageDone(assistantId);
         this.streaming = false;
         this.sendToken = null;
@@ -473,7 +476,8 @@ class ChatStore {
         }
         if (title) this.title = title;
         if (refreshList) void chatList.load();
-        if (!content && adoptedChatId) void this.reconcileChat(adoptedChatId);
+        if (!content && !reasoning && adoptedChatId)
+            void this.reconcileChat(adoptedChatId);
     }
 
     private failStream(
@@ -544,6 +548,18 @@ class ChatStore {
         );
     }
 
+    private appendReasoning(messageId: string, delta: string): void {
+        if (!delta) return;
+        this.messages = this.messages.map((message) =>
+            message.id === messageId
+                ? {
+                      ...message,
+                      reasoning: (message.reasoning ?? "") + delta,
+                  }
+                : message,
+        );
+    }
+
     private appendAuxMessage(role: "tool" | "citation", content: string): void {
         this.messages = [
             ...this.messages,
@@ -567,6 +583,13 @@ class ChatStore {
         return (
             this.messages.find((message) => message.id === messageId)
                 ?.content ?? null
+        );
+    }
+
+    private messageReasoning(messageId: string): string | null {
+        return (
+            this.messages.find((message) => message.id === messageId)
+                ?.reasoning ?? null
         );
     }
 

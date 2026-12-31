@@ -1,4 +1,5 @@
 import DokkCore
+import DokkDesignSystem
 import SwiftUI
 
 /// Full-screen sign-in / re-login: email + password and PKCE browser flows.
@@ -65,7 +66,7 @@ public struct SignInView: View {
                 Task { await submitPassword() }
             } label: {
                 HStack(spacing: DokkTheme.Spacing.xs) {
-                    if isAuthenticating { ProgressView().controlSize(.small) }
+                    if isAuthenticating { DokkSpinner() }
                     Text(isAuthenticating ? "Signing In…" : "Sign In")
                 }
                 .frame(maxWidth: DokkTheme.Layout.SignIn.buttonMaxWidth)
@@ -103,7 +104,7 @@ public struct SignInView: View {
 
     private func browserApproval(_ url: String) -> some View {
         VStack(spacing: DokkTheme.Spacing.md) {
-            ProgressView("Waiting for browser approval…").controlSize(.regular)
+            DokkSpinner("Waiting for browser approval\u{2026}")
             Text("A browser window should have opened.")
                 .font(.dokkCaption)
                 .foregroundStyle(DokkTheme.Palette.textMuted)

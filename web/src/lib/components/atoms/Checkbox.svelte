@@ -25,7 +25,7 @@
   >
     {#snippet children({ checked: isChecked })}
       {#if isChecked}
-        <Icon name="check" size="sm" />
+        <Icon name="check" size="xs" />
       {/if}
     {/snippet}
   </Checkbox.Root>
@@ -50,18 +50,18 @@
   }
 
   .dokk-checkbox[data-disabled='true'] :global(.dokk-checkbox__control) {
-    opacity: var(--dokk-opacity-disabled);
+    opacity: var(--dokk-opacity-disabledStrong);
   }
 
   .dokk-checkbox :global(.dokk-checkbox__control) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: var(--dokk-iconSize-md);
-    height: var(--dokk-iconSize-md);
+    width: var(--dokk-iconSize-sm);
+    height: var(--dokk-iconSize-sm);
     padding: 0;
     border-radius: var(--dokk-radius-sm);
-    border: var(--dokk-borderWidth-thin) solid var(--dokk-comp-input-border);
+    border: var(--dokk-hairline-width) solid var(--dokk-comp-input-border);
     background: var(--dokk-comp-input-bg);
     color: var(--dokk-semantic-onAccent);
     cursor: pointer;
@@ -73,7 +73,7 @@
   }
 
   .dokk-checkbox :global(.dokk-checkbox__control:focus-visible) {
-    outline: 2px solid var(--dokk-semantic-focusRing);
-    outline-offset: 2px;
+    outline: var(--dokk-borderWidth-focusRing) solid var(--dokk-semantic-focusRing);
+    outline-offset: var(--dokk-spacing-xxxs);
   }
 </style>

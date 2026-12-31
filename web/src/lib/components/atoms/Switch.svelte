@@ -45,24 +45,27 @@
   }
 
   .dokk-switch[data-disabled='true'] :global(.dokk-switch__control) {
-    opacity: var(--dokk-opacity-disabled);
+    opacity: var(--dokk-opacity-disabledStrong);
   }
 
   .dokk-switch :global(.dokk-switch__control) {
     position: relative;
+    box-sizing: border-box;
     width: var(--dokk-component-switch-width);
     height: var(--dokk-component-switch-height);
-    padding: 0;
+    padding: var(--dokk-component-switch-padding);
     border: none;
     border-radius: var(--dokk-radius-pill);
+    corner-shape: var(--dokk-cornerShape-round);
     background: var(--dokk-comp-switch-track);
     cursor: pointer;
-    transition: background-color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard);
+    transition: background-color var(--dokk-motion-duration-short)
+      var(--dokk-motion-easing-standard);
   }
 
   .dokk-switch :global(.dokk-switch__control:focus-visible) {
-    outline: 2px solid var(--dokk-semantic-focusRing);
-    outline-offset: 2px;
+    outline: var(--dokk-borderWidth-focusRing) solid var(--dokk-semantic-focusRing);
+    outline-offset: var(--dokk-spacing-xxxs);
   }
 
   .dokk-switch :global(.dokk-switch__control[data-state='checked']) {
@@ -74,17 +77,15 @@
     width: var(--dokk-component-switch-thumb);
     height: var(--dokk-component-switch-thumb);
     border-radius: var(--dokk-radius-pill);
+    corner-shape: var(--dokk-cornerShape-round);
     background: var(--dokk-comp-switch-thumb);
-    transform: translateX(var(--dokk-spacing-xs));
-    transition: transform var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard);
+    transform: translateX(0);
+    transition: transform var(--dokk-motion-duration-short)
+      var(--dokk-motion-easing-standard);
   }
 
-  .dokk-switch :global(.dokk-switch__control[data-state='checked'] .dokk-switch__thumb) {
-    transform: translateX(
-      calc(
-        var(--dokk-component-switch-width) - var(--dokk-component-switch-thumb) -
-          var(--dokk-spacing-xs)
-      )
-    );
+  .dokk-switch
+    :global(.dokk-switch__control[data-state='checked'] .dokk-switch__thumb) {
+    transform: translateX(var(--dokk-component-switch-travel));
   }
 </style>

@@ -3,7 +3,7 @@
 
 Single source of truth: design/tokens.json. Emits two generated artifacts:
 
-  * apple/Shared/Theme/DokkTheme.swift  — SwiftUI theme (colors, spacing, radius, fonts)
+  * apple/DesignSystem/Theme/DokkTheme.swift  — SwiftUI theme (colors, spacing, radius, fonts)
   * design/generated/tokens.css         — web/CSS mirror of the same tokens
 
 Properties:
@@ -27,7 +27,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOKENS_PATH = REPO_ROOT / "design" / "tokens.json"
 SCHEMA_PATH = REPO_ROOT / "design" / "tokens.schema.json"
-SWIFT_PATH = REPO_ROOT / "apple" / "Shared" / "Theme" / "DokkTheme.swift"
+SWIFT_PATH = REPO_ROOT / "apple" / "DesignSystem" / "Theme" / "DokkTheme.swift"
 CSS_PATH = REPO_ROOT / "design" / "generated" / "tokens.css"
 
 HEX_RE = re.compile(r"^#[0-9a-f]{6}$")
@@ -60,6 +60,22 @@ def fmt_num(value: float) -> str:
     if value == int(value):
         return str(int(value))
     return repr(value)
+
+
+_UNITLESS_METRIC_KEYS = {
+    "widthRatio",
+    "maxWidthRatio",
+    "maxWidthCap",
+    "maxRatio",
+    "defaultRatio",
+}
+
+
+def css_metric(key: str, value: float) -> str:
+    rendered = fmt_num(value)
+    if key in _UNITLESS_METRIC_KEYS or key.endswith("Ratio") or key.endswith("Cap"):
+        return rendered
+    return f"{rendered}px"
 
 
 def hex_to_u32(value: str) -> str:
@@ -255,15 +271,16 @@ def validate_layout(layout: object) -> None:
             check_number("layout.signIn", field, sign_in[field], "layout.signIn")
     sidebar = layout.get("sidebar")
     if isinstance(sidebar, dict):
-        for field in ("minWidth", "maxWidth", "defaultWidth"):
+        for field in ("minWidth", "maxWidth", "defaultWidth", "collapsedWidth"):
             if field not in sidebar:
                 fail(f"layout.sidebar must define '{field}'")
             check_number("layout.sidebar", field, sidebar[field], "layout.sidebar")
     content = layout.get("content")
     if isinstance(content, dict):
-        if "maxWidth" not in content:
-            fail("layout.content must define 'maxWidth'")
-        check_number("layout.content", "maxWidth", content["maxWidth"], "layout.content")
+        for field in ("minWidth", "maxWidth", "widthRatio"):
+            if field not in content:
+                fail(f"layout.content must define '{field}'")
+            check_number("layout.content", field, content[field], "layout.content")
     breakpoints = layout.get("breakpoints")
     if isinstance(breakpoints, dict):
         for key, value in breakpoints.items():
@@ -275,6 +292,29 @@ def validate_layout(layout: object) -> None:
             if field not in settings:
                 fail(f"layout.settings must define '{field}'")
             check_number("layout.settings", field, settings[field], "layout.settings")
+    for group, fields in (
+        ("frame", ("centerMin", "handleHit", "drawerReserve")),
+        ("rightbar", ("minWidth", "maxRatio", "defaultRatio", "tabStripHeight")),
+        (
+            "composer",
+            (
+                "sideClearance",
+                "sideClearanceEmbedded",
+                "dockInset",
+                "cardExtra",
+                "stackGap",
+                "textMaxHeight",
+                "heightFallback",
+                "fade",
+            ),
+        ),
+    ):
+        block = layout.get(group)
+        if isinstance(block, dict):
+            for field in fields:
+                if field not in block:
+                    fail(f"layout.{group} must define '{field}'")
+                check_number(f"layout.{group}", field, block[field], f"layout.{group}")
 
 
 def load_tokens() -> dict:
@@ -507,6 +547,19 @@ def load_tokens() -> dict:
             check_ident("component", comp_name, "component")
             if not isinstance(comp_spec, dict):
                 fail(f"component.{comp_name} must be an object")
+            for key, value in comp_spec.items():
+                check_ident(f"component.{comp_name}", key, f"component.{comp_name}")
+                if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+                    fail(f"component.{comp_name}.{key} must be a number or string, got {value!r}")
+
+    corner_shape = tokens.get("cornerShape")
+    if corner_shape is not None:
+        if not isinstance(corner_shape, dict):
+            fail("tokens.json 'cornerShape' must be an object")
+        for field in ("surface", "round"):
+            value = corner_shape.get(field)
+            if not isinstance(value, str) or not value:
+                fail(f"cornerShape.{field} must be a non-empty string")
 
     return tokens
 
@@ -792,13 +845,41 @@ def render_swift(tokens: dict) -> str:
         sidebar = layout.get("sidebar")
         if isinstance(sidebar, dict):
             add("        public enum Sidebar {")
-            for key in ("minWidth", "maxWidth", "defaultWidth"):
+            for key in ("minWidth", "maxWidth", "defaultWidth", "collapsedWidth"):
                 add(f"            public static let {key}: CGFloat = {fmt_num(float(sidebar[key]))}")
             add("        }")
         content = layout.get("content")
         if isinstance(content, dict):
             add("        public enum Content {")
-            add(f"            public static let maxWidth: CGFloat = {fmt_num(float(content['maxWidth']))}")
+            for key in ("minWidth", "maxWidth", "widthRatio"):
+                add(f"            public static let {key}: CGFloat = {fmt_num(float(content[key]))}")
+            add("        }")
+        frame = layout.get("frame")
+        if isinstance(frame, dict):
+            add("        public enum Frame {")
+            for key in ("centerMin", "handleHit", "drawerReserve"):
+                add(f"            public static let {key}: CGFloat = {fmt_num(float(frame[key]))}")
+            add("        }")
+        rightbar = layout.get("rightbar")
+        if isinstance(rightbar, dict):
+            add("        public enum Rightbar {")
+            for key in ("minWidth", "maxRatio", "defaultRatio", "tabStripHeight"):
+                add(f"            public static let {key}: CGFloat = {fmt_num(float(rightbar[key]))}")
+            add("        }")
+        composer = layout.get("composer")
+        if isinstance(composer, dict):
+            add("        public enum Composer {")
+            for key in (
+                "sideClearance",
+                "sideClearanceEmbedded",
+                "dockInset",
+                "cardExtra",
+                "stackGap",
+                "textMaxHeight",
+                "heightFallback",
+                "fade",
+            ):
+                add(f"            public static let {key}: CGFloat = {fmt_num(float(composer[key]))}")
             add("        }")
         breakpoints = layout.get("breakpoints")
         if isinstance(breakpoints, dict):
@@ -812,6 +893,15 @@ def render_swift(tokens: dict) -> str:
             for key in ("width", "height", "navWidth", "navItemHeight"):
                 add(f"            public static let {key}: CGFloat = {fmt_num(float(settings[key]))}")
             add("        }")
+        add("    }")
+        add("")
+
+    corner_shape = tokens.get("cornerShape")
+    if isinstance(corner_shape, dict) and corner_shape:
+        add("    /// Corner-curve tokens. Apple uses continuous curvature as the surface approximation.")
+        add("    public enum CornerShape {")
+        for key, value in corner_shape.items():
+            add(f"        public static let {key}: String = \"{value}\"")
         add("    }")
         add("")
 
@@ -1108,13 +1198,41 @@ def render_css(tokens: dict) -> str:
         sidebar = layout.get("sidebar")
         if isinstance(sidebar, dict):
             add("  /* Sidebar layout metrics */")
-            for key in ("minWidth", "maxWidth", "defaultWidth"):
-                add(f"  --dokk-layout-sidebar-{key}: {fmt_num(float(sidebar[key]))}px;")
+            for key in ("minWidth", "maxWidth", "defaultWidth", "collapsedWidth"):
+                add(f"  --dokk-layout-sidebar-{key}: {css_metric(key, float(sidebar[key]))};")
             add("")
         content = layout.get("content")
         if isinstance(content, dict):
-            add("  /* Content max-width */")
-            add(f"  --dokk-layout-content-maxWidth: {fmt_num(float(content['maxWidth']))}px;")
+            add("  /* Content width clamp */")
+            for key in ("minWidth", "maxWidth", "widthRatio"):
+                add(f"  --dokk-layout-content-{key}: {css_metric(key, float(content[key]))};")
+            add("")
+        frame = layout.get("frame")
+        if isinstance(frame, dict):
+            add("  /* Frame layout metrics */")
+            for key in ("centerMin", "handleHit", "drawerReserve"):
+                add(f"  --dokk-layout-frame-{key}: {css_metric(key, float(frame[key]))};")
+            add("")
+        rightbar = layout.get("rightbar")
+        if isinstance(rightbar, dict):
+            add("  /* Rightbar layout metrics */")
+            for key in ("minWidth", "maxRatio", "defaultRatio", "tabStripHeight"):
+                add(f"  --dokk-layout-rightbar-{key}: {css_metric(key, float(rightbar[key]))};")
+            add("")
+        composer_layout = layout.get("composer")
+        if isinstance(composer_layout, dict):
+            add("  /* Composer layout metrics */")
+            for key in (
+                "sideClearance",
+                "sideClearanceEmbedded",
+                "dockInset",
+                "cardExtra",
+                "stackGap",
+                "textMaxHeight",
+                "heightFallback",
+                "fade",
+            ):
+                add(f"  --dokk-layout-composer-{key}: {css_metric(key, float(composer_layout[key]))};")
             add("")
         breakpoints = layout.get("breakpoints")
         if isinstance(breakpoints, dict):
@@ -1128,6 +1246,13 @@ def render_css(tokens: dict) -> str:
             for key in ("width", "height", "navWidth", "navItemHeight"):
                 add(f"  --dokk-layout-settings-{key}: {fmt_num(float(settings[key]))}px;")
             add("")
+
+    corner_shape = tokens.get("cornerShape")
+    if isinstance(corner_shape, dict) and corner_shape:
+        add("  /* Corner shape */")
+        for key, value in corner_shape.items():
+            add(f"  --dokk-cornerShape-{key}: {value};")
+        add("")
 
     add("  /* Font families */")
     for name, value in font["family"].items():
@@ -1173,7 +1298,7 @@ def render_css(tokens: dict) -> str:
             for key, value in comp_spec.items():
                 css_role = _css_role(key)
                 if isinstance(value, (int, float)):
-                    add(f"  --dokk-component-{comp_name}-{css_role}: {fmt_num(float(value))}px;")
+                    add(f"  --dokk-component-{comp_name}-{css_role}: {css_metric(key, float(value))};")
                 else:
                     add(f"  --dokk-component-{comp_name}-{css_role}: {value};")
         add("")

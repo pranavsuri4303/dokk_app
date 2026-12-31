@@ -17,7 +17,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--dokk-spacing-xs);
-    font: var(--dokk-style-caption);
+    font: var(--dokk-style-subhead);
     color: var(--dokk-semantic-onSurfaceSecondary);
   }
 </style>

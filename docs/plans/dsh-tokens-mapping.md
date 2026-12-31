@@ -2,6 +2,8 @@
 
 > **Status:** Wave-0 research artifact. **2026-12-31:** treated as a proposal, not landed truth. Wave 1 applied an in-scope subset (status roles, overlay/code/diff component colors, settings layout, radius 20/28, hairline, component anatomy) and kept the original Dokk theme identities. Named theme `harbor` remaps the DSH dark canvas/layers/accent onto the same Dokk token keys; it does not import DSH CSS variables. Unused terminal/CUA/onboarding/illustration/chart/macOS-glass keys and a wholesale DSH palette rewrite were not imported.
 >
+> **T0 (2026-12-31):** Plan §2 spacing/type/layout/control/component-anatomy keys landed in `design/tokens.json` and regenerated CSS/Swift. Schema now allows `layout.sidebar.collapsedWidth`, `layout.content.minWidth`/`widthRatio`, `layout.frame`/`rightbar`/`composer`, expanded component anatomy, and root `cornerShape`. New semantic roles `onSurfaceTertiary`, `userBubbleHighlight`, `statusSuccessPrimary`, `statusWarnPrimary`, and `statusDangerPrimary` are filled for light, dark, and every named theme. `color.alpha` is still unlanded; Wave 1 opaque stand-ins remain. Light status primaries and light `onSurfaceTertiary` use contrast-safe values rather than the DSH 2–3.7:1 inks.
+>
 > **DSH authority:** `@deepseek-ai/dsh-client-ui-theme` v0.4.0-rc.1 (`/tmp/deepseek-harness/packages/client/ui-theme/src/styles/`). DSH has no token JSON; the CSS sheets are the authority.
 >
 > **Dokk authority:** `design/tokens.json` (v0.5.0), `design/tokens.schema.json`, `scripts/gen-tokens.py`, `scripts/check-contrast.py`, `docs/plans/dsh-port-research-2026-12-28.md` §2.2–2.3.

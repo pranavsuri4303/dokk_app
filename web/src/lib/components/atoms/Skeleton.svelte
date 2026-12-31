@@ -1,7 +1,7 @@
 <script lang="ts">
   let {
     width = '100%',
-    height = '12px'
+    height = 'var(--dokk-spacing-md)'
   }: {
     width?: string;
     height?: string;

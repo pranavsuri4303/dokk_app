@@ -2,11 +2,10 @@ import XCTest
 
 final class DokkMacUITests: XCTestCase {
     @MainActor
-    func testLaunch_galleryEntryPoint_showsGallery() {
+    func testLaunch_signedOut_showsSignIn() {
         let app = XCUIApplication()
-        app.launchArguments = ["--gallery"]
         app.launch()
 
-        XCTAssertTrue(app.staticTexts["Buttons"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Dokk"].waitForExistence(timeout: 10))
     }
 }

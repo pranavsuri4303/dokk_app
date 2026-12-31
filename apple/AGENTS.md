@@ -6,6 +6,7 @@ Native UI over generated UniFFI bindings and `DokkTheme` tokens. Floors: macOS 2
 
 ## Read first
 
+- `DesignSystem/` — theme, components, gallery (`DokkDesignSystem`; no DokkCore, no login)
 - `Shared/DokkBridge.swift` — UI protocol + mock
 - `Bridge/DokkCoreBridge.swift` — real bridge
 - `Shared/Features/Chat/` — streaming exemplar
@@ -18,11 +19,14 @@ Native UI over generated UniFFI bindings and `DokkTheme` tokens. Floors: macOS 2
 
 ## Never touch
 
-`Package.swift`, generated `Bindings/` and `Binaries/`, `Shared/Theme/DokkTheme.swift`, `design/tokens.json`.
+`Package.swift`, generated `Bindings/` and `Binaries/`, `DesignSystem/Theme/DokkTheme.swift`, `design/tokens.json`.
 
 ## Seams
 
 - Bindings live in `apple/Bindings/` after `make ffi`. Fresh worktrees must run `make ffi` first.
+- `DokkDesignSystem` owns Theme, Components, Gallery, font registration, and gallery-only UI molecules. It must not import DokkCore.
+- `DokkShared` owns Features, app Views, models, `DokkAppShell`, and `DokkBridgeProtocol`. It depends on `DokkDesignSystem` + `DokkCore`.
+- `DokkGalleryMac` / `DokkGalleryiOS` depend only on `DokkDesignSystem` and show `GalleryView` with no login.
 - View models are `@Observable`, protocol-injected, Swift Testing.
 - Tokens only. Missing token → design-system, never a hardcoded color or spacing.
 - Icons from `DokkIcon` and the generated Lucide catalog. Native `List`/`Label` chrome uses the same names.
@@ -35,6 +39,7 @@ Native UI over generated UniFFI bindings and `DokkTheme` tokens. Floors: macOS 2
 ```sh
 make ffi
 swift build --package-path apple
+swift build --package-path apple --product DokkGalleryMac
 swift test --package-path apple
 make swift-lint
 make ui-tokens-check

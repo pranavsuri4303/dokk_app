@@ -1,4 +1,5 @@
 import DokkCore
+import DokkDesignSystem
 import SwiftUI
 
 /// Chat list with loading / error / loaded states. When a streaming
@@ -26,11 +27,14 @@ public struct ChatListView: View {
         List {
             switch model.state {
             case .idle, .loading:
-                ProgressView("Loading chats\u{2026}")
-                    .controlSize(.regular)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, DokkTheme.Spacing.xl)
-                    .listRowBackground(Color.clear)
+                VStack(alignment: .leading, spacing: DokkTheme.Spacing.sm) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        DokkSkeleton(height: DokkTheme.Density.RowHeight.comfortable)
+                    }
+                }
+                .padding(.vertical, DokkTheme.Spacing.md)
+                .accessibilityLabel("Loading chats")
+                .listRowBackground(Color.clear)
 
             case .failed(let message):
                 VStack(alignment: .leading, spacing: DokkTheme.Spacing.sm) {

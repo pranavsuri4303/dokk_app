@@ -1,11 +1,12 @@
 import DokkCore
+import DokkDesignSystem
 import SwiftUI
 
-/// Conversation view: message bubbles plus a shared ChatComposerMolecule.
 public struct MessageListView: View {
     let chat: DokkChat
     private let model: ChatListModel
     @State private var loadAttempt = 0
+    @State private var columnWidth = DokkTheme.Layout.Content.maxWidth
 
     public init(chat: DokkChat, model: ChatListModel) {
         self.chat = chat
@@ -16,55 +17,15 @@ public struct MessageListView: View {
         @Bindable var model = model
         VStack(spacing: DokkTheme.Spacing.none) {
             ScrollView {
-                switch model.messageState {
-                case .idle, .loading:
-                    ProgressView("Loading messages\u{2026}")
-                        .controlSize(.regular)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, DokkTheme.Spacing.xl)
-
-                case .failed(let message):
-                    VStack(alignment: .leading, spacing: DokkTheme.Spacing.sm) {
-                        Text("Could not load messages")
-                            .font(.dokkHeadline)
-                            .foregroundStyle(DokkTheme.Palette.text)
-                        Text(message)
-                            .font(.dokkBody)
-                            .foregroundStyle(DokkTheme.Palette.textSecondary)
-                        Button("Retry") {
-                            loadAttempt += 1
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(DokkTheme.Palette.accent)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(DokkTheme.Spacing.lg)
-
-                case .loaded:
-                    if model.messages.isEmpty {
-                        VStack(spacing: DokkTheme.Spacing.xs) {
-                            Text("No messages yet")
-                                .font(.dokkBodyStrong)
-                                .foregroundStyle(DokkTheme.Palette.text)
-                            Text("Send a message to start the conversation.")
-                                .font(.dokkBody)
-                                .foregroundStyle(DokkTheme.Palette.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, DokkTheme.Spacing.xl)
-                    } else {
-                        LazyVStack(
-                            alignment: .leading, spacing: DokkTheme.Spacing.lg
-                        ) {
-                            ForEach(model.messages) { message in
-                                MessageBubbleView(message: message)
-                            }
-                        }
-                        .padding(.vertical, DokkTheme.Spacing.lg)
-                    }
-                }
+                historyContent
+                    .frame(maxWidth: ChatFlowMetrics.contentWidth(column: columnWidth))
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, ChatFlowMetrics.transcriptPadX)
             }
             .background(DokkTheme.Palette.background)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
+                columnWidth = $0
+            }
 
             ChatComposerMolecule(
                 draft: $model.draft,
@@ -75,12 +36,11 @@ public struct MessageListView: View {
                 },
                 stopAction: { model.cancelSend() }
             )
-            .background(DokkTheme.Palette.surface)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(DokkTheme.Palette.border)
-                    .frame(height: DokkTheme.BorderWidth.thin)
-            }
+            .frame(maxWidth: ChatFlowMetrics.composerWidth(column: columnWidth))
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, DokkTheme.Layout.Composer.sideClearance)
+            .padding(.bottom, DokkTheme.Layout.Composer.dockInset)
+            .background(DokkTheme.Palette.background)
         }
         .navigationTitle(chat.title)
         .task(
@@ -89,6 +49,66 @@ public struct MessageListView: View {
             await model.open(chat)
         }
         .onDisappear { model.cancelSend() }
+    }
+
+    @ViewBuilder
+    private var historyContent: some View {
+        switch model.messageState {
+        case .idle, .loading:
+            VStack(alignment: .leading, spacing: DokkTheme.Spacing.sm) {
+                DokkSkeleton(height: DokkTheme.Spacing.xl)
+                DokkSkeleton(
+                    width: DokkTheme.Layout.Content.maxWidth / 2,
+                    height: DokkTheme.Spacing.xl
+                )
+                DokkSkeleton(height: DokkTheme.Spacing.xl)
+            }
+            .padding(.vertical, DokkTheme.Spacing.xl)
+            .accessibilityLabel("Loading messages")
+
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: DokkTheme.Spacing.sm) {
+                Text("Could not load messages")
+                    .font(.dokkHeadline)
+                    .foregroundStyle(DokkTheme.Palette.text)
+                Text(message)
+                    .font(.dokkBody)
+                    .foregroundStyle(DokkTheme.Palette.textSecondary)
+                Button("Retry") {
+                    loadAttempt += 1
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DokkTheme.Palette.accent)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(DokkTheme.Spacing.lg)
+
+        case .loaded:
+            if model.messages.isEmpty {
+                VStack(spacing: DokkTheme.Spacing.xs) {
+                    Text("No messages yet")
+                        .font(.dokkBodyStrong)
+                        .foregroundStyle(DokkTheme.Palette.text)
+                    Text("Send a message to start the conversation.")
+                        .font(.dokkBody)
+                        .foregroundStyle(DokkTheme.Palette.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, DokkTheme.Spacing.xl)
+            } else {
+                LazyVStack(alignment: .leading, spacing: DokkTheme.Spacing.none) {
+                    ForEach(Array(model.messages.enumerated()), id: \.element.id) {
+                        index, message in
+                        MessageBubbleView(message: message)
+                            .padding(
+                                .top,
+                                index == 0 ? DokkTheme.Spacing.none : DokkTheme.Spacing.md
+                            )
+                    }
+                }
+                .padding(.vertical, DokkTheme.Spacing.lg)
+            }
+        }
     }
 }
 

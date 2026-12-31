@@ -20,9 +20,8 @@
     padding: var(--dokk-component-badge-padding-y)
       var(--dokk-component-badge-padding-x);
     border-radius: var(--dokk-radius-pill);
-    font-size: var(--dokk-font-size-caption);
-    font-weight: var(--dokk-font-weight-medium);
-    line-height: var(--dokk-lineHeight-caption);
+    corner-shape: var(--dokk-cornerShape-round);
+    font: var(--dokk-style-badge);
     white-space: nowrap;
     user-select: none;
   }

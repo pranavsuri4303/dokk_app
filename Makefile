@@ -6,7 +6,7 @@ PYTHON ?= python3
 # This Mac lacks the `docker compose` plugin; use the standalone `docker-compose`.
 DOCKER_COMPOSE ?= docker-compose
 
-.PHONY: help fmt fmt-check lint test test-db tokens tokens-check version-check icons icons-check contract contract-check contract-types contract-types-check contract-aggregate-check secret-check check check-linux cli ffi release release-publish release-tag app ios-sim clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server demo server-smoke web-check ci-db-reset ci-linux
+.PHONY: help fmt fmt-check lint test test-db tokens tokens-check version-check icons icons-check contract contract-check contract-types contract-types-check contract-aggregate-check secret-check check check-linux cli ffi release release-publish release-tag app ios-sim gallery-mac clean citations-check schema-check migration-safety-check deny-check wire-coverage-check comment-check realtime-check file-length-check module-deps-check ui-atomicity-check scaffold-check frozen-check contrast-check ui-tokens-check swift-lint swift-fmt shell-check ci-lint agents-check db-up db-down db-reset db-backup restore-drill server demo server-smoke web-check ci-db-reset ci-linux
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -181,6 +181,10 @@ ios-sim: ## Build DokkiOS-sim.app for iOS simulator (auto-runs make ffi if artif
 		$(MAKE) ffi; \
 	fi
 	./scripts/bundle-ios-sim.sh
+
+gallery-mac: ## Build and print the DokkGalleryMac SwiftPM binary path
+	swift build --package-path apple --product DokkGalleryMac
+	@swift build --package-path apple --product DokkGalleryMac --show-bin-path
 
 release: ## Gate + build all platform artifacts in parallel → build/release/v<version>/
 	./scripts/release.sh

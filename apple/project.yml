@@ -53,6 +53,32 @@ targets:
         product: DokkShared
       - package: DokkApple
         product: DokkBridge
+  DokkGalleryMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: GalleryMac/DokkGalleryMacApp.swift
+      - path: GalleryMac/Resources/Fonts
+        type: folder
+        buildPhase: resources
+    info:
+      path: GalleryMac/Info.plist
+      properties:
+        CFBundleDisplayName: Dokk Gallery
+        CFBundleName: Dokk Gallery
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.developer-tools
+        LSMinimumSystemVersion: "26.0"
+        NSHighResolutionCapable: true
+        NSPrincipalClass: NSApplication
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.gallery.mac
+        PRODUCT_NAME: DokkGalleryMac
+    dependencies:
+      - package: DokkApple
+        product: DokkDesignSystem
   DokkMacUnitTests:
     type: bundle.unit-test
     platform: macOS
@@ -85,6 +111,23 @@ targets:
         product: DokkShared
       - package: SnapshotTesting
         product: SnapshotTesting
+  DokkDesignSystemMacSnapshotTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/DokkDesignSystemTests/Snapshot/Support
+      - path: Tests/DokkDesignSystemTests/Snapshot/Mac
+      - path: Tests/DokkDesignSystemTests/Shared
+      - path: Tests/DokkDesignSystemTests/Unit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.design-system.mac.snapshot-tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - package: DokkApple
+        product: DokkDesignSystem
+      - package: SnapshotTesting
+        product: SnapshotTesting
   DokkMacUITests:
     type: bundle.ui-testing
     platform: macOS
@@ -97,6 +140,18 @@ targets:
         TEST_TARGET_NAME: DokkMac
     dependencies:
       - target: DokkMac
+  DokkGalleryMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: UITests/GalleryMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dokk.gallery.mac.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: DokkGalleryMac
+    dependencies:
+      - target: DokkGalleryMac
 schemes:
   DokkMac:
     build:
@@ -114,6 +169,26 @@ schemes:
           defaultPlan: true
         - path: TestPlans/macOS-Snapshot.xctestplan
         - path: TestPlans/macOS-UI.xctestplan
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+  DokkGalleryMac:
+    build:
+      targets:
+        DokkGalleryMac: all
+        DokkDesignSystemMacSnapshotTests: [test]
+        DokkGalleryMacUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      testPlans:
+        - path: TestPlans/macOS-DesignSystem-Snapshot.xctestplan
+          defaultPlan: true
+        - path: TestPlans/macOS-Gallery-UI.xctestplan
     profile:
       config: Release
     analyze:

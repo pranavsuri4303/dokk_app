@@ -25,11 +25,14 @@ BASELINE = REPO_ROOT / "scripts" / "comment-density-baseline.json"
 NEW_FILE_MAX = 0.30
 SLACK = 0.02
 EXCLUDE = {
-    "apple/Shared/Theme/DokkTheme.swift",
-    "apple/Shared/Theme/DokkIconCatalog.swift",
+    "apple/DesignSystem/Theme/DokkTheme.swift",
+    "apple/DesignSystem/Theme/DokkIconCatalog.swift",
 }
-GLOBS = ("crates/**/*.rs", "apple/Shared/**/*.swift", "apple/Bridge/**/*.swift",
-         "apple/macOS/**/*.swift", "apple/iOS/**/*.swift", "apple/Tests/**/*.swift")
+GLOBS = ("crates/**/*.rs", "apple/Shared/**/*.swift", "apple/DesignSystem/**/*.swift",
+         "apple/Bridge/**/*.swift",
+         "apple/macOS/**/*.swift", "apple/iOS/**/*.swift",
+         "apple/GalleryMac/**/*.swift", "apple/GalleryiOS/**/*.swift",
+         "apple/Tests/**/*.swift")
 
 
 def density(path: Path) -> tuple[int, int]:

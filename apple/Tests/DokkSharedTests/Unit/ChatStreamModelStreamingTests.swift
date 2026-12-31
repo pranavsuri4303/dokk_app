@@ -173,7 +173,7 @@ struct ChatStreamModelStreamingTests {
 
     @Test
     @MainActor
-    func stream_reasoningDelta_prependsThinkingMarker() async throws {
+    func stream_reasoningDelta_storesReasoningSeparatelyFromContent() async throws {
         let events: [DokkCore.DokkStreamEvent] = [
             reasoningDeltaEvent(text: "Let me think"),
             reasoningDeltaEvent(text: " about this"),
@@ -187,10 +187,18 @@ struct ChatStreamModelStreamingTests {
         model.send(modelId: "test-model")
         await waitForStreamToSettle(model)
 
-        let assistant = try #require(messageFields(model.items[1]))
-        #expect(assistant.content.contains("[thinking]"))
-        #expect(assistant.content.contains("Let me think"))
-        #expect(assistant.content.contains("Answer"))
+        let assistantItem = model.items[1]
+        let assistant = try #require(messageFields(assistantItem))
+        #expect(assistant.content == "Answer")
         #expect(assistant.isComplete)
+
+        guard case .message(let assistantId, .assistant, _, _) = assistantItem
+        else {
+            Issue.record("Expected assistant message")
+            return
+        }
+        #expect(
+            model.reasoningByAssistantId[assistantId] == "Let me think about this")
+        #expect(model.reasoning(for: assistantId) == "Let me think about this")
     }
 }

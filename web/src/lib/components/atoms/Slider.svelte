@@ -92,7 +92,8 @@
   }
 
   .dokk-slider :global(.dokk-slider__thumb:focus-visible) {
-    outline: 2px solid var(--dokk-semantic-focusRing);
-    outline-offset: 2px;
+    outline: var(--dokk-borderWidth-focusRing) solid
+      var(--dokk-semantic-focusRing);
+    outline-offset: var(--dokk-borderWidth-focusRing);
   }
 </style>

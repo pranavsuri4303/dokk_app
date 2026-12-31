@@ -1,4 +1,5 @@
 import DokkCore
+import DokkDesignSystem
 import SwiftUI
 
 /// Read-only workspace file browser: a path header, one-level lazy listing,

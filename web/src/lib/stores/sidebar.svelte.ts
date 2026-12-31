@@ -1,21 +1,28 @@
+import { layout } from "./layout.svelte";
+
 class SidebarStore {
-    expanded = $state(true);
-    mobileOpen = $state(false);
+    get expanded() {
+        return !layout.sidebarCollapsed;
+    }
+
+    get mobileOpen() {
+        return layout.drawerOpen;
+    }
 
     toggle() {
-        this.expanded = !this.expanded;
+        layout.toggleSidebar();
     }
 
     setExpanded(v: boolean) {
-        this.expanded = v;
+        layout.setSidebarExpanded(v);
     }
 
     toggleMobile() {
-        this.mobileOpen = !this.mobileOpen;
+        layout.toggleSidebar();
     }
 
     closeMobile() {
-        this.mobileOpen = false;
+        layout.closeDrawer();
     }
 }
 

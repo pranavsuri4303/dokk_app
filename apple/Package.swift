@@ -1,12 +1,14 @@
 // swift-tools-version: 5.9
-// DokkApple: shared SwiftUI theme + bridge + per-platform app executables.
+// DokkApple: design system + shared SwiftUI + bridge + per-platform app executables.
 //
-// Dependency chain (Lane 1.5 spike-verified layout):
+// Dependency chain:
 //   DokkCoreFFI (binaryTarget, Binaries/DokkCore.xcframework)
 //   -> DokkCore (generated UniFFI bindings, Bindings/)
-//   -> DokkShared (protocol, theme, view models, views, Shared/)
+//   -> DokkDesignSystem (theme, components, gallery, DesignSystem/)
+//   -> DokkShared (protocol, view models, app views, Shared/)
 //   -> DokkBridge (DokkCoreBridge, Keychain, stream bridges, Bridge/)
-//   -> DokkMac / DokkiOS (executable @main App targets, macOS/, iOS/)
+//   -> DokkMac / DokkiOS (signed-in executable @main App targets)
+//   -> DokkGalleryMac / DokkGalleryiOS (gallery executable @main App targets)
 //
 // Tools 5.9 compiles every target in Swift-5 language mode by default, which
 // keeps strict-concurrency rules from breaking the build while generated
@@ -21,10 +23,13 @@ let package = Package(
     ],
     products: [
         .library(name: "DokkCore", targets: ["DokkCore"]),
+        .library(name: "DokkDesignSystem", targets: ["DokkDesignSystem"]),
         .library(name: "DokkShared", targets: ["DokkShared"]),
         .library(name: "DokkBridge", targets: ["DokkBridge"]),
         .executable(name: "DokkMac", targets: ["DokkMac"]),
         .executable(name: "DokkiOS", targets: ["DokkiOS"]),
+        .executable(name: "DokkGalleryMac", targets: ["DokkGalleryMac"]),
+        .executable(name: "DokkGalleryiOS", targets: ["DokkGalleryiOS"]),
     ],
     dependencies: [
         .package(
@@ -43,8 +48,12 @@ let package = Package(
             path: "Bindings"
         ),
         .target(
+            name: "DokkDesignSystem",
+            path: "DesignSystem"
+        ),
+        .target(
             name: "DokkShared",
-            dependencies: ["DokkCore"],
+            dependencies: ["DokkDesignSystem", "DokkCore"],
             path: "Shared"
         ),
         .target(
@@ -63,6 +72,26 @@ let package = Package(
             dependencies: ["DokkShared", "DokkBridge"],
             path: "iOS",
             resources: [.copy("Resources/Fonts")]
+        ),
+        .executableTarget(
+            name: "DokkGalleryMac",
+            dependencies: ["DokkDesignSystem"],
+            path: "GalleryMac",
+            resources: [.copy("Resources/Fonts")]
+        ),
+        .executableTarget(
+            name: "DokkGalleryiOS",
+            dependencies: ["DokkDesignSystem"],
+            path: "GalleryiOS",
+            resources: [.copy("Resources/Fonts")]
+        ),
+        .testTarget(
+            name: "DokkDesignSystemTests",
+            dependencies: [
+                "DokkDesignSystem",
+                .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+            ],
+            path: "Tests/DokkDesignSystemTests"
         ),
         .testTarget(
             name: "DokkSharedTests",

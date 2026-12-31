@@ -17,6 +17,10 @@ html {
     tab-size: 4;
 }
 
+:root {
+    --dokk-hairline-width: var(--dokk-borderWidth-hairline);
+}
+
 body {
     margin: 0;
     padding: 0;
@@ -27,11 +31,56 @@ body {
     background: var(--dokk-semantic-background);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    --dokk-scrollbar-thumb: var(--dokk-semantic-surfaceContainerHighest);
+    --dokk-scrollbar-thumb-hover: var(--dokk-semantic-outlineVariant);
 }
 
 :focus-visible {
-    outline: 2px solid var(--dokk-semantic-focusRing);
-    outline-offset: 2px;
+    outline-width: var(--dokk-borderWidth-focusRing);
+    outline-style: solid;
+    outline-color: var(--dokk-semantic-focusRing);
+    outline-offset: var(--dokk-spacing-xxxs);
+}
+
+@supports (corner-shape: superellipse(1.5)) {
+    *,
+    *::before,
+    *::after {
+        corner-shape: var(--dokk-cornerShape-surface);
+    }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    body,
+    body * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--dokk-scrollbar-thumb) transparent;
+    }
+}
+
+::-webkit-scrollbar {
+    width: var(--dokk-component-scrollbar-width);
+    height: var(--dokk-component-scrollbar-width);
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    border-radius: var(--dokk-radius-pill);
+    corner-shape: var(--dokk-cornerShape-round);
+    background: var(--dokk-scrollbar-thumb);
+}
+
+@media (hover: hover) {
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--dokk-scrollbar-thumb-hover);
+    }
+}
+
+::-webkit-scrollbar-corner {
+    background: transparent;
 }
 
 .sr-only {

@@ -68,11 +68,10 @@
   .dokk-textarea-wrap {
     display: flex;
     width: 100%;
-    min-height: calc(var(--dokk-controlSize-sm-height) * 2);
-    padding: var(--dokk-controlSize-sm-padding-y)
-      var(--dokk-controlSize-sm-padding-x);
-    border-radius: var(--dokk-radius-md);
-    border: var(--dokk-borderWidth-thin) solid var(--dokk-comp-input-border);
+    min-height: calc(var(--dokk-component-input-height) * 2);
+    padding: var(--dokk-spacing-hair) var(--dokk-component-input-padding-x);
+    border-radius: var(--dokk-radius-lg);
+    border: var(--dokk-hairline-width) solid var(--dokk-comp-input-border);
     background: var(--dokk-comp-input-bg);
     transition:
       border-color var(--dokk-motion-duration-short)
@@ -87,13 +86,11 @@
   }
 
   .dokk-textarea-wrap[data-size='md'] {
-    padding: var(--dokk-controlSize-md-padding-y)
-      var(--dokk-controlSize-md-padding-x);
+    padding: var(--dokk-spacing-hair) var(--dokk-controlSize-md-padding-x);
   }
 
   .dokk-textarea-wrap[data-size='lg'] {
-    padding: var(--dokk-controlSize-lg-padding-y)
-      var(--dokk-controlSize-lg-padding-x);
+    padding: var(--dokk-spacing-tight) var(--dokk-controlSize-lg-padding-x);
   }
 
   .dokk-textarea-wrap[data-labeled='true'] {
@@ -106,7 +103,7 @@
 
   .dokk-textarea-wrap:focus-within {
     border-color: var(--dokk-semantic-focusRing);
-    box-shadow: 0 0 0 2px
+    box-shadow: 0 0 0 var(--dokk-borderWidth-focusRing)
       color-mix(in srgb, var(--dokk-semantic-focusRing) 25%, transparent);
   }
 
@@ -116,7 +113,7 @@
 
   .dokk-textarea-wrap[data-invalid='true']:focus-within {
     border-color: var(--dokk-semantic-onStatusDanger);
-    box-shadow: 0 0 0 2px
+    box-shadow: 0 0 0 var(--dokk-borderWidth-focusRing)
       color-mix(in srgb, var(--dokk-semantic-onStatusDanger) 25%, transparent);
   }
 
@@ -134,7 +131,7 @@
     background: transparent;
     color: var(--dokk-comp-input-fg);
     font: var(--dokk-style-body);
-    line-height: var(--dokk-lineHeight-body);
+    line-height: var(--dokk-lineHeight-bodyRelaxed);
   }
 
   .dokk-textarea::placeholder {
@@ -178,5 +175,11 @@
 
   .dokk-textarea-wrap[data-invalid='true'] .dokk-textarea__label {
     color: var(--dokk-semantic-onStatusDanger);
+  }
+
+  @media (pointer: coarse) {
+    .dokk-textarea {
+      font-size: var(--dokk-font-size-bodyLarge);
+    }
   }
 </style>

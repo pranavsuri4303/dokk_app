@@ -1,0 +1,195 @@
+.gallery {
+    min-height: 100vh;
+    padding: var(--dokk-spacing-xl);
+    background: var(--dokk-semantic-background);
+    color: var(--dokk-semantic-onSurface);
+}
+
+.gallery__header {
+    position: sticky;
+    top: 0;
+    z-index: var(--dokk-zIndex-sticky);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--dokk-spacing-lg);
+    margin-bottom: var(--dokk-spacing-xl);
+    padding-bottom: var(--dokk-spacing-md);
+    flex-wrap: wrap;
+    background: var(--dokk-semantic-background);
+}
+
+.gallery__kicker {
+    margin: 0 0 var(--dokk-spacing-xs);
+    font: var(--dokk-style-caption);
+    color: var(--dokk-semantic-onSurfaceMuted);
+}
+
+.gallery__title {
+    margin: 0;
+    font: var(--dokk-style-title);
+}
+
+.gallery__body {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: var(--dokk-spacing-xl);
+    align-items: start;
+}
+
+.gallery__nav {
+    position: sticky;
+    top: 88px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--dokk-spacing-xs);
+}
+
+.gallery__nav-link {
+    padding: var(--dokk-spacing-xs) var(--dokk-spacing-sm);
+    border-radius: var(--dokk-radius-md);
+    color: var(--dokk-semantic-onSurfaceSecondary);
+    font: var(--dokk-style-caption);
+    text-decoration: none;
+}
+
+.gallery__nav-link:hover {
+    background: var(--dokk-semantic-surfaceContainerHigh);
+    color: var(--dokk-semantic-onSurface);
+}
+
+.gallery__main {
+    min-width: 0;
+}
+
+.gallery__section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dokk-spacing-md);
+    margin-bottom: var(--dokk-spacing-xxl);
+    max-width: 960px;
+    scroll-margin-top: 96px;
+}
+
+.gallery__section h2 {
+    margin: 0;
+    font: var(--dokk-style-headline);
+}
+
+.gallery__subhead {
+    margin: 0;
+    font: var(--dokk-style-title);
+    color: var(--dokk-semantic-onSurface);
+}
+
+.gallery__code {
+    overflow: hidden;
+    border-radius: var(--dokk-radius-lg);
+}
+
+.gallery__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--dokk-spacing-sm);
+}
+
+.gallery__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--dokk-spacing-md);
+}
+
+.gallery__stack,
+.gallery__sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dokk-spacing-xs);
+}
+
+.gallery__sidebar-frame,
+.gallery__chat-frame {
+    height: var(--dokk-layout-window-minHeight);
+    overflow: hidden;
+    border-radius: var(--dokk-radius-lg);
+    border: var(--dokk-borderWidth-thin) solid
+        var(--dokk-semantic-surfaceContainerHigh);
+    background: var(--dokk-semantic-surface);
+}
+
+.gallery__sidebar-frame {
+    width: min(100%, var(--dokk-layout-sidebar-defaultWidth));
+}
+
+.gallery__sidebar-frame :global(.dokk-sidebar) {
+    position: relative;
+    height: 100%;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    transform: none;
+}
+
+.gallery__chat-frame {
+    display: flex;
+    flex-direction: column;
+    max-width: var(--dokk-layout-content-maxWidth);
+}
+
+.gallery__thread {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dokk-spacing-lg);
+    max-width: var(--dokk-layout-content-maxWidth);
+    padding: var(--dokk-spacing-lg);
+    border-radius: var(--dokk-radius-lg);
+    background: var(--dokk-semantic-surface);
+    border: var(--dokk-borderWidth-thin) solid
+        var(--dokk-semantic-surfaceContainerHigh);
+}
+
+.gallery__icon-sample {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--dokk-spacing-xs);
+    font: var(--dokk-style-caption);
+    color: var(--dokk-semantic-onSurfaceMuted);
+}
+
+.gallery__muted,
+.gallery__thinking {
+    font: var(--dokk-style-caption);
+    color: var(--dokk-semantic-onSurfaceMuted);
+}
+
+.gallery__thinking {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--dokk-spacing-sm);
+}
+
+.gallery__caret {
+    display: inline-block;
+    width: 7px;
+    height: 1em;
+    margin-left: 2px;
+    background: var(--dokk-semantic-onSurface);
+    animation: gallery-caret 1s steps(1) infinite;
+    vertical-align: text-bottom;
+}
+
+@keyframes gallery-caret {
+    50% {
+        opacity: 0;
+    }
+}
+
+@media (max-width: 768px) {
+    .gallery__body {
+        grid-template-columns: 1fr;
+    }
+
+    .gallery__nav {
+        position: static;
+    }
+}

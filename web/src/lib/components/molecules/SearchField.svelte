@@ -22,7 +22,7 @@
 </script>
 
 <div class="dokk-search" data-variant={variant} data-labeled={floating}>
-  <Icon name="search" size="sm" />
+  <Icon name="search" size="compact" />
   <Input
     type="search"
     bind:value
@@ -39,6 +39,7 @@
     display: flex;
     align-items: center;
     align-self: start;
+    gap: var(--dokk-spacing-tight);
     width: 100%;
   }
 
@@ -58,20 +59,32 @@
 
   .dokk-search :global(div.dokk-input-wrap) {
     padding-left: calc(
-      var(--dokk-component-input-padding-x) + var(--dokk-iconSize-sm) +
-        var(--dokk-spacing-sm)
+      var(--dokk-component-input-padding-x) + var(--dokk-iconSize-compact) +
+        var(--dokk-spacing-tight)
     );
   }
 
   .dokk-search[data-labeled='true'] :global(div.dokk-input-wrap) {
     padding-left: calc(
-      var(--dokk-spacing-md) + var(--dokk-iconSize-sm) + var(--dokk-spacing-sm)
+      var(--dokk-spacing-md) + var(--dokk-iconSize-compact) +
+        var(--dokk-spacing-tight)
     );
   }
 
   .dokk-search[data-labeled='true'] :global(.dokk-input__label) {
     left: calc(
-      var(--dokk-spacing-md) + var(--dokk-iconSize-sm) + var(--dokk-spacing-sm)
+      var(--dokk-spacing-md) + var(--dokk-iconSize-compact) +
+        var(--dokk-spacing-tight)
     );
+  }
+
+  .dokk-search :global(.dokk-input) {
+    font: var(--dokk-style-subhead);
+  }
+
+  @media (pointer: coarse) {
+    .dokk-search :global(.dokk-input) {
+      font-size: var(--dokk-font-size-bodyLarge);
+    }
   }
 </style>

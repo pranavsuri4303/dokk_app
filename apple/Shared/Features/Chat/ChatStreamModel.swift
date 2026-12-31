@@ -1,4 +1,5 @@
 import DokkCore
+import DokkDesignSystem
 import Foundation
 import Observation
 
@@ -22,6 +23,7 @@ public final class ChatStreamModel {
 
     public internal(set) var state: ModelState = .idle
     public private(set) var items: [StreamItem] = []
+    public private(set) var reasoningByAssistantId: [String: String] = [:]
     public var draft: String = ""
     public private(set) var title: String = ""
     public private(set) var activeChatId: String?
@@ -61,6 +63,7 @@ public final class ChatStreamModel {
         activeChatId = chatId
         self.title = title
         items = []
+        reasoningByAssistantId = [:]
         state = .loading
         currentAssistantId = nil
 
@@ -88,6 +91,7 @@ public final class ChatStreamModel {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         draft = ""
         items = []
+        reasoningByAssistantId = [:]
         currentAssistantId = nil
         activeChatId = nil
         title = ""
@@ -213,14 +217,17 @@ public final class ChatStreamModel {
     private func applyReasoningDelta(
         assistantId: String, messageId _: String, text: String
     ) {
+        reasoningByAssistantId[assistantId, default: ""] += text
         guard let index = items.firstIndex(where: { $0.id == assistantId })
         else { return }
         if case .message(let id, let role, let existing, _) = items[index] {
-            let prefix = existing.isEmpty ? "[thinking]\n" : ""
             items[index] = .message(
-                id: id, role: role,
-                content: existing + prefix + text, isComplete: false)
+                id: id, role: role, content: existing, isComplete: false)
         }
+    }
+
+    public func reasoning(for assistantId: String) -> String {
+        reasoningByAssistantId[assistantId] ?? ""
     }
 
     private func applyToolItem(

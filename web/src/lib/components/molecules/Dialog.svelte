@@ -56,11 +56,12 @@
     height: var(--dokk-controlSize-sm-height);
     padding: 0 var(--dokk-controlSize-sm-padding-x);
     border-radius: var(--dokk-radius-md);
-    border: var(--dokk-borderWidth-thin) solid
+    border: var(--dokk-hairline-width) solid transparent;
+    box-shadow: inset 0 0 0 var(--dokk-hairline-width)
       var(--dokk-comp-button-secondary-border);
     background: var(--dokk-comp-button-secondary-bg);
     color: var(--dokk-comp-button-secondary-fg);
-    font: var(--dokk-style-caption);
+    font: var(--dokk-style-small);
     cursor: pointer;
   }
 
@@ -80,45 +81,67 @@
     top: 50%;
     left: 50%;
     z-index: var(--dokk-zIndex-modal);
+    display: flex;
+    flex-direction: column;
+    gap: var(--dokk-component-dialog-gap);
     width: min(
       var(--dokk-component-dialog-max-width),
-      calc(100vw - var(--dokk-spacing-xxl))
+      calc(100vw - var(--dokk-spacing-xl) - var(--dokk-spacing-xl))
     );
     transform: translate(-50%, -50%);
-    padding: var(--dokk-component-dialog-padding);
-    border-radius: var(--dokk-radius-xl);
-    border: var(--dokk-borderWidth-hairline) solid var(--dokk-comp-dialog-border);
+    padding: 0 0 var(--dokk-component-dialog-padding-bottom);
+    overflow: hidden;
+    border-radius: var(--dokk-radius-panel);
+    border: var(--dokk-hairline-width) solid var(--dokk-comp-dialog-border);
     background: var(--dokk-comp-dialog-bg);
     color: var(--dokk-semantic-onSurface);
     box-shadow: var(--dokk-elevation-shadow-level3);
   }
 
+  :global(.dokk-dialog__content:focus) {
+    outline: none;
+  }
+
   :global(.dokk-dialog__content:focus-visible) {
-    outline: 2px solid var(--dokk-semantic-focusRing);
-    outline-offset: 2px;
+    outline: var(--dokk-borderWidth-focusRing) solid
+      var(--dokk-semantic-focusRing);
+    outline-offset: var(--dokk-spacing-xxxs);
   }
 
   :global(.dokk-dialog__trigger:focus-visible) {
-    outline: 2px solid var(--dokk-semantic-focusRing);
-    outline-offset: 2px;
+    outline: var(--dokk-borderWidth-focusRing) solid
+      var(--dokk-semantic-focusRing);
+    outline-offset: var(--dokk-spacing-xxxs);
   }
 
   .dokk-dialog__header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--dokk-spacing-md);
-    margin-bottom: var(--dokk-spacing-sm);
+    gap: var(--dokk-spacing-sm);
+    padding: var(--dokk-component-dialog-padding-top)
+      var(--dokk-component-dialog-padding-x) var(--dokk-spacing-md);
   }
 
   :global(.dokk-dialog__title) {
     margin: 0;
-    font: var(--dokk-style-headline);
+    font-size: var(--dokk-font-size-bodyLarge);
+    line-height: var(--dokk-lineHeight-body);
+    font-weight: var(--dokk-font-weight-medium);
+    color: var(--dokk-semantic-onSurface);
   }
 
   :global(.dokk-dialog__description) {
-    margin: 0 0 var(--dokk-spacing-md);
-    color: var(--dokk-semantic-onSurfaceSecondary);
+    margin: 0;
+    padding: 0 var(--dokk-component-dialog-padding-x);
+    color: var(--dokk-semantic-onSurface);
     font: var(--dokk-style-body);
+  }
+
+  .dokk-dialog__body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0 var(--dokk-component-dialog-padding-x);
   }
 </style>

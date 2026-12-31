@@ -40,8 +40,10 @@ WIRE_NAMES = (r"\b(ChatDoc|ChatBody|RawMessage|ChatListEntry|CompletionRequest|C
               r"DokkClientModelUser|DokkClientAccessGrant|KnowledgeEntry|EventEnvelope|RealtimeEvent|"
               r"RealtimeTransport|TransportRequest|TransportResponse|MockTransport|"
               r"SocketIoRealtime|UnimplementedRealtime|flatten_thread|HttpMethod)\b")
-SWIFT_GLOBS = ("apple/Shared/**/*.swift", "apple/Bridge/**/*.swift",
-               "apple/macOS/**/*.swift", "apple/iOS/**/*.swift")
+SWIFT_GLOBS = ("apple/Shared/**/*.swift", "apple/DesignSystem/**/*.swift",
+               "apple/Bridge/**/*.swift",
+               "apple/macOS/**/*.swift", "apple/iOS/**/*.swift",
+               "apple/GalleryMac/**/*.swift", "apple/GalleryiOS/**/*.swift")
 
 # Layer map (integrator-maintained; extend at wiring time after each split).
 LAYERS = {

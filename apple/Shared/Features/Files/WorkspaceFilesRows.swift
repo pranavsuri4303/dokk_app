@@ -1,4 +1,5 @@
 import DokkCore
+import DokkDesignSystem
 import SwiftUI
 
 /// Row renderers for the workspace file browser (kept out of the view file to

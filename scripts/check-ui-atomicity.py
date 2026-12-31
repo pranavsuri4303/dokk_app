@@ -20,11 +20,13 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE = REPO_ROOT / "scripts" / "ui-atomicity-baseline.json"
-GLOBS = ("apple/Shared/**/*.swift", "apple/Bridge/**/*.swift",
-         "apple/macOS/**/*.swift", "apple/iOS/**/*.swift")
+GLOBS = ("apple/Shared/**/*.swift", "apple/DesignSystem/**/*.swift",
+         "apple/Bridge/**/*.swift",
+         "apple/macOS/**/*.swift", "apple/iOS/**/*.swift",
+         "apple/GalleryMac/**/*.swift", "apple/GalleryiOS/**/*.swift")
 EXCLUDE = {
-    "apple/Shared/Theme/DokkTheme.swift",
-    "apple/Shared/Theme/DokkIconCatalog.swift",
+    "apple/DesignSystem/Theme/DokkTheme.swift",
+    "apple/DesignSystem/Theme/DokkIconCatalog.swift",
 }
 EXCLUDE_PARTS = ("/Bindings/", "/.build/", "/Binaries/")
 

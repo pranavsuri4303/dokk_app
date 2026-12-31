@@ -36,26 +36,36 @@
 
   :global(.dokk-tabs__list) {
     display: inline-flex;
-    gap: var(--dokk-spacing-xs);
-    padding: var(--dokk-spacing-xs);
-    border-radius: var(--dokk-radius-md);
+    padding: var(--dokk-component-menu-padding);
+    border-radius: var(--dokk-radius-xl);
     background: var(--dokk-semantic-surfaceContainerLow);
   }
 
   :global(.dokk-tabs__trigger) {
-    height: var(--dokk-controlSize-sm-height);
-    padding: 0 var(--dokk-controlSize-sm-padding-x);
-    border: none;
-    border-radius: var(--dokk-radius-sm);
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    height: var(--dokk-component-menu-item-height);
+    padding: 0 var(--dokk-spacing-md);
+    border: var(--dokk-hairline-width) solid transparent;
+    border-radius: var(--dokk-radius-lg);
     background: transparent;
     color: var(--dokk-semantic-onSurfaceSecondary);
-    font: var(--dokk-style-caption);
+    font-size: var(--dokk-font-size-body);
+    line-height: var(--dokk-lineHeight-body);
+    font-weight: var(--dokk-font-weight-regular);
     cursor: pointer;
+    transition:
+      color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard),
+      background-color var(--dokk-motion-duration-short)
+        var(--dokk-motion-easing-standard);
   }
 
   :global(.dokk-tabs__trigger:focus-visible) {
-    outline: 2px solid var(--dokk-semantic-focusRing);
-    outline-offset: 2px;
+    outline: var(--dokk-borderWidth-focusRing) solid
+      var(--dokk-semantic-focusRing);
+    outline-offset: calc(-1 * var(--dokk-borderWidth-focusRing));
   }
 
   :global(.dokk-tabs__trigger:disabled) {
@@ -63,10 +73,17 @@
     cursor: not-allowed;
   }
 
+  @media (hover: hover) {
+    :global(.dokk-tabs__trigger:hover:not(:disabled)) {
+      color: var(--dokk-semantic-onSurface);
+    }
+  }
+
   :global(.dokk-tabs__trigger[data-state='active']) {
+    border-color: var(--dokk-semantic-outlineVariant);
     background: var(--dokk-semantic-surfaceRaised);
     color: var(--dokk-semantic-onSurface);
-    font-weight: var(--dokk-font-weight-semibold);
+    font-weight: var(--dokk-font-weight-medium);
   }
 
   :global(.dokk-tabs__content) {

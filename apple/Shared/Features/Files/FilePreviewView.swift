@@ -1,4 +1,5 @@
 import DokkCore
+import DokkDesignSystem
 import SwiftUI
 
 #if canImport(UIKit)

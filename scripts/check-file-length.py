@@ -20,11 +20,14 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE = REPO_ROOT / "scripts" / "file-length-baseline.json"
-GLOBS = ("crates/**/*.rs", "apple/Shared/**/*.swift", "apple/Bridge/**/*.swift",
-         "apple/macOS/**/*.swift", "apple/iOS/**/*.swift", "apple/Tests/**/*.swift")
+GLOBS = ("crates/**/*.rs", "apple/Shared/**/*.swift", "apple/DesignSystem/**/*.swift",
+         "apple/Bridge/**/*.swift",
+         "apple/macOS/**/*.swift", "apple/iOS/**/*.swift",
+         "apple/GalleryMac/**/*.swift", "apple/GalleryiOS/**/*.swift",
+         "apple/Tests/**/*.swift")
 EXCLUDE = {
-    "apple/Shared/Theme/DokkTheme.swift",
-    "apple/Shared/Theme/DokkIconCatalog.swift",
+    "apple/DesignSystem/Theme/DokkTheme.swift",
+    "apple/DesignSystem/Theme/DokkIconCatalog.swift",
 }
 EXCLUDE_PARTS = ("/target/", "/Bindings/", "/.build/", "/Binaries/")
 CAPS = {"rust": 400, "rust-test": 500, "swift-view": 200, "swift": 300}

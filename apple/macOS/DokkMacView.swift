@@ -7,9 +7,13 @@ public struct DokkRootView: View {
     @State private var model: ChatListModel
     @State private var streamingController: DokkController?
     @State private var showsFiles = false
+    @State private var showsSettings = false
+    @State private var settingsSectionId = "appearance"
     private let filesBridge: (any DokkBridgeProtocol)?
     @AppStorage("serverUrl") private var serverUrl: String =
         "https://rocket-server.falcon-lydian.ts.net:8443"
+    @AppStorage("dokk.darkTheme") private var themeId: String = "zinc"
+    @AppStorage("dokk.density") private var densityRaw: String = "comfortable"
 
     public init(
         serverUrl: String = "https://rocket-server.falcon-lydian.ts.net:8443"
@@ -23,15 +27,7 @@ public struct DokkRootView: View {
     }
 
     public var body: some View {
-        #if DEBUG
-            if GalleryView.isRequestedByLaunchArgument {
-                GalleryView()
-            } else {
-                signedInRoot
-            }
-        #else
-            signedInRoot
-        #endif
+        signedInRoot
     }
 
     @ViewBuilder
@@ -45,10 +41,19 @@ public struct DokkRootView: View {
                 model: model,
                 serverUrl: $serverUrl,
                 onSignOut: {},
+                onSettings: { showsSettings = true },
+                inspectorPresented: $showsFiles,
                 detail: { chat in
                     AnyView(
                         detailView(for: chat)
                     )
+                },
+                inspector: {
+                    if let bridge = filesBridge {
+                        NavigationStack {
+                            WorkspaceFilesView(workspaceId: "", bridge: bridge)
+                        }
+                    }
                 }
             )
             .frame(
@@ -60,7 +65,7 @@ public struct DokkRootView: View {
             .toolbar {
                 ToolbarItem(placement: .automatic) {
                     Button {
-                        showsFiles = true
+                        showsFiles.toggle()
                     } label: {
                         DokkIcon(
                             .folder, size: DokkTheme.IconSize.sm,
@@ -69,12 +74,13 @@ public struct DokkRootView: View {
                     .accessibilityLabel("Browse workspace files")
                 }
             }
-            .sheet(isPresented: $showsFiles) {
-                if let bridge = filesBridge {
-                    NavigationStack {
-                        WorkspaceFilesView(workspaceId: "", bridge: bridge)
-                    }
-                }
+            .sheet(isPresented: $showsSettings) {
+                DokkSettingsSheet(
+                    selectedSectionId: $settingsSectionId,
+                    themeId: $themeId,
+                    densityRaw: $densityRaw,
+                    onClose: { showsSettings = false }
+                )
             }
         }
     }

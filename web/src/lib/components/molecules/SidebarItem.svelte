@@ -21,6 +21,10 @@
     meta?: string;
     onclick?: (e: MouseEvent) => void;
   } = $props();
+
+  const accessibleName = $derived(
+    [label, meta, badge].filter((part) => part.length > 0).join(', '),
+  );
 </script>
 
 {#if href}
@@ -30,9 +34,9 @@
     data-muted={muted}
     {href}
     {onclick}
-    title={label}
+    title={accessibleName}
     aria-current={active ? 'page' : undefined}
-    aria-label={label}
+    aria-label={accessibleName}
   >
     {#if icon}
       <span class="dokk-sidebar-item__icon" aria-hidden="true">
@@ -54,9 +58,9 @@
     data-active={active}
     data-muted={muted}
     aria-current={active ? 'page' : undefined}
-    aria-label={label}
+    aria-label={accessibleName}
     {onclick}
-    title={label}
+    title={accessibleName}
   >
     {#if icon}
       <span class="dokk-sidebar-item__icon" aria-hidden="true">
@@ -77,11 +81,18 @@
   .dokk-sidebar-item {
     display: flex;
     align-items: center;
-    gap: var(--dokk-spacing-md);
+    gap: var(--dokk-component-sidebar-label-gap);
     width: 100%;
+    min-height: var(--dokk-component-sidebarItem-height);
     height: var(--dokk-component-sidebarItem-height);
-    padding: 0 var(--dokk-component-sidebarItem-padding-x);
-    border-radius: var(--dokk-radius-md);
+    padding: 0
+      calc(
+        var(--dokk-component-sidebar-row-pad) -
+          var(--dokk-component-sidebar-paint-inset)
+      );
+    margin: 0 var(--dokk-component-sidebar-paint-inset);
+    box-sizing: border-box;
+    border-radius: var(--dokk-radius-lg);
     border: none;
     background: transparent;
     color: var(--dokk-comp-sidebar-item-fg);
@@ -89,8 +100,9 @@
     text-decoration: none;
     cursor: pointer;
     transition:
-      background-color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard),
-      color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard);
+      background-color var(--dokk-motion-duration-short)
+        var(--dokk-motion-easing-inOut),
+      color var(--dokk-motion-duration-short) var(--dokk-motion-easing-inOut);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -108,6 +120,12 @@
 
   .dokk-sidebar-item[data-muted='true'] {
     color: var(--dokk-comp-sidebar-item-fg-muted);
+  }
+
+  .dokk-sidebar-item:focus-visible {
+    outline: var(--dokk-borderWidth-focusRing) solid
+      var(--dokk-semantic-focusRing);
+    outline-offset: calc(var(--dokk-borderWidth-focusRing) * -1);
   }
 
   .dokk-sidebar-item__icon {
@@ -129,10 +147,10 @@
 
   .dokk-sidebar-item__badge {
     flex-shrink: 0;
-    font-size: var(--dokk-font-size-caption);
+    font: var(--dokk-style-badge);
     color: var(--dokk-comp-sidebar-item-fg-muted);
     background: var(--dokk-semantic-surfaceContainerHigh);
-    padding: 1px 6px;
+    padding: var(--dokk-spacing-xxxs) var(--dokk-spacing-tight);
     border-radius: var(--dokk-radius-pill);
   }
 

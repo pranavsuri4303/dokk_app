@@ -28,7 +28,9 @@
     onclick?: (e: MouseEvent) => void;
   } = $props();
 
-  const iconSize = $derived(size === 'lg' ? 'md' : 'sm');
+  const iconSize = $derived(
+    size === 'xs' ? 'compact' : size === 'lg' ? 'md' : 'sm'
+  );
 </script>
 
 <button
@@ -75,27 +77,33 @@
 
   .dokk-icon-btn:disabled {
     cursor: not-allowed;
+    opacity: var(--dokk-opacity-disabled);
   }
 
   .dokk-icon-btn[data-size='xs'] {
     width: var(--dokk-controlSize-xs-height);
     height: var(--dokk-controlSize-xs-height);
+    border-radius: var(--dokk-radius-sm);
   }
   .dokk-icon-btn[data-size='sm'] {
     width: var(--dokk-controlSize-sm-height);
     height: var(--dokk-controlSize-sm-height);
+    border-radius: var(--dokk-radius-md);
   }
   .dokk-icon-btn[data-size='md'] {
     width: var(--dokk-controlSize-md-height);
     height: var(--dokk-controlSize-md-height);
+    border-radius: var(--dokk-radius-lg);
   }
   .dokk-icon-btn[data-size='lg'] {
     width: var(--dokk-controlSize-lg-height);
     height: var(--dokk-controlSize-lg-height);
+    border-radius: var(--dokk-radius-lg);
   }
 
   .dokk-icon-btn[data-shape='circle'] {
     border-radius: var(--dokk-radius-pill);
+    corner-shape: var(--dokk-cornerShape-round);
   }
 
   .dokk-icon-btn[data-variant='primary'] {
@@ -116,7 +124,8 @@
   .dokk-icon-btn[data-variant='secondary'] {
     background: var(--dokk-comp-button-secondary-bg);
     color: var(--dokk-comp-button-secondary-fg);
-    border: var(--dokk-borderWidth-thin) solid
+    border: var(--dokk-hairline-width) solid transparent;
+    box-shadow: inset 0 0 0 var(--dokk-hairline-width)
       var(--dokk-comp-button-secondary-border);
   }
   .dokk-icon-btn[data-variant='secondary']:hover:not(:disabled) {
@@ -161,5 +170,4 @@
     background: var(--dokk-comp-sidebar-item-active-bg);
     color: var(--dokk-semantic-onSurface);
   }
-
 </style>

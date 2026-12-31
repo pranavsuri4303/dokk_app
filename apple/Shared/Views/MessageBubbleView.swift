@@ -1,8 +1,7 @@
 import DokkCore
+import DokkDesignSystem
 import SwiftUI
 
-/// A single chat message rendered as a role-colored bubble, parameterized by
-/// a DokkMessage record. Delegates layout to the shared ChatBubbleMolecule.
 public struct MessageBubbleView: View {
     private let message: DokkMessage
 

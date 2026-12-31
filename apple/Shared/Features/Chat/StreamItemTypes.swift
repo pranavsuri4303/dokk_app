@@ -1,15 +1,5 @@
+import DokkDesignSystem
 import Foundation
-
-/// A single rendered item in the conversation stream, tagged by role so the
-/// view can apply the correct bubble styling.
-public enum StreamItemRole: Equatable, Sendable {
-    case user
-    case assistant
-    case tool
-    case citation
-    case status
-    case error
-}
 
 /// A rendered item in the conversation stream. Tool events, citations, and
 /// status updates are interleaved with user and assistant messages.

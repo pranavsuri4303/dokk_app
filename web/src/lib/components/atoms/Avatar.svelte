@@ -36,6 +36,7 @@
     align-items: center;
     justify-content: center;
     border-radius: var(--dokk-radius-pill);
+    corner-shape: var(--dokk-cornerShape-round);
     background: var(--dokk-semantic-surfaceContainerHigh);
     color: var(--dokk-semantic-onSurfaceSecondary);
     overflow: hidden;
@@ -43,20 +44,20 @@
   }
 
   .dokk-avatar[data-size='sm'] {
-    width: 24px;
-    height: 24px;
+    width: var(--dokk-iconSize-lg);
+    height: var(--dokk-iconSize-lg);
   }
   .dokk-avatar[data-size='md'] {
-    width: 32px;
-    height: 32px;
+    width: var(--dokk-spacing-xxl);
+    height: var(--dokk-spacing-xxl);
   }
   .dokk-avatar[data-size='lg'] {
-    width: 40px;
-    height: 40px;
+    width: var(--dokk-spacing-nav);
+    height: var(--dokk-spacing-nav);
   }
   .dokk-avatar[data-size='xl'] {
-    width: 48px;
-    height: 48px;
+    width: var(--dokk-iconSize-display);
+    height: var(--dokk-iconSize-display);
   }
 
   .dokk-avatar__img {
@@ -74,10 +75,11 @@
     position: absolute;
     bottom: 0;
     right: 0;
-    width: 10px;
-    height: 10px;
+    width: var(--dokk-component-stateDot-dot);
+    height: var(--dokk-component-stateDot-dot);
     border-radius: var(--dokk-radius-pill);
+    corner-shape: var(--dokk-cornerShape-round);
     background: var(--dokk-semantic-onStatusSuccess);
-    border: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surface);
+    border: var(--dokk-hairline-width) solid var(--dokk-semantic-surface);
   }
 </style>

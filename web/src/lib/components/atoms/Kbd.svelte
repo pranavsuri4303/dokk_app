@@ -15,14 +15,15 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: var(--dokk-controlSize-xs-height);
-    height: var(--dokk-controlSize-xs-height);
-    padding: 0 var(--dokk-spacing-xs);
+    min-width: var(--dokk-iconSize-sm);
+    height: var(--dokk-iconSize-sm);
+    padding: 0 var(--dokk-spacing-xxxs);
     border-radius: var(--dokk-radius-sm);
-    border: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surfaceContainerHigh);
+    border: none;
     background: var(--dokk-semantic-surfaceContainerLow);
     color: var(--dokk-semantic-onSurfaceSecondary);
     font: var(--dokk-style-caption);
     font-family: var(--dokk-font-family-mono);
+    line-height: var(--dokk-lineHeight-caption);
   }
 </style>

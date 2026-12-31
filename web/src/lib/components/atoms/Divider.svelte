@@ -29,8 +29,8 @@
 
   .dokk-divider--horizontal {
     width: 100%;
-    height: var(--dokk-borderWidth-thin);
-    background: var(--dokk-semantic-outlineVariant);
+    height: var(--dokk-hairline-width);
+    background: var(--dokk-semantic-surfaceContainerHigh);
   }
 
   .dokk-divider--horizontal[data-spaced='true'] {
@@ -38,9 +38,9 @@
   }
 
   .dokk-divider--vertical {
-    width: var(--dokk-borderWidth-thin);
+    width: var(--dokk-hairline-width);
     align-self: stretch;
-    background: var(--dokk-semantic-outlineVariant);
+    background: var(--dokk-semantic-surfaceContainerHigh);
   }
 
   .dokk-divider--vertical[data-spaced='true'] {

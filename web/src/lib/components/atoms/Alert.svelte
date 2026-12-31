@@ -48,10 +48,10 @@
     display: flex;
     align-items: flex-start;
     gap: var(--dokk-spacing-sm);
-    padding: var(--dokk-spacing-md);
-    border-radius: var(--dokk-radius-md);
-    border: var(--dokk-borderWidth-hairline) solid transparent;
-    font: var(--dokk-style-body);
+    padding: var(--dokk-spacing-snug) var(--dokk-spacing-md);
+    border-radius: var(--dokk-radius-lg);
+    border: var(--dokk-hairline-width) solid transparent;
+    font: var(--dokk-style-small);
   }
 
   .dokk-alert[data-variant='info'] {

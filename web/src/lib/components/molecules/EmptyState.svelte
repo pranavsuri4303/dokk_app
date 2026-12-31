@@ -39,8 +39,8 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: var(--dokk-component-emptyState-gap);
-    padding: var(--dokk-spacing-xxl) var(--dokk-spacing-xl);
+    gap: var(--dokk-spacing-md);
+    padding: 0 var(--dokk-spacing-xl);
     text-align: center;
   }
 
@@ -49,7 +49,6 @@
     align-items: center;
     justify-content: center;
     color: var(--dokk-semantic-onSurfaceMuted);
-    margin-bottom: var(--dokk-spacing-sm);
     width: var(--dokk-component-emptyState-icon-size);
     height: var(--dokk-component-emptyState-icon-size);
   }
@@ -68,7 +67,8 @@
   .dokk-empty-state__desc {
     margin: 0;
     font: var(--dokk-style-body);
+    line-height: var(--dokk-lineHeight-bodyRelaxed);
     color: var(--dokk-semantic-onSurfaceMuted);
-    max-width: 320px;
+    max-width: var(--dokk-layout-content-minWidth);
   }
 </style>

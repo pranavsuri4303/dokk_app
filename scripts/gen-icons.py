@@ -5,7 +5,7 @@ Single source of truth: design/icons/catalog.json plus vendored Lucide SVGs
 in design/icons/lucide/. Emits:
 
   * web/src/lib/icons/catalog.ts
-  * apple/Shared/Theme/DokkIconCatalog.swift
+  * apple/DesignSystem/Theme/DokkIconCatalog.swift
 
 stdlib only, byte-stable, --check diffs generated output against disk.
 """
@@ -23,7 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CATALOG_PATH = REPO_ROOT / "design" / "icons" / "catalog.json"
 SVG_DIR = REPO_ROOT / "design" / "icons" / "lucide"
 TS_PATH = REPO_ROOT / "web" / "src" / "lib" / "icons" / "catalog.ts"
-SWIFT_PATH = REPO_ROOT / "apple" / "Shared" / "Theme" / "DokkIconCatalog.swift"
+SWIFT_PATH = REPO_ROOT / "apple" / "DesignSystem" / "Theme" / "DokkIconCatalog.swift"
 
 SUPPORTED = {"path", "circle", "rect", "line", "ellipse"}
 

@@ -1,4 +1,5 @@
 import DokkCore
+import DokkDesignSystem
 import Foundation
 
 // The generated UniFFI types (DokkModel, DokkChat, DokkMessage) are Equatable +

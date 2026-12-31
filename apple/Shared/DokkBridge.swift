@@ -1,4 +1,5 @@
 import DokkCore
+import DokkDesignSystem
 import Foundation
 
 /// The async surface the UI needs from the Rust core. Everything flows through

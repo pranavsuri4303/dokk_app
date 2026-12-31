@@ -7,9 +7,13 @@ public struct DokkiOSRootView: View {
     @State private var model: ChatListModel
     @State private var streamingController: DokkController?
     @State private var showsFiles = false
+    @State private var showsSettings = false
+    @State private var settingsSectionId = "appearance"
     private let filesBridge: (any DokkBridgeProtocol)?
     @AppStorage("serverUrl") private var serverUrl: String =
         "https://rocket-server.falcon-lydian.ts.net:8443"
+    @AppStorage("dokk.darkTheme") private var themeId: String = "zinc"
+    @AppStorage("dokk.density") private var densityRaw: String = "comfortable"
 
     public init(
         serverUrl: String = "https://rocket-server.falcon-lydian.ts.net:8443"
@@ -23,15 +27,7 @@ public struct DokkiOSRootView: View {
     }
 
     public var body: some View {
-        #if DEBUG
-            if GalleryView.isRequestedByLaunchArgument {
-                GalleryView()
-            } else {
-                signedInRoot
-            }
-        #else
-            signedInRoot
-        #endif
+        signedInRoot
     }
 
     @ViewBuilder
@@ -45,6 +41,7 @@ public struct DokkiOSRootView: View {
                 model: model,
                 serverUrl: $serverUrl,
                 onSignOut: {},
+                onSettings: { showsSettings = true },
                 detail: { chat in
                     AnyView(
                         detailView(for: chat)
@@ -69,6 +66,14 @@ public struct DokkiOSRootView: View {
                         WorkspaceFilesView(workspaceId: "", bridge: bridge)
                     }
                 }
+            }
+            .sheet(isPresented: $showsSettings) {
+                DokkSettingsSheet(
+                    selectedSectionId: $settingsSectionId,
+                    themeId: $themeId,
+                    densityRaw: $densityRaw,
+                    onClose: { showsSettings = false }
+                )
             }
         }
     }

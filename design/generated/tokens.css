@@ -120,6 +120,7 @@
   --dokk-semantic-onSurface: #0f172a;
   --dokk-semantic-onSurfaceSecondary: #475569;
   --dokk-semantic-onSurfaceMuted: #677281;
+  --dokk-semantic-onSurfaceTertiary: #677281;
   --dokk-semantic-accent: #4f46e5;
   --dokk-semantic-onAccent: #ffffff;
   --dokk-semantic-outline: #8b8f94;
@@ -127,6 +128,7 @@
   --dokk-semantic-focusRing: #6366f1;
   --dokk-semantic-userBubble: #e0e7ff;
   --dokk-semantic-onUserBubble: #0f172a;
+  --dokk-semantic-userBubbleHighlight: #d3e2ff;
   --dokk-semantic-assistantBubble: #ffffff;
   --dokk-semantic-onAssistantBubble: #0f172a;
   --dokk-semantic-codeSurface: #f1f5f9;
@@ -137,10 +139,13 @@
   --dokk-semantic-onCitationSurface: #0f172a;
   --dokk-semantic-statusSuccess: #dcfce7;
   --dokk-semantic-onStatusSuccess: #14532d;
+  --dokk-semantic-statusSuccessPrimary: #157a3a;
   --dokk-semantic-statusWarn: #fef3c7;
   --dokk-semantic-onStatusWarn: #78350f;
+  --dokk-semantic-statusWarnPrimary: #986500;
   --dokk-semantic-statusDanger: #fee2e2;
   --dokk-semantic-onStatusDanger: #7f1d1d;
+  --dokk-semantic-statusDangerPrimary: #de1414;
   --dokk-semantic-statusInfo: #dbeafe;
   --dokk-semantic-onStatusInfo: #1e3a8a;
 
@@ -152,6 +157,17 @@
   --dokk-spacing-lg: 16px;
   --dokk-spacing-xl: 24px;
   --dokk-spacing-xxl: 32px;
+  --dokk-spacing-xxxs: 2px;
+  --dokk-spacing-hair: 3px;
+  --dokk-spacing-tight: 6px;
+  --dokk-spacing-snug: 10px;
+  --dokk-spacing-mdPlus: 14px;
+  --dokk-spacing-lgPlus: 20px;
+  --dokk-spacing-xlTight: 22px;
+  --dokk-spacing-xxlTight: 28px;
+  --dokk-spacing-control: 36px;
+  --dokk-spacing-nav: 40px;
+  --dokk-spacing-rail: 56px;
 
   /* Radius */
   --dokk-radius-sm: 4px;
@@ -167,6 +183,7 @@
   --dokk-borderWidth-normal: 2px;
   --dokk-borderWidth-thick: 3px;
   --dokk-borderWidth-hairline: 0.5px;
+  --dokk-borderWidth-focusRing: 2px;
 
   /* Icon sizes */
   --dokk-iconSize-sm: 16px;
@@ -174,6 +191,8 @@
   --dokk-iconSize-lg: 24px;
   --dokk-iconSize-xl: 32px;
   --dokk-iconSize-display: 48px;
+  --dokk-iconSize-xs: 12px;
+  --dokk-iconSize-compact: 14px;
 
   /* Motion durations (ms) */
   --dokk-motion-duration-short: 150ms;
@@ -186,6 +205,7 @@
   --dokk-motion-easing-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
   --dokk-motion-easing-decelerate: cubic-bezier(0, 0, 0, 1);
   --dokk-motion-easing-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --dokk-motion-easing-inOut: cubic-bezier(0.4, 0, 0.2, 1);
 
   /* Spring parameters */
   --dokk-motion-spring-snappy-response: 0.3;
@@ -198,9 +218,10 @@
   --dokk-motion-spring-gentle-damping: 1;
 
   /* Opacity tokens */
-  --dokk-opacity-disabled: 0.38;
+  --dokk-opacity-disabled: 0.4;
   --dokk-opacity-overlay: 0.32;
   --dokk-opacity-pressed: 0.12;
+  --dokk-opacity-disabledStrong: 0.5;
 
   /* Line-height multipliers */
   --dokk-lineHeight-caption: 1.3;
@@ -210,6 +231,16 @@
   --dokk-lineHeight-display: 1.2;
   --dokk-lineHeight-largeTitle: 1.15;
   --dokk-lineHeight-code: 1.5;
+  --dokk-lineHeight-bodyRelaxed: 1.571;
+  --dokk-lineHeight-bodyWide: 1.714;
+  --dokk-lineHeight-subhead: 1.538;
+  --dokk-lineHeight-subheadTight: 1.385;
+  --dokk-lineHeight-row: 1.846;
+  --dokk-lineHeight-codeWide: 1.727;
+  --dokk-lineHeight-codeTight: 1.455;
+  --dokk-lineHeight-codeInline: 1.583;
+  --dokk-lineHeight-badge: 1.545;
+  --dokk-lineHeight-callout: 1.6;
 
   /* Elevation shadows */
   --dokk-elevation-shadow-level1: 0 1px 2px 0 rgba(0,0,0,0.08);
@@ -245,14 +276,14 @@
   --dokk-controlSize-xs-padding-y: 2px;
   --dokk-controlSize-xs-icon: 12px;
   --dokk-controlSize-xs-font: caption;
-  --dokk-controlSize-sm-height: 26px;
-  --dokk-controlSize-sm-padding-x: 8px;
-  --dokk-controlSize-sm-padding-y: 3px;
-  --dokk-controlSize-sm-icon: 14px;
-  --dokk-controlSize-sm-font: caption;
-  --dokk-controlSize-md-height: 28px;
-  --dokk-controlSize-md-padding-x: 10px;
-  --dokk-controlSize-md-padding-y: 4px;
+  --dokk-controlSize-sm-height: 28px;
+  --dokk-controlSize-sm-padding-x: 10px;
+  --dokk-controlSize-sm-padding-y: 0px;
+  --dokk-controlSize-sm-icon: 16px;
+  --dokk-controlSize-sm-font: small;
+  --dokk-controlSize-md-height: 36px;
+  --dokk-controlSize-md-padding-x: 14px;
+  --dokk-controlSize-md-padding-y: 0px;
   --dokk-controlSize-md-icon: 16px;
   --dokk-controlSize-md-font: body;
   --dokk-controlSize-lg-height: 32px;
@@ -272,12 +303,36 @@
   --dokk-layout-signIn-buttonMaxWidth: 240px;
 
   /* Sidebar layout metrics */
-  --dokk-layout-sidebar-minWidth: 240px;
-  --dokk-layout-sidebar-maxWidth: 360px;
+  --dokk-layout-sidebar-minWidth: 264px;
+  --dokk-layout-sidebar-maxWidth: 420px;
   --dokk-layout-sidebar-defaultWidth: 280px;
+  --dokk-layout-sidebar-collapsedWidth: 56px;
 
-  /* Content max-width */
-  --dokk-layout-content-maxWidth: 720px;
+  /* Content width clamp */
+  --dokk-layout-content-minWidth: 680px;
+  --dokk-layout-content-maxWidth: 880px;
+  --dokk-layout-content-widthRatio: 0.64;
+
+  /* Frame layout metrics */
+  --dokk-layout-frame-centerMin: 400px;
+  --dokk-layout-frame-handleHit: 8px;
+  --dokk-layout-frame-drawerReserve: 48px;
+
+  /* Rightbar layout metrics */
+  --dokk-layout-rightbar-minWidth: 300px;
+  --dokk-layout-rightbar-maxRatio: 0.7;
+  --dokk-layout-rightbar-defaultRatio: 0.45;
+  --dokk-layout-rightbar-tabStripHeight: 38px;
+
+  /* Composer layout metrics */
+  --dokk-layout-composer-sideClearance: 16px;
+  --dokk-layout-composer-sideClearanceEmbedded: 8px;
+  --dokk-layout-composer-dockInset: 8px;
+  --dokk-layout-composer-cardExtra: 32px;
+  --dokk-layout-composer-stackGap: 6px;
+  --dokk-layout-composer-textMaxHeight: 336px;
+  --dokk-layout-composer-heightFallback: 152px;
+  --dokk-layout-composer-fade: 36px;
 
   /* Responsive breakpoints */
   --dokk-layout-breakpoint-sm: 640px;
@@ -290,6 +345,10 @@
   --dokk-layout-settings-height: 800px;
   --dokk-layout-settings-navWidth: 212px;
   --dokk-layout-settings-navItemHeight: 40px;
+
+  /* Corner shape */
+  --dokk-cornerShape-surface: superellipse(1.5);
+  --dokk-cornerShape-round: round;
 
   /* Font families */
   --dokk-font-family-system: -apple-system, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -305,6 +364,12 @@
   --dokk-font-size-title: 22px;
   --dokk-font-size-display: 28px;
   --dokk-font-size-largeTitle: 34px;
+  --dokk-font-size-small: 12px;
+  --dokk-font-size-subhead: 13px;
+  --dokk-font-size-callout: 15px;
+  --dokk-font-size-bodyLarge: 16px;
+  --dokk-font-size-code: 11px;
+  --dokk-font-size-terminal: 13px;
 
   /* Font weights */
   --dokk-font-weight-regular: 400;
@@ -314,13 +379,21 @@
 
   /* Composed styles — use as: font: var(--dokk-style-body); */
   --dokk-style-caption: 400 11px/1.3 var(--dokk-font-family-system);
-  --dokk-style-body: 400 14px/1.5 var(--dokk-font-family-system);
-  --dokk-style-bodyStrong: 500 14px/1.5 var(--dokk-font-family-system);
+  --dokk-style-body: 400 14px/1.571 var(--dokk-font-family-system);
+  --dokk-style-bodyStrong: 500 14px/1.571 var(--dokk-font-family-system);
   --dokk-style-headline: 600 17px/1.35 var(--dokk-font-family-system);
   --dokk-style-title: 700 22px/1.25 var(--dokk-font-family-system);
   --dokk-style-display: 700 28px/1.2 var(--dokk-font-family-system);
   --dokk-style-largeTitle: 700 34px/1.15 var(--dokk-font-family-system);
-  --dokk-style-code: 400 14px/1.5 var(--dokk-font-family-mono);
+  --dokk-style-code: 400 12px/1.583 var(--dokk-font-family-mono);
+  --dokk-style-small: 400 12px/1.5 var(--dokk-font-family-system);
+  --dokk-style-markdownBase: 400 14px/1.714 var(--dokk-font-family-system);
+  --dokk-style-subhead: 400 13px/1.538 var(--dokk-font-family-system);
+  --dokk-style-row: 400 13px/1.846 var(--dokk-font-family-system);
+  --dokk-style-codeBlock: 400 11px/1.727 var(--dokk-font-family-mono);
+  --dokk-style-codeBlockSmall: 400 11px/1.455 var(--dokk-font-family-mono);
+  --dokk-style-badge: 500 11px/1.545 var(--dokk-font-family-system);
+  --dokk-style-callout: 500 15px/1.6 var(--dokk-font-family-system);
 
   /* Component colors (light) */
   --dokk-comp-button-primary-bg: #4f46e5;
@@ -373,54 +446,165 @@
   --dokk-comp-code-find-mark-fg: #78350f;
 
   /* Component anatomy */
-  --dokk-component-button-height: 26px;
-  --dokk-component-button-padding-x: 8px;
-  --dokk-component-button-padding-y: 3px;
+  --dokk-component-button-height: 28px;
+  --dokk-component-button-padding-x: 10px;
+  --dokk-component-button-padding-y: 0px;
   --dokk-component-button-radius: md;
-  --dokk-component-button-font: caption;
-  --dokk-component-input-height: 28px;
+  --dokk-component-button-font: small;
+  --dokk-component-input-height: 32px;
   --dokk-component-input-padding-x: 8px;
-  --dokk-component-input-radius: md;
-  --dokk-component-input-border: thin;
+  --dokk-component-input-radius: lg;
+  --dokk-component-input-border: hairline;
   --dokk-component-input-font: body;
-  --dokk-component-card-radius: lg;
+  --dokk-component-card-radius: xl;
   --dokk-component-card-padding: 16px;
   --dokk-component-card-elevation: level1;
-  --dokk-component-sidebarItem-height: 28px;
-  --dokk-component-sidebarItem-padding-x: 8px;
-  --dokk-component-sidebarItem-radius: sm;
-  --dokk-component-chatBubble-radius: lg;
-  --dokk-component-chatBubble-padding-x: 12px;
-  --dokk-component-chatBubble-padding-y: 8px;
+  --dokk-component-sidebarItem-height: 32px;
+  --dokk-component-sidebarItem-padding-x: 12px;
+  --dokk-component-sidebarItem-radius: lg;
+  --dokk-component-chatBubble-radius: xxl;
+  --dokk-component-chatBubble-padding-x: 16px;
+  --dokk-component-chatBubble-padding-y: 10px;
   --dokk-component-chatBubble-max-width: 520px;
+  --dokk-component-chatBubble-max-width-ratio: 0.702;
+  --dokk-component-chatBubble-max-width-cap: 0.82;
   --dokk-component-emptyState-icon-size: 48px;
   --dokk-component-emptyState-gap: 8px;
-  --dokk-component-dialog-radius: xl;
-  --dokk-component-dialog-padding: 16px;
-  --dokk-component-dialog-max-width: 520px;
-  --dokk-component-menu-radius: lg;
+  --dokk-component-dialog-radius: panel;
+  --dokk-component-dialog-padding: 24px;
+  --dokk-component-dialog-max-width: 380px;
+  --dokk-component-dialog-padding-x: 24px;
+  --dokk-component-dialog-padding-top: 22px;
+  --dokk-component-dialog-padding-bottom: 24px;
+  --dokk-component-dialog-gap: 20px;
+  --dokk-component-dialog-close-size: 28px;
+  --dokk-component-menu-radius: xl;
   --dokk-component-menu-padding: 4px;
-  --dokk-component-menu-item-height: 32px;
+  --dokk-component-menu-item-height: 34px;
+  --dokk-component-menu-item-radius: lg;
+  --dokk-component-menu-item-padding-x: 8px;
+  --dokk-component-menu-item-padding-y: 6px;
+  --dokk-component-menu-item-gap: 6px;
+  --dokk-component-menu-icon-size: 14px;
+  --dokk-component-menu-min-width: 144px;
+  --dokk-component-menu-max-width: 360px;
   --dokk-component-tooltip-radius: md;
-  --dokk-component-tooltip-padding-x: 8px;
-  --dokk-component-tooltip-padding-y: 4px;
-  --dokk-component-switch-width: 32px;
-  --dokk-component-switch-height: 18px;
-  --dokk-component-switch-thumb: 14px;
+  --dokk-component-tooltip-padding-x: 7px;
+  --dokk-component-tooltip-padding-y: 3px;
+  --dokk-component-tooltip-gap: 8px;
+  --dokk-component-switch-width: 36px;
+  --dokk-component-switch-height: 20px;
+  --dokk-component-switch-thumb: 16px;
+  --dokk-component-switch-padding: 2px;
+  --dokk-component-switch-travel: 16px;
   --dokk-component-badge-radius: pill;
   --dokk-component-badge-padding-x: 8px;
-  --dokk-component-badge-padding-y: 2px;
+  --dokk-component-badge-padding-y: 1px;
+  --dokk-component-badge-corner-shape: round;
   --dokk-component-settings-radius: panel;
   --dokk-component-settings-nav-radius: lg;
   --dokk-component-settings-card-radius: xxl;
   --dokk-component-settings-row-height: 40px;
   --dokk-component-approvalCard-radius: xxl;
   --dokk-component-approvalCard-padding: 16px;
-  --dokk-component-codeViewer-radius: lg;
+  --dokk-component-approvalCard-border-width: 1px;
+  --dokk-component-approvalCard-strip-padding-x: 16px;
+  --dokk-component-approvalCard-strip-padding-y: 10px;
+  --dokk-component-codeViewer-radius: xl;
   --dokk-component-codeViewer-line-number-width: 48px;
   --dokk-component-modelPicker-radius: lg;
   --dokk-component-modelPicker-max-height: 320px;
   --dokk-component-modelPicker-row-height: 32px;
+  --dokk-component-sidebar-inline-pad: 8px;
+  --dokk-component-sidebar-block-pad: 6px;
+  --dokk-component-sidebar-row-pad: 12px;
+  --dokk-component-sidebar-label-gap: 6px;
+  --dokk-component-sidebar-paint-inset: 3px;
+  --dokk-component-sidebar-row-height: 32px;
+  --dokk-component-sidebar-new-session-height: 38px;
+  --dokk-component-sidebar-rail-control: 36px;
+  --dokk-component-sidebar-rail-icon-radius: lg;
+  --dokk-component-composer-radius: panel;
+  --dokk-component-composer-pad-top: 8px;
+  --dokk-component-composer-gap: 12px;
+  --dokk-component-composer-send: 32px;
+  --dokk-component-composer-draft-min-docked: 36px;
+  --dokk-component-composer-draft-min-hero: 52px;
+  --dokk-component-composer-draft-pad: 4 8 0 14;
+  --dokk-component-chatHeader-pad-top: 10px;
+  --dokk-component-chatHeader-pad-end: 28px;
+  --dokk-component-chatHeader-pad-start: 20px;
+  --dokk-component-chatHeader-pad-bottom: 10px;
+  --dokk-component-chatHeader-title-row-min-height: 30px;
+  --dokk-component-chatProcess-row-height: 24px;
+  --dokk-component-chatProcess-leading: 16px;
+  --dokk-component-chatProcess-glyph: 14px;
+  --dokk-component-chatProcess-leading-gap: 6px;
+  --dokk-component-chatProcess-think-indent: 22px;
+  --dokk-component-chatProcess-think-body-pad-y: 4px;
+  --dokk-component-chatProcess-stream-fade: 48px;
+  --dokk-component-toolCallCard-row-height: 24px;
+  --dokk-component-toolCallCard-row-font: row;
+  --dokk-component-toolCallCard-glyph-size: 14px;
+  --dokk-component-toolCallCard-leading-gap: 6px;
+  --dokk-component-toolCallCard-sep-gap: 8px;
+  --dokk-component-toolCallCard-connector-size: 2px;
+  --dokk-component-toolCallCard-nested-indent: 22px;
+  --dokk-component-toolCallCard-nested-padding-left: 8px;
+  --dokk-component-toolCallCard-nested-gap: 4px;
+  --dokk-component-toolCallCard-detail-margin: 4px;
+  --dokk-component-toolCallCard-io-padding-x: 16px;
+  --dokk-component-toolCallCard-io-padding-y: 12px;
+  --dokk-component-toolCallCard-io-section-max-height: 150px;
+  --dokk-component-toolCallCard-io-column-gap: 14px;
+  --dokk-component-toolCallCard-code-body-max-height: 260px;
+  --dokk-component-toolCallCard-terminal-output-max-height: 224px;
+  --dokk-component-toolCallCard-read-max-lines: 8px;
+  --dokk-component-toolCallCard-search-max-lines: 8px;
+  --dokk-component-toolCallCard-diff-max-lines: 9px;
+  --dokk-component-toolCallCard-web-sources-max-height: 320px;
+  --dokk-component-toolCallCard-detail-padding-x: 14px;
+  --dokk-component-toolCallCard-detail-padding-y: 10px;
+  --dokk-component-toolCallCard-detail-max-height: 320px;
+  --dokk-component-toolCallCard-detail-radius: xl;
+  --dokk-component-terminalBlock-radius: xl;
+  --dokk-component-terminalBlock-gutter: 30px;
+  --dokk-component-terminalBlock-margin-y: 16px;
+  --dokk-component-terminalBlock-line-height: 22px;
+  --dokk-component-terminalBlock-banner-pad-y: 9px;
+  --dokk-component-terminalBlock-banner-pad-x: 14px;
+  --dokk-component-terminalBlock-banner-gap: 12px;
+  --dokk-component-terminalBlock-banner-max-height: 150px;
+  --dokk-component-terminalBlock-prompt-gap: 8px;
+  --dokk-component-terminalBlock-dot-inset: 8px;
+  --dokk-component-terminalBlock-output-pad-y: 12px;
+  --dokk-component-terminalBlock-output-pad-x: 14px;
+  --dokk-component-terminalBlock-max-lines: 16px;
+  --dokk-component-terminalBlock-scrollbar-thumb-inset: 2px;
+  --dokk-component-terminalBlock-scrollbar-track-margin: 6px;
+  --dokk-component-terminalCard-margin: 4px;
+  --dokk-component-terminalCard-line-height: 18px;
+  --dokk-component-terminalCard-output-max-height: 224px;
+  --dokk-component-terminalCard-border: hairline;
+  --dokk-component-sidebarTerminal-pad-top: 8px;
+  --dokk-component-sidebarTerminal-screen-pad: 8px;
+  --dokk-component-sidebarTerminal-chrome-font: 13px;
+  --dokk-component-sidebarTerminal-status-pad: 5 12;
+  --dokk-component-sidebarTerminal-status-gap: 8px;
+  --dokk-component-sidebarTerminal-error-pad: 10 12;
+  --dokk-component-sidebarTerminal-empty-pad: 24px;
+  --dokk-component-sidebarTerminal-empty-gap: 16px;
+  --dokk-component-sidebarTerminal-empty-max: 28ch;
+  --dokk-component-scrollbar-width: 5px;
+  --dokk-component-scrollbar-thumb-radius: pill;
+  --dokk-component-pill-radius: pill;
+  --dokk-component-pill-corner-shape: round;
+  --dokk-component-pill-height: 24px;
+  --dokk-component-pill-padding-x: 8px;
+  --dokk-component-pill-gap: 4px;
+  --dokk-component-pill-font: small;
+  --dokk-component-stateDot-dot: 10px;
+  --dokk-component-stateDot-spinner: 14px;
 
 }
 
@@ -440,6 +624,7 @@
     --dokk-semantic-onSurface: #ececec;
     --dokk-semantic-onSurfaceSecondary: #b5b5b5;
     --dokk-semantic-onSurfaceMuted: #9c9c9c;
+    --dokk-semantic-onSurfaceTertiary: #adb2b8;
     --dokk-semantic-accent: #818cf8;
     --dokk-semantic-onAccent: #0f172a;
     --dokk-semantic-outline: #6b6b6b;
@@ -447,6 +632,7 @@
     --dokk-semantic-focusRing: #818cf8;
     --dokk-semantic-userBubble: #26263a;
     --dokk-semantic-onUserBubble: #ececec;
+    --dokk-semantic-userBubbleHighlight: #43454a;
     --dokk-semantic-assistantBubble: #1e1e1e;
     --dokk-semantic-onAssistantBubble: #ececec;
     --dokk-semantic-codeSurface: #1e1e1e;
@@ -457,10 +643,13 @@
     --dokk-semantic-onCitationSurface: #e0e7ff;
     --dokk-semantic-statusSuccess: #14532d;
     --dokk-semantic-onStatusSuccess: #dcfce7;
+    --dokk-semantic-statusSuccessPrimary: #22c55e;
     --dokk-semantic-statusWarn: #78350f;
     --dokk-semantic-onStatusWarn: #fef3c7;
+    --dokk-semantic-statusWarnPrimary: #f59e0b;
     --dokk-semantic-statusDanger: #7f1d1d;
     --dokk-semantic-onStatusDanger: #fee2e2;
+    --dokk-semantic-statusDangerPrimary: #f25a5a;
     --dokk-semantic-statusInfo: #1e3a8a;
     --dokk-semantic-onStatusInfo: #dbeafe;
 
@@ -531,6 +720,7 @@
   --dokk-semantic-onSurface: #ececec;
   --dokk-semantic-onSurfaceSecondary: #b5b5b5;
   --dokk-semantic-onSurfaceMuted: #9c9c9c;
+  --dokk-semantic-onSurfaceTertiary: #adb2b8;
   --dokk-semantic-accent: #818cf8;
   --dokk-semantic-onAccent: #0f172a;
   --dokk-semantic-outline: #6b6b6b;
@@ -538,6 +728,7 @@
   --dokk-semantic-focusRing: #818cf8;
   --dokk-semantic-userBubble: #26263a;
   --dokk-semantic-onUserBubble: #ececec;
+  --dokk-semantic-userBubbleHighlight: #43454a;
   --dokk-semantic-assistantBubble: #1e1e1e;
   --dokk-semantic-onAssistantBubble: #ececec;
   --dokk-semantic-codeSurface: #1e1e1e;
@@ -548,10 +739,13 @@
   --dokk-semantic-onCitationSurface: #e0e7ff;
   --dokk-semantic-statusSuccess: #14532d;
   --dokk-semantic-onStatusSuccess: #dcfce7;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #78350f;
   --dokk-semantic-onStatusWarn: #fef3c7;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #7f1d1d;
   --dokk-semantic-onStatusDanger: #fee2e2;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #1e3a8a;
   --dokk-semantic-onStatusInfo: #dbeafe;
 
@@ -621,6 +815,7 @@
   --dokk-semantic-onSurface: #ececec;
   --dokk-semantic-onSurfaceSecondary: #b5b5b5;
   --dokk-semantic-onSurfaceMuted: #9c9c9c;
+  --dokk-semantic-onSurfaceTertiary: #828282;
   --dokk-semantic-accent: #818cf8;
   --dokk-semantic-onAccent: #0f172a;
   --dokk-semantic-outline: #6b6b6b;
@@ -628,6 +823,7 @@
   --dokk-semantic-focusRing: #818cf8;
   --dokk-semantic-userBubble: #26263a;
   --dokk-semantic-onUserBubble: #ececec;
+  --dokk-semantic-userBubbleHighlight: #676775;
   --dokk-semantic-assistantBubble: #1e1e1e;
   --dokk-semantic-onAssistantBubble: #ececec;
   --dokk-semantic-codeSurface: #1e1e1e;
@@ -638,10 +834,13 @@
   --dokk-semantic-onCitationSurface: #e0e7ff;
   --dokk-semantic-statusSuccess: #14532d;
   --dokk-semantic-onStatusSuccess: #dcfce7;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #78350f;
   --dokk-semantic-onStatusWarn: #fef3c7;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #7f1d1d;
   --dokk-semantic-onStatusDanger: #fee2e2;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #1e3a8a;
   --dokk-semantic-onStatusInfo: #dbeafe;
 
@@ -714,6 +913,7 @@
   --dokk-semantic-onSurface: #fafafa;
   --dokk-semantic-onSurfaceSecondary: #a1a1aa;
   --dokk-semantic-onSurfaceMuted: #a1a1aa;
+  --dokk-semantic-onSurfaceTertiary: #818187;
   --dokk-semantic-accent: #fafafa;
   --dokk-semantic-onAccent: #18181b;
   --dokk-semantic-outline: #71717a;
@@ -721,6 +921,7 @@
   --dokk-semantic-focusRing: #d4d4d8;
   --dokk-semantic-userBubble: #27272a;
   --dokk-semantic-onUserBubble: #fafafa;
+  --dokk-semantic-userBubbleHighlight: #737375;
   --dokk-semantic-assistantBubble: #18181b;
   --dokk-semantic-onAssistantBubble: #fafafa;
   --dokk-semantic-codeSurface: #18181b;
@@ -731,10 +932,13 @@
   --dokk-semantic-onCitationSurface: #e0e7ff;
   --dokk-semantic-statusSuccess: #14532d;
   --dokk-semantic-onStatusSuccess: #dcfce7;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #78350f;
   --dokk-semantic-onStatusWarn: #fef3c7;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #7f1d1d;
   --dokk-semantic-onStatusDanger: #fee2e2;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #1e3a8a;
   --dokk-semantic-onStatusInfo: #dbeafe;
 
@@ -807,6 +1011,7 @@
   --dokk-semantic-onSurface: #e6edf3;
   --dokk-semantic-onSurfaceSecondary: #8b949e;
   --dokk-semantic-onSurfaceMuted: #8b949e;
+  --dokk-semantic-onSurfaceTertiary: #7d848b;
   --dokk-semantic-accent: #58a6ff;
   --dokk-semantic-onAccent: #0d1117;
   --dokk-semantic-outline: #6e7681;
@@ -814,6 +1019,7 @@
   --dokk-semantic-focusRing: #58a6ff;
   --dokk-semantic-userBubble: #1f3a5f;
   --dokk-semantic-onUserBubble: #e6edf3;
+  --dokk-semantic-userBubbleHighlight: #576b87;
   --dokk-semantic-assistantBubble: #161b22;
   --dokk-semantic-onAssistantBubble: #e6edf3;
   --dokk-semantic-codeSurface: #161b22;
@@ -824,10 +1030,13 @@
   --dokk-semantic-onCitationSurface: #e0e7ff;
   --dokk-semantic-statusSuccess: #14532d;
   --dokk-semantic-onStatusSuccess: #dcfce7;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #78350f;
   --dokk-semantic-onStatusWarn: #fef3c7;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #7f1d1d;
   --dokk-semantic-onStatusDanger: #fee2e2;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #1e3a8a;
   --dokk-semantic-onStatusInfo: #dbeafe;
 
@@ -900,6 +1109,7 @@
   --dokk-semantic-onSurface: #f5f5f4;
   --dokk-semantic-onSurfaceSecondary: #d6d3d1;
   --dokk-semantic-onSurfaceMuted: #a8a29e;
+  --dokk-semantic-onSurfaceTertiary: #868280;
   --dokk-semantic-accent: #f59e0b;
   --dokk-semantic-onAccent: #1c1917;
   --dokk-semantic-outline: #78716c;
@@ -907,6 +1117,7 @@
   --dokk-semantic-focusRing: #f59e0b;
   --dokk-semantic-userBubble: #44403c;
   --dokk-semantic-onUserBubble: #f5f5f4;
+  --dokk-semantic-userBubbleHighlight: #73706d;
   --dokk-semantic-assistantBubble: #1c1917;
   --dokk-semantic-onAssistantBubble: #f5f5f4;
   --dokk-semantic-codeSurface: #1c1917;
@@ -917,10 +1128,13 @@
   --dokk-semantic-onCitationSurface: #e0e7ff;
   --dokk-semantic-statusSuccess: #14532d;
   --dokk-semantic-onStatusSuccess: #dcfce7;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #78350f;
   --dokk-semantic-onStatusWarn: #fef3c7;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #7f1d1d;
   --dokk-semantic-onStatusDanger: #fee2e2;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #1e3a8a;
   --dokk-semantic-onStatusInfo: #dbeafe;
 
@@ -993,6 +1207,7 @@
   --dokk-semantic-onSurface: #e7f4f4;
   --dokk-semantic-onSurfaceSecondary: #99b0b6;
   --dokk-semantic-onSurfaceMuted: #8aa0a6;
+  --dokk-semantic-onSurfaceTertiary: #79898d;
   --dokk-semantic-accent: #2dd4bf;
   --dokk-semantic-onAccent: #042f2e;
   --dokk-semantic-outline: #6b858c;
@@ -1000,6 +1215,7 @@
   --dokk-semantic-focusRing: #2dd4bf;
   --dokk-semantic-userBubble: #134e4a;
   --dokk-semantic-onUserBubble: #e7f4f4;
+  --dokk-semantic-userBubbleHighlight: #42716e;
   --dokk-semantic-assistantBubble: #122024;
   --dokk-semantic-onAssistantBubble: #e7f4f4;
   --dokk-semantic-codeSurface: #122024;
@@ -1010,10 +1226,13 @@
   --dokk-semantic-onCitationSurface: #e0e7ff;
   --dokk-semantic-statusSuccess: #14532d;
   --dokk-semantic-onStatusSuccess: #dcfce7;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #78350f;
   --dokk-semantic-onStatusWarn: #fef3c7;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #7f1d1d;
   --dokk-semantic-onStatusDanger: #fee2e2;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #1e3a8a;
   --dokk-semantic-onStatusInfo: #dbeafe;
 
@@ -1086,6 +1305,7 @@
   --dokk-semantic-onSurface: #f5f5f5;
   --dokk-semantic-onSurfaceSecondary: #a3a3a3;
   --dokk-semantic-onSurfaceMuted: #818181;
+  --dokk-semantic-onSurfaceTertiary: #7c7c7c;
   --dokk-semantic-accent: #366ffb;
   --dokk-semantic-onAccent: #0a0a0a;
   --dokk-semantic-outline: #818181;
@@ -1093,6 +1313,7 @@
   --dokk-semantic-focusRing: #366ffb;
   --dokk-semantic-userBubble: #121c35;
   --dokk-semantic-onUserBubble: #f5f5f5;
+  --dokk-semantic-userBubbleHighlight: #656b7c;
   --dokk-semantic-assistantBubble: #141414;
   --dokk-semantic-onAssistantBubble: #f5f5f5;
   --dokk-semantic-codeSurface: #111111;
@@ -1103,10 +1324,13 @@
   --dokk-semantic-onCitationSurface: #b4cbff;
   --dokk-semantic-statusSuccess: #14532d;
   --dokk-semantic-onStatusSuccess: #dcfce7;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #312108;
   --dokk-semantic-onStatusWarn: #ffb900;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #301214;
   --dokk-semantic-onStatusDanger: #ff6467;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #121c35;
   --dokk-semantic-onStatusInfo: #51a2ff;
 
@@ -1179,6 +1403,7 @@
   --dokk-semantic-onSurface: #f9f8fb;
   --dokk-semantic-onSurfaceSecondary: #e7d0dd;
   --dokk-semantic-onSurfaceMuted: #d4c7e1;
+  --dokk-semantic-onSurfaceTertiary: #908a96;
   --dokk-semantic-accent: #a3004c;
   --dokk-semantic-onAccent: #fbd0e8;
   --dokk-semantic-outline: #8f8699;
@@ -1186,6 +1411,7 @@
   --dokk-semantic-focusRing: #db2777;
   --dokk-semantic-userBubble: #37152b;
   --dokk-semantic-onUserBubble: #f9f8fb;
+  --dokk-semantic-userBubbleHighlight: #7d6775;
   --dokk-semantic-assistantBubble: #2b2431;
   --dokk-semantic-onAssistantBubble: #f9f8fb;
   --dokk-semantic-codeSurface: #29232d;
@@ -1196,10 +1422,13 @@
   --dokk-semantic-onCitationSurface: #f8f1f5;
   --dokk-semantic-statusSuccess: #14532d;
   --dokk-semantic-onStatusSuccess: #dcfce7;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #412f20;
   --dokk-semantic-onStatusWarn: #fbbf24;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #331a2b;
   --dokk-semantic-onStatusDanger: #fbd0e8;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #1e3a8a;
   --dokk-semantic-onStatusInfo: #dbeafe;
 
@@ -1272,6 +1501,7 @@
   --dokk-semantic-onSurface: #f9fafb;
   --dokk-semantic-onSurfaceSecondary: #cfd3d6;
   --dokk-semantic-onSurfaceMuted: #adb2b8;
+  --dokk-semantic-onSurfaceTertiary: #898b8e;
   --dokk-semantic-accent: #7aaaff;
   --dokk-semantic-onAccent: #151517;
   --dokk-semantic-outline: #81858c;
@@ -1279,6 +1509,7 @@
   --dokk-semantic-focusRing: #7aaaff;
   --dokk-semantic-userBubble: #34415b;
   --dokk-semantic-onUserBubble: #f9fafb;
+  --dokk-semantic-userBubbleHighlight: #43454a;
   --dokk-semantic-assistantBubble: #232324;
   --dokk-semantic-onAssistantBubble: #f9fafb;
   --dokk-semantic-codeSurface: #1b1b1c;
@@ -1289,10 +1520,13 @@
   --dokk-semantic-onCitationSurface: #dbeafe;
   --dokk-semantic-statusSuccess: #233c2c;
   --dokk-semantic-onStatusSuccess: #4ed17e;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #27241f;
   --dokk-semantic-onStatusWarn: #f7ad31;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #3a1d1d;
   --dokk-semantic-onStatusDanger: #f25a5a;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #34415b;
   --dokk-semantic-onStatusInfo: #81aeff;
 
@@ -1365,6 +1599,7 @@
   --dokk-semantic-onSurface: #ffffff;
   --dokk-semantic-onSurfaceSecondary: #d4d4d4;
   --dokk-semantic-onSurfaceMuted: #a3a3a3;
+  --dokk-semantic-onSurfaceTertiary: #818181;
   --dokk-semantic-accent: #60a5fa;
   --dokk-semantic-onAccent: #121212;
   --dokk-semantic-outline: #737373;
@@ -1372,6 +1607,7 @@
   --dokk-semantic-focusRing: #60a5fa;
   --dokk-semantic-userBubble: #1e3a5f;
   --dokk-semantic-onUserBubble: #ffffff;
+  --dokk-semantic-userBubbleHighlight: #62758f;
   --dokk-semantic-assistantBubble: #171717;
   --dokk-semantic-onAssistantBubble: #ffffff;
   --dokk-semantic-codeSurface: #171717;
@@ -1382,10 +1618,13 @@
   --dokk-semantic-onCitationSurface: #e0e7ff;
   --dokk-semantic-statusSuccess: #14532d;
   --dokk-semantic-onStatusSuccess: #dcfce7;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #78350f;
   --dokk-semantic-onStatusWarn: #fef3c7;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #7f1d1d;
   --dokk-semantic-onStatusDanger: #fee2e2;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #1e3a8a;
   --dokk-semantic-onStatusInfo: #dbeafe;
 
@@ -1458,6 +1697,7 @@
   --dokk-semantic-onSurface: #ffffff;
   --dokk-semantic-onSurfaceSecondary: #d4d4d4;
   --dokk-semantic-onSurfaceMuted: #a3a3a3;
+  --dokk-semantic-onSurfaceTertiary: #7a7a7a;
   --dokk-semantic-accent: #60a5fa;
   --dokk-semantic-onAccent: #000000;
   --dokk-semantic-outline: #737373;
@@ -1465,6 +1705,7 @@
   --dokk-semantic-focusRing: #60a5fa;
   --dokk-semantic-userBubble: #1e3a5f;
   --dokk-semantic-onUserBubble: #ffffff;
+  --dokk-semantic-userBubbleHighlight: #62758f;
   --dokk-semantic-assistantBubble: #0a0a0a;
   --dokk-semantic-onAssistantBubble: #ffffff;
   --dokk-semantic-codeSurface: #0a0a0a;
@@ -1475,10 +1716,13 @@
   --dokk-semantic-onCitationSurface: #e0e7ff;
   --dokk-semantic-statusSuccess: #14532d;
   --dokk-semantic-onStatusSuccess: #dcfce7;
+  --dokk-semantic-statusSuccessPrimary: #22c55e;
   --dokk-semantic-statusWarn: #78350f;
   --dokk-semantic-onStatusWarn: #fef3c7;
+  --dokk-semantic-statusWarnPrimary: #f59e0b;
   --dokk-semantic-statusDanger: #7f1d1d;
   --dokk-semantic-onStatusDanger: #fee2e2;
+  --dokk-semantic-statusDangerPrimary: #f25a5a;
   --dokk-semantic-statusInfo: #1e3a8a;
   --dokk-semantic-onStatusInfo: #dbeafe;
 
