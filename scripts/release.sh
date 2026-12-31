@@ -9,8 +9,10 @@
 # shellcheck disable=SC2329,SC2317
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-# shellcheck source=/dev/null
-source "$HOME/.cargo/env" 2>/dev/null || true
+if [[ -f "$HOME/.cargo/env" ]]; then
+  # shellcheck source=/dev/null
+  source "$HOME/.cargo/env"
+fi
 
 skip_gate=0
 [[ "${1:-}" == "--skip-gate" ]] && skip_gate=1

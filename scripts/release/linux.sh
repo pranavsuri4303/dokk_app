@@ -2,8 +2,10 @@
 # Build Linux release artifacts (dokk-server + dokk-cli) for the current commit.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-# shellcheck source=/dev/null
-source "$HOME/.cargo/env" 2>/dev/null || true
+if [[ -f "$HOME/.cargo/env" ]]; then
+  # shellcheck source=/dev/null
+  source "$HOME/.cargo/env"
+fi
 
 version="$(python3 scripts/version.py current)"
 out="${OUT_DIR:-build/release/v$version}"
