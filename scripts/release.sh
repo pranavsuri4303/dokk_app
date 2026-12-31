@@ -23,7 +23,7 @@ t = pathlib.Path('Cargo.toml').read_text()
 print(re.search(r'\[workspace\.package\][^\[]*?version = \"([^\"]+)\"', t, re.S).group(1))
 ")"
 sha="$(git rev-parse --short HEAD)"
-out="build/release/v$version"
+out="$(pwd)/build/release/v$version"
 mkdir -p "$out/logs"
 
 if [[ -n "$(git status --porcelain)" ]]; then
@@ -77,9 +77,8 @@ build_web() {
 }
 
 build_swift() {
-  cd apple
-  swift build -c release
-  swift test   # host tests gate the Swift artifacts too
+  # Subshell: cwd changes must not leak into the job wrapper's status writes.
+  ( cd apple && swift build -c release && swift test )
 }
 
 build_ffi() {
