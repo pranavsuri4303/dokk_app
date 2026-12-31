@@ -221,17 +221,18 @@ install_file "$REPO_ROOT/deploy/dokk-server.service" /etc/systemd/system/dokk-se
 install_file "$REPO_ROOT/deploy/dokk-backup.service" /etc/systemd/system/dokk-backup.service 0644 root:root
 install_file "$REPO_ROOT/deploy/dokk-backup.timer" /etc/systemd/system/dokk-backup.timer 0644 root:root
 install_file "$REPO_ROOT/scripts/deploy/dokk-deploy.sh" /usr/local/sbin/dokk-deploy 0755 root:root
+install_file "$REPO_ROOT/scripts/deploy/dokk-deploy-web.sh" /usr/local/sbin/dokk-deploy-web 0755 root:root
 install_file "$REPO_ROOT/deploy/dokk-backup.sh" /usr/local/sbin/dokk-backup 0755 root:root
 
-# 6. sudoers entry limited to the deploy helper
+# 6. sudoers entry limited to the deploy helpers
 if [ "$dry_run" -eq 1 ]; then
   info "[dry-run] would write /etc/sudoers.d/dokk-deploy (0440) and validate with visudo -cf"
 else
   install -d -m 0750 /etc/sudoers.d
   umask 022
   cat > /etc/sudoers.d/dokk-deploy <<'EOF'
-# Dokk: allow dokk-deploy to run the root deploy helper only (no shell).
-dokk-deploy ALL=(root) NOPASSWD: /usr/local/sbin/dokk-deploy
+# Dokk: allow dokk-deploy to run the root deploy helpers only (no shell).
+dokk-deploy ALL=(root) NOPASSWD: /usr/local/sbin/dokk-deploy, /usr/local/sbin/dokk-deploy-web
 EOF
   chmod 0440 /etc/sudoers.d/dokk-deploy
   visudo -cf /etc/sudoers.d/dokk-deploy

@@ -114,7 +114,7 @@ swift-fmt: ## Format Swift sources in place (generated code excluded)
 	./scripts/swift-lint.sh --fix
 
 shell-check: ## shellcheck all shell scripts
-	shellcheck scripts/*.sh
+	shellcheck scripts/*.sh scripts/deploy/*.sh
 
 ci-lint: ## actionlint the CI workflows and self-test path/runner classification
 	actionlint .github/workflows/*.yml

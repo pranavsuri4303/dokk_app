@@ -19,7 +19,7 @@ compatible as that set (the HTTP contract is the compatibility boundary).
 | Version source | `[workspace.package] version` in root `Cargo.toml`; `scripts/version.py` mirrors it to `web/package.json` (+ lock) and the Apple projects. Never edit one of those by hand. |
 | Stable tag | annotated (preferably signed, `git tag -s`) `vMAJOR.MINOR.PATCH` on the `chore(release): vX.Y.Z` commit on `main`. Never moved or deleted once pushed. |
 | Prerelease tag | `vX.Y.Z-rc.N` / `-beta.N` / `-alpha.N` (any tag containing `-`): built and published as a GitHub prerelease, never deployed. |
-| Deploy to production | stable tags only, via the `deploy-server` job behind the GitHub `production` environment. |
+| Deploy to production | stable tags only, via the `deploy-server` and `deploy-web` jobs behind the GitHub `production` environment. |
 | Tag creation | `make release-tag` (`scripts/release/tag.sh`): clean tree, on `main`, `HEAD == origin/main`, tag == version sources + changelog section with a section present, never reuses an existing local/remote tag. |
 | Traceability | `manifest.json` records `version`, `git_sha`, `built_at`, gate, per-job status and the full asset list; `SHA256SUMS` covers every other asset in the release. |
 
@@ -76,7 +76,9 @@ until then a single `vX.Y.Z` tag is the rule.
 
 Pushing an annotated, SSH-signed `v*` tag on `main` runs `.github/workflows/release.yml` only:
 verify the tag, reuse `ci.yml` with every job forced on, build Linux server/CLI and
-the web bundle, publish the GitHub release, then deploy the server on a stable tag.
+the web bundle, publish the GitHub release, then deploy the server and the web UI
+on a stable tag. The web job records the tailnet UI URL and
+`/dokk-version.json` on the GitHub release.
 Linux jobs prefer the self-hosted `dokk` runner and fall back to GitHub-hosted.
 macOS artifacts build in the tag workflow only when a self-hosted Mac runner is
 online; otherwise those jobs skip and the Mac remains the local fallback.
@@ -92,7 +94,7 @@ Release order:
 6. The tag workflow verifies the SSH signature and versions, builds, publishes, and deploys a stable tag. A tag containing `-` publishes and does not deploy.
 7. Never move, delete, or reuse a published tag. Bump the version instead.
 
-The operator approves the version bump, the tag, and the production deploy. An agent does not tag or deploy on its own. Ruleset `Release tags (v*)` restricts create, update, and delete of `v*` tags. `deploy-server` uses the GitHub `production` environment.
+The operator approves the version bump, the tag, and the production deploy. An agent does not tag or deploy on its own. Ruleset `Release tags (v*)` restricts create, update, and delete of `v*` tags. `deploy-server` and `deploy-web` use the GitHub `production` environment. The first web deploy also needs Caddy on `127.0.0.1:8081` and `tailscale serve :8443` pointed at Caddy.
 
 The Mac is for local gates, Apple and FFI builds, and incident fallback. It does not run production deploy or `dokk-deploy`, build the official Linux tarballs, run CI database jobs, or host `release.yml`. A Mac `make release-publish` does not replace the tag workflow's Linux and web assets, manifest, or checksums. Do not tag from a dirty tree, from a branch other than `main`, or while `HEAD` is not `origin/main`. Local `make check`, `make ffi`, `make app`, `make ios-sim`, and `make release` stay on the Mac until a Mac runner exists.
 
@@ -130,9 +132,9 @@ rocket-server (`scripts/release/linux.sh` / `scripts/release/web.sh` build the
 same inputs) because cross-compiling the Rust server from macOS is not wired.
 
 The tag workflow is idempotent: if a release already exists it uploads the
-CI-built assets with `--clobber` instead of failing; `deploy-server` runs on
-stable tags on the self-hosted `dokk-deploy` runner. Web SPA publish is still
-not part of that job (`:8443/` remains API-only until Caddy serves the bundle).
+CI-built assets with `--clobber` instead of failing; `deploy-server` and
+`deploy-web` run on stable tags on the self-hosted `dokk-deploy` runner.
+`:8443/` stays API-only until Caddy serves the deployed bundle.
 
 Release management rules: SemVer 0.x, minor bump per milestone/wave, patch for
 fixes; annotated tags only on `main`; never move a published tag; a release is
@@ -225,17 +227,22 @@ Pushing a `v*` tag runs, in order:
    CI-built files win on clashes), regenerates `manifest.json` + `SHA256SUMS`
    over the complete asset set, uploads them with `--clobber`, and marks `-`
    tags as prereleases.
-4. **deploy-server** (self-hosted `dokk-deploy` runner, stable tags only):
+4. **deploy-server** then **deploy-web** (self-hosted `dokk-deploy` runner, stable tags only):
    `environment: production`, serialized by the job-level
    `concurrency: deploy-production` group; it downloads the Linux server
    tarball, verifies its SHA-256 against `SHA256SUMS`, runs the narrow-sudo
    `/usr/local/sbin/dokk-deploy` (backup → atomic swap → restart → health with
-   automatic rollback), then re-checks `/health` and the unit.
+   automatic rollback), then re-checks `/health` and the unit. `deploy-web`
+   verifies the web tarball, flips `/srv/dokk/web/current`, and records
+   `https://rocket-server.falcon-lydian.ts.net:8443/` plus
+   `/dokk-version.json` on the release. The UI is reachable on that tailnet
+   URL only after Caddy is serving `/srv/dokk/web/current` and `:8443` points
+   at Caddy. `https://dokk.pranav-suri.com` stays the deferred public URL.
 
-Least privilege: the workflow token is read-only by default; only `publish`
-gets `contents: write`; `deploy-server` relies on a single NOPASSWD entry for
-`/usr/local/sbin/dokk-deploy`; no secrets live in workflow files (host env is
-seeded from 1Password).
+Least privilege: the workflow token is read-only by default; `publish` and
+`deploy-web` get `contents: write`; deploy jobs rely on NOPASSWD entries for
+`/usr/local/sbin/dokk-deploy` and `/usr/local/sbin/dokk-deploy-web`; no secrets
+live in workflow files (host env is seeded from 1Password).
 
 Repository controls to keep configured (GitHub settings, not code):
 

@@ -4,9 +4,9 @@ on:
   push:
     tags: ['v*']
 
-# Least privilege: only the publish job may write repository content (the
-# GitHub release). Everything else runs read-only; deploy-server uses the
-# narrow sudoers rule for /usr/local/sbin/dokk-deploy only.
+# Least privilege: publish and deploy-web may write repository content (the
+# GitHub release). Everything else runs read-only. Deploy jobs use the narrow
+# sudoers rules for /usr/local/sbin/dokk-deploy and dokk-deploy-web.
 # Checks reuse ci.yml (force_all). Linux jobs prefer the self-hosted dokk
 # runner and fall back to ubuntu-latest. macOS artifacts build only when a
 # self-hosted Mac runner is online; otherwise those jobs skip cleanly.
@@ -293,11 +293,11 @@ jobs:
   # R3: deploy the published server artifact to production over the tailnet.
   # Stable tags only (no prerelease `-`), and only real tag pushes — a manual
   # workflow_dispatch dry-run never reaches this job. The self-hosted runner is
-  # registered on rocket-server as the `dokk-deploy` user, which holds a narrow
-  # NOPASSWD sudoers rule for /usr/local/sbin/dokk-deploy only (see
-  # scripts/provision-linux-host.sh). The helper verifies the checksum, backs up,
+  # registered on rocket-server as the `dokk-deploy` user, which holds narrow
+  # NOPASSWD sudoers rules for /usr/local/sbin/dokk-deploy and
+  # /usr/local/sbin/dokk-deploy-web (see scripts/provision-linux-host.sh).
+  # The server helper verifies the checksum, backs up,
   # swaps /opt/dokk/current, restarts, health-checks, and auto-rolls back.
-  # Web SPA publish is not in this job yet: :8443 still proxies the API only.
   deploy-server:
     name: Deploy server to production (tailnet)
     needs: publish
@@ -338,3 +338,69 @@ jobs:
           grep -q '"status":"ok"' <<< "$health"
           systemctl is-active --quiet dokk-server
           echo "deploy-server: health ok, dokk-server active"
+
+  # Stable tags publish the web bundle after the server deploy. The job records
+  # the tailnet URL on the GitHub release. It does not install Caddy or move
+  # tailscale serve; those stay host settings.
+  deploy-web:
+    name: Deploy web UI (tailnet)
+    needs: [publish, deploy-server]
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    runs-on: [self-hosted, linux, dokk-deploy]
+    environment: production
+    permissions:
+      contents: write
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Download web artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: web-artifacts
+          path: dist
+
+      - name: Download published checksums
+        uses: actions/download-artifact@v4
+        with:
+          name: release-checksums
+          path: dist
+
+      - name: Verify checksum and deploy web bundle
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          name="dokk-web-${version}.tar.gz"
+          tarball="dist/${name}"
+          sha="$(awk -v n="$name" '$2 == n { print $1 }' dist/SHA256SUMS)"
+          [ -n "$sha" ] || { echo "deploy-web: no checksum for $name" >&2; exit 1; }
+          echo "deploy-web: deploying $name (git $GITHUB_SHA)"
+          sudo /usr/local/sbin/dokk-deploy-web "$tarball" "$sha" --version "$GITHUB_SHA" --release "$GITHUB_REF_NAME"
+
+      - name: Record versioned web URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ui="https://rocket-server.falcon-lydian.ts.net:8443/"
+          version_url="https://rocket-server.falcon-lydian.ts.net:8443/dokk-version.json"
+          body="$(curl -fsS "$version_url")"
+          printf '%s' "$body" | grep -q "\"version\":\"$GITHUB_REF_NAME\""
+          curl -fsS "$ui" | grep -qi '<html'
+          notes="$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)"
+          base="${notes%%$'\n## Web UI'*}"
+          {
+            printf '%s\n' "$base"
+            printf '\n## Web UI\n\n'
+            printf -- '- %s serves %s\n' "$ui" "$GITHUB_REF_NAME"
+            printf -- '- Version record: %s\n' "$version_url"
+          } > release-notes-web.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file release-notes-web.md
+          {
+            echo "### Web UI"
+            echo
+            echo "- $ui"
+            echo "- $version_url"
+          } >> "$GITHUB_STEP_SUMMARY"
+

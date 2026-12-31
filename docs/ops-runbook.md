@@ -19,15 +19,18 @@ production step needs the operator's explicit OK.
   CI loads its DB/JWT from 1Password (`OP_SERVICE_ACCOUNT_TOKEN` secret).
 - Deploy service account is live: Linux user `dokk-deploy` runs runner
   `dokk-deploy` (label `dokk-deploy`), whose only sudo rule is
-  `NOPASSWD: /usr/local/sbin/dokk-deploy`. The existing CI runner stays on
-  `gha-dokk` (labels `self-hosted, linux, dokk`).
+  `NOPASSWD: /usr/local/sbin/dokk-deploy`. After provision is re-run from this
+  branch, sudoers also allows `/usr/local/sbin/dokk-deploy-web`. The existing CI
+  runner stays on `gha-dokk` (labels `self-hosted, linux, dokk`).
 - GitHub's plan rejected required-reviewer protection on the `production`
   environment ("billing plan does not support"), so stable-tag deploys are not
   GitHub-gated yet; tag protection + operator-controlled releases are the gate.
-- Remaining R4-tailnet piece: publish the web SPA (Caddy on loopback + static
-  `/srv/dokk/web/current` + proxy `/api /auth /ws` to `:18080`), then point
-  `:8443` at Caddy. Today `:8443/` returns 404 (API-only); Apple/CLI clients
-  work against the API.
+- Remaining R4-tailnet piece: the release workflow can publish the web bundle
+  on an approved stable tag, but the host still needs Caddy on
+  `127.0.0.1:8081` serving `/srv/dokk/web/current` and proxying `/api`, `/auth`,
+  `/health`, and `/ws` to `:18080`, then `tailscale serve :8443` pointed at
+  Caddy. Today `:8443/` returns 404 (API-only); Apple/CLI clients work against
+  the API. Public `dokk.pranav-suri.com` stays deferred.
 - First admin: the fresh `dokk` database has no users; sign up once in the app.
   Later signups stay open (default role `user`) until an admin disables signup.
   Migration `0011` reopens a persisted `ui.enable_signup=false` from the old
@@ -49,7 +52,9 @@ tailnet via `tailscale serve` (see [`deploy/tailscale-serve.md`](../../deploy/ta
 | Piece | What happens |
 |---|---|
 | `deploy-server` job | `.github/workflows/release.yml`; stable tags only, `environment: production` (operator reviewer), runner `[self-hosted, linux, dokk-deploy]` |
+| `deploy-web` job | same workflow and runner; flips `/srv/dokk/web/current` and records `https://rocket-server.falcon-lydian.ts.net:8443/` plus `/dokk-version.json` on the GitHub release |
 | `dokk-deploy` helper | `/usr/local/sbin/dokk-deploy` — verifies SHA-256 → pre-deploy `pg_dump` → stage `/opt/dokk/releases/<id>` → atomic `/opt/dokk/current` swap → `systemctl restart dokk-server` → poll `/health` → auto-rollback on failure → prune to 5 releases → log `/var/log/dokk/deploy.log` |
+| `dokk-deploy-web` helper | `/usr/local/sbin/dokk-deploy-web` — verifies SHA-256, stages `/srv/dokk/web/releases/<id>`, writes `dokk-version.json`, atomic `/srv/dokk/web/current` swap, keep 5 |
 | Provisioning | `sudo scripts/provision-linux-host.sh` (idempotent): users/dirs/Postgres/systemd/sudoers/logrotate/env — one-time operator step |
 | Secrets | `sudo scripts/bootstrap-secrets.sh` — generates (or seeds via `DOKK_ENV_SEED_FILE`) JWT, DB password and `DOKK_ENCRYPTION_KEY` (AES-256-GCM key for per-user provider API keys at rest), writes `/etc/dokk/dokk.env` (0600; dir `/etc/dokk` 0711 so the DynamicUser server can stat it), mirrors to 1Password when `op` is signed in; never echoes values (R9). Per-user provider keys live encrypted in the `connections` table (see [`providers.md`](providers.md)); never set a global provider key unless you want an env fallback. |
 

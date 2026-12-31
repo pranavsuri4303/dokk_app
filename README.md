@@ -51,7 +51,7 @@ The running instance is tailnet-only right now. Join the `falcon-lydian` tailnet
 | API base (Apple, CLI, clients) | [`https://rocket-server.falcon-lydian.ts.net:8443`](https://rocket-server.falcon-lydian.ts.net:8443) |
 | Public hostname (deferred) | [`https://dokk.pranav-suri.com`](https://dokk.pranav-suri.com) |
 
-`GET /` on `:8443` is still API-only until the web SPA is published behind that port.
+`GET /` on `:8443` stays API-only until an approved stable tag deploys the web bundle and the host points that port at Caddy.
 Ops detail: [`docs/ops-runbook.md`](docs/ops-runbook.md). CI/CD runners and caches: [`docs/ci.md`](docs/ci.md).
 
 ## Quickstart — run the server locally

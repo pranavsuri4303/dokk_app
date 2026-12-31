@@ -1,6 +1,6 @@
 # CI and CD
 
-GitHub Actions owns checks, tag builds, publish, and server deploy. The Mac is a
+GitHub Actions owns checks, tag builds, publish, and production deploy. The Mac is a
 local fallback for incidents and for Apple artifacts when no macOS runner is
 online.
 
@@ -17,7 +17,7 @@ prefer the user's machine when it is available.
 | CI Postgres on hosted fallback | `ubuntu-latest` + ephemeral `pgvector/pgvector:pg16` | Hosted runners cannot reach the tailnet CI databases. The job generates a disposable password, masks it, and never prints the URL. |
 | Apple CI (`swift-lint`, gallery build) | `[self-hosted, macOS]` (or `macos`) when online | These builds need macOS. If no Mac runner is online, the Apple job is skipped and a notice job succeeds. |
 | Release macOS server/CLI (and FFI when Xcode is present) | same Mac runner when online | Skips cleanly otherwise; publish still ships Linux and web artifacts. |
-| `deploy-server` | `[self-hosted, linux, dokk-deploy]` | Narrow sudoers helper on the production host. This job queues on that runner; it does not fall back to GitHub-hosted. |
+| `deploy-server`, `deploy-web` | `[self-hosted, linux, dokk-deploy]` | Narrow sudoers helpers on the production host. These jobs queue on that runner; they do not fall back to GitHub-hosted. |
 
 If the runner probe cannot list runners (HTTP error or missing token), Linux
 jobs stay on the self-hosted `dokk` labels rather than guessing hosted.
@@ -87,7 +87,7 @@ lockfile.
 | Scope | Used for |
 |---|---|
 | `contents: read` | checkout, CI, release verify/build |
-| `contents: write` | publish job only (GitHub Release assets) |
+| `contents: write` | publish job (GitHub Release assets) and `deploy-web` (versioned UI URL on the release notes) |
 | Actions secrets `OP_SERVICE_ACCOUNT_TOKEN`, `RELEASE_OP_SERVICE_ACCOUNT_TOKEN` | The only GitHub secrets. CI reads vault `Dokk` item `rocket-server-ci-runner` through the CI service account. Release reads vault `Dokk-Release` through the `dokk-release` service account. Values are never printed. |
-| `production` environment | `deploy-server` |
+| `production` environment | `deploy-server`, `deploy-web` |
 | List self-hosted runners | Probe job. `GITHUB_TOKEN` may receive HTTP 403; the probe then keeps the self-hosted Linux labels. A token with repository Administration read would make online/offline fallback accurate. |
