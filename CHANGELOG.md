@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
 ### Added
 - Path-classified GitHub Actions CI, lockfile cargo/npm/Playwright caches, and tag-driven release gates reused from `ci.yml`
 - Runner probe that prefers the online self-hosted Linux machine, falls back to GitHub-hosted, and skips macOS jobs when no Mac runner is online
