@@ -17,7 +17,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 2px var(--dokk-spacing-sm);
+    padding: var(--dokk-component-badge-padding-y)
+      var(--dokk-component-badge-padding-x);
     border-radius: var(--dokk-radius-pill);
     font-size: var(--dokk-font-size-caption);
     font-weight: var(--dokk-font-weight-medium);
@@ -31,19 +32,19 @@
     color: var(--dokk-semantic-onSurface);
   }
   .dokk-badge[data-variant='success'] {
-    background: var(--dokk-color-success-900);
-    color: var(--dokk-color-success-100);
+    background: var(--dokk-semantic-statusSuccess);
+    color: var(--dokk-semantic-onStatusSuccess);
   }
   .dokk-badge[data-variant='warning'] {
-    background: var(--dokk-color-warning-900);
-    color: var(--dokk-color-warning-100);
+    background: var(--dokk-semantic-statusWarn);
+    color: var(--dokk-semantic-onStatusWarn);
   }
   .dokk-badge[data-variant='danger'] {
-    background: var(--dokk-color-danger-900);
-    color: var(--dokk-color-danger-100);
+    background: var(--dokk-semantic-statusDanger);
+    color: var(--dokk-semantic-onStatusDanger);
   }
   .dokk-badge[data-variant='info'] {
-    background: var(--dokk-color-info-900);
-    color: var(--dokk-color-info-100);
+    background: var(--dokk-semantic-statusInfo);
+    color: var(--dokk-semantic-onStatusInfo);
   }
 </style>

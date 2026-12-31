@@ -77,7 +77,7 @@
     width: 10px;
     height: 10px;
     border-radius: var(--dokk-radius-pill);
-    background: var(--dokk-color-success-400);
-    border: 2px solid var(--dokk-semantic-surface);
+    background: var(--dokk-semantic-onStatusSuccess);
+    border: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surface);
   }
 </style>

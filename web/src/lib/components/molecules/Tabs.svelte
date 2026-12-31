@@ -53,6 +53,16 @@
     cursor: pointer;
   }
 
+  :global(.dokk-tabs__trigger:focus-visible) {
+    outline: 2px solid var(--dokk-semantic-focusRing);
+    outline-offset: 2px;
+  }
+
+  :global(.dokk-tabs__trigger:disabled) {
+    opacity: var(--dokk-opacity-disabled);
+    cursor: not-allowed;
+  }
+
   :global(.dokk-tabs__trigger[data-state='active']) {
     background: var(--dokk-semantic-surfaceRaised);
     color: var(--dokk-semantic-onSurface);

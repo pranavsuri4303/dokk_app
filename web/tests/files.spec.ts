@@ -260,6 +260,30 @@ test('code viewer renders a source file with line numbers', async ({ page }) => 
   await expect(page.locator('.dokk-code__num').first()).toHaveText('1');
 });
 
+test('code viewer find, wrap, and copy', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await mockBaseApis(page);
+  mockWorkspaceApis(page);
+  await signIn(page);
+
+  await openPanel(page);
+  await page.getByRole('treeitem', { name: 'app.ts' }).click();
+
+  await page.getByLabel('Find in file').fill('answer');
+  await expect(page.locator('.dokk-code__mark')).toHaveText('answer');
+  await expect(page.locator('.dokk-code__find-count')).toHaveText('1/1');
+  await expect(page.locator('.dokk-code__line[data-find-active="true"]')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Toggle line wrap' }).click();
+  await expect(page.locator('.dokk-code')).toHaveAttribute('data-wrap', 'true');
+
+  await page.getByRole('button', { name: 'Copy file' }).click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  await expect
+    .poll(async () => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe('export const answer = 42;\nfunction main() {}');
+});
+
 test('image preview renders from a raw blob URL', async ({ page }) => {
   await mockBaseApis(page);
   mockWorkspaceApis(page);

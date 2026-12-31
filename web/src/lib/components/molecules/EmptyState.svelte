@@ -45,8 +45,18 @@
   }
 
   .dokk-empty-state__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     color: var(--dokk-semantic-onSurfaceMuted);
     margin-bottom: var(--dokk-spacing-sm);
+    width: var(--dokk-component-emptyState-icon-size);
+    height: var(--dokk-component-emptyState-icon-size);
+  }
+
+  .dokk-empty-state__icon :global(.dokk-icon) {
+    width: var(--dokk-component-emptyState-icon-size);
+    height: var(--dokk-component-emptyState-icon-size);
   }
 
   .dokk-empty-state__title {

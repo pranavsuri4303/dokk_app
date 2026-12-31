@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import Spinner from './Spinner.svelte';
   import type { DokkIconName } from '$lib/icons/catalog';
 
   let {
@@ -45,17 +46,7 @@
   {onclick}
 >
   {#if loading}
-    <svg class="dokk-icon-btn__spinner" viewBox="0 0 24 24" aria-hidden="true">
-      <circle
-        cx="12"
-        cy="12"
-        r="10"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.5"
-        stroke-dasharray="30 70"
-      />
-    </svg>
+    <Spinner size={size === 'lg' ? 'md' : 'sm'} />
   {:else}
     <Icon name={icon} size={iconSize} />
   {/if}
@@ -140,7 +131,7 @@
   }
 
   .dokk-icon-btn[data-variant='ghost'] {
-    background: transparent;
+    background: var(--dokk-comp-button-ghost-bg);
     color: var(--dokk-semantic-onSurfaceSecondary);
   }
   .dokk-icon-btn[data-variant='ghost']:hover:not(:disabled) {
@@ -171,20 +162,4 @@
     color: var(--dokk-semantic-onSurface);
   }
 
-  .dokk-icon-btn__spinner {
-    width: var(--dokk-iconSize-sm);
-    height: var(--dokk-iconSize-sm);
-    animation: dokk-icon-btn-spin 0.8s linear infinite;
-  }
-
-  .dokk-icon-btn[data-size='lg'] .dokk-icon-btn__spinner {
-    width: var(--dokk-iconSize-md);
-    height: var(--dokk-iconSize-md);
-  }
-
-  @keyframes dokk-icon-btn-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
 </style>

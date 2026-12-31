@@ -105,13 +105,19 @@
   }
 
   .dokk-textarea-wrap:focus-within {
-    border-color: var(--dokk-comp-input-focus-border);
+    border-color: var(--dokk-semantic-focusRing);
     box-shadow: 0 0 0 2px
-      color-mix(in srgb, var(--dokk-comp-input-focus-border) 25%, transparent);
+      color-mix(in srgb, var(--dokk-semantic-focusRing) 25%, transparent);
   }
 
   .dokk-textarea-wrap[data-invalid='true'] {
-    border-color: var(--dokk-color-danger-400);
+    border-color: var(--dokk-semantic-onStatusDanger);
+  }
+
+  .dokk-textarea-wrap[data-invalid='true']:focus-within {
+    border-color: var(--dokk-semantic-onStatusDanger);
+    box-shadow: 0 0 0 2px
+      color-mix(in srgb, var(--dokk-semantic-onStatusDanger) 25%, transparent);
   }
 
   .dokk-textarea-wrap[data-disabled='true'] {
@@ -171,6 +177,6 @@
   }
 
   .dokk-textarea-wrap[data-invalid='true'] .dokk-textarea__label {
-    color: var(--dokk-color-danger-400);
+    color: var(--dokk-semantic-onStatusDanger);
   }
 </style>

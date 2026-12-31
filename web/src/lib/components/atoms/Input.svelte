@@ -120,18 +120,19 @@
   }
 
   .dokk-input-wrap:focus-within {
-    border-color: var(--dokk-comp-input-focus-border);
+    border-color: var(--dokk-semantic-focusRing);
     box-shadow: 0 0 0 2px
-      color-mix(in srgb, var(--dokk-comp-input-focus-border) 25%, transparent);
+      color-mix(in srgb, var(--dokk-semantic-focusRing) 25%, transparent);
   }
 
   .dokk-input-wrap[data-invalid='true'] {
-    border-color: var(--dokk-color-danger-400);
+    border-color: var(--dokk-semantic-onStatusDanger);
   }
 
   .dokk-input-wrap[data-invalid='true']:focus-within {
+    border-color: var(--dokk-semantic-onStatusDanger);
     box-shadow: 0 0 0 2px
-      color-mix(in srgb, var(--dokk-color-danger-400) 25%, transparent);
+      color-mix(in srgb, var(--dokk-semantic-onStatusDanger) 25%, transparent);
   }
 
   .dokk-input-wrap[data-disabled='true'] {
@@ -195,6 +196,6 @@
   }
 
   .dokk-input-wrap[data-invalid='true'] .dokk-input__label {
-    color: var(--dokk-color-danger-400);
+    color: var(--dokk-semantic-onStatusDanger);
   }
 </style>

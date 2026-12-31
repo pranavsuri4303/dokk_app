@@ -34,10 +34,11 @@
 
   :global(.dokk-tooltip__content) {
     z-index: var(--dokk-zIndex-tooltip);
-    padding: var(--dokk-spacing-xs) var(--dokk-spacing-sm);
-    border-radius: var(--dokk-radius-sm);
-    background: var(--dokk-semantic-surfaceContainerHighest);
-    color: var(--dokk-semantic-onSurface);
+    padding: var(--dokk-component-tooltip-padding-y)
+      var(--dokk-component-tooltip-padding-x);
+    border-radius: var(--dokk-radius-md);
+    background: var(--dokk-comp-tooltip-bg);
+    color: var(--dokk-comp-tooltip-fg);
     font: var(--dokk-style-caption);
     box-shadow: var(--dokk-elevation-shadow-level2);
   }

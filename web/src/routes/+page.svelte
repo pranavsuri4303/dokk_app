@@ -2,13 +2,13 @@
   import AppShell from '$components/organisms/AppShell.svelte';
   import ChatView from '$components/organisms/ChatView.svelte';
   import SignInView from '$components/organisms/SignInView.svelte';
-  import ProvidersPanel from '$components/settings/ProvidersPanel.svelte';
+  import SettingsShell from '$components/settings/SettingsShell.svelte';
   import WorkspaceFilesPanel from '$components/files/WorkspaceFilesPanel.svelte';
   import { approvals } from '$stores/approvals.svelte';
   import { auth } from '$stores/auth.svelte';
   import { chat } from '$stores/chat.svelte';
   import { chatList } from '$stores/chatList.svelte';
-  import { connections } from '$stores/connections.svelte';
+  import { preferences } from '$stores/preferences.svelte';
   import { realtime } from '$stores/realtime.svelte';
   import { workspaceFiles } from '$stores/workspaceFiles.svelte';
   import { workspaceChanges } from '$stores/workspaceChanges.svelte';
@@ -56,7 +56,7 @@
     onretrychats={() => void chatList.load()}
     userName={auth.user?.name ?? ''}
     onsignout={() => auth.signOut()}
-    onsettings={() => connections.openPanel()}
+    onsettings={() => preferences.openSettings('appearance')}
   >
     <div class="dokk-files-layout">
       <ChatView
@@ -76,7 +76,7 @@
         onstop={() => chat.stop()}
         onretry={() => void chat.retryOpen()}
         onretrymodels={() => void chat.loadModels()}
-        onopenproviders={() => connections.openPanel()}
+        onopenproviders={() => preferences.openSettings('providers')}
         approvals={approvals.pending}
         decidingApprovalId={approvals.decidingId}
         onapprove={(id) => void approvals.decide(id, 'allowed-once')}
@@ -89,7 +89,7 @@
         <WorkspaceFilesPanel />
       {/if}
     </div>
-    <ProvidersPanel />
+    <SettingsShell />
   </AppShell>
 {:else}
   <SignInView

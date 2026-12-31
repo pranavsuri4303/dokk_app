@@ -40,4 +40,9 @@
     opacity: var(--dokk-opacity-disabled);
     cursor: not-allowed;
   }
+
+  :global(.dokk-toggle:focus-visible) {
+    outline: 2px solid var(--dokk-semantic-focusRing);
+    outline-offset: 2px;
+  }
 </style>

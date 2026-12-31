@@ -90,4 +90,9 @@
   .dokk-slider[data-disabled='true'] :global(.dokk-slider__thumb) {
     cursor: not-allowed;
   }
+
+  .dokk-slider :global(.dokk-slider__thumb:focus-visible) {
+    outline: 2px solid var(--dokk-semantic-focusRing);
+    outline-offset: 2px;
+  }
 </style>

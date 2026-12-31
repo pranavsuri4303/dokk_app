@@ -45,8 +45,10 @@
     return found;
   });
 
+  const activeMatchLine = $derived(matches[activeMatch]);
+
   $effect(() => {
-    const index = matches[activeMatch] ?? matches[0];
+    const index = activeMatchLine ?? matches[0];
     if (index === undefined) return;
     const el = codeEl?.querySelector(`[data-line="${startLine + index}"]`);
     el?.scrollIntoView({ block: 'center' });
@@ -161,10 +163,15 @@
         data-line={startLine + index}
         data-diff={diffClass(line) || undefined}
         data-highlight={highlightLine !== null && highlightLine === startLine + index}
+        data-find-active={findQueryLower !== '' &&
+        activeMatchLine !== undefined &&
+        activeMatchLine === index
+          ? true
+          : undefined}
       >
         <span class="dokk-code__num" aria-hidden="true">{startLine + index}</span>
         <span class="dokk-code__text">
-          {#each lineParts(line) as part}
+          {#each lineParts(line) as part, partIndex (partIndex)}
             {#if part.match}
               <mark class="dokk-code__mark">{part.text}</mark>
             {:else}
@@ -201,6 +208,8 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+    overflow: hidden;
+    border-radius: var(--dokk-radius-lg);
     font: var(--dokk-style-code);
     color: var(--dokk-semantic-onCodeSurface);
     background: var(--dokk-semantic-codeSurface);
@@ -212,7 +221,8 @@
     justify-content: space-between;
     gap: var(--dokk-spacing-sm);
     padding: var(--dokk-spacing-xs) var(--dokk-spacing-sm);
-    border-bottom: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surfaceContainerHigh);
+    border-bottom: var(--dokk-borderWidth-hairline) solid var(--dokk-semantic-surfaceContainerHigh);
+    background: var(--dokk-semantic-codeSurface);
   }
 
   .dokk-code__find,
@@ -229,6 +239,7 @@
   .dokk-code__find-count {
     min-width: 3ch;
     font: var(--dokk-style-caption);
+    font-variant-numeric: tabular-nums;
     color: var(--dokk-semantic-onSurfaceMuted);
   }
 
@@ -236,43 +247,58 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: var(--dokk-spacing-sm) 0;
+    padding: var(--dokk-spacing-xs) 0 var(--dokk-spacing-sm);
   }
 
   .dokk-code__line {
     display: flex;
-    padding: 0 var(--dokk-spacing-sm);
+    min-height: var(--dokk-lineHeight-code);
     line-height: var(--dokk-lineHeight-code);
   }
 
   .dokk-code__line[data-diff='add'] {
-    background: color-mix(in srgb, var(--dokk-color-success-400) 14%, transparent);
+    background: var(--dokk-comp-code-diff-add-bg);
   }
 
   .dokk-code__line[data-diff='del'] {
-    background: color-mix(in srgb, var(--dokk-color-danger-400) 14%, transparent);
+    background: var(--dokk-comp-code-diff-del-bg);
   }
 
   .dokk-code__line[data-diff='meta'] {
     color: var(--dokk-semantic-onSurfaceMuted);
+    font-style: italic;
   }
 
   .dokk-code__line[data-highlight='true'] {
+    box-shadow: inset 3px 0 0 var(--dokk-semantic-accent);
     background: var(--dokk-comp-sidebar-item-active-bg);
+  }
+
+  .dokk-code__line[data-find-active='true'] {
+    box-shadow: inset 0 0 0 1px var(--dokk-comp-code-find-mark-fg);
+  }
+
+  .dokk-code__line[data-highlight='true'][data-find-active='true'] {
+    box-shadow:
+      inset 3px 0 0 var(--dokk-semantic-accent),
+      inset 0 0 0 1px var(--dokk-comp-code-find-mark-fg);
   }
 
   .dokk-code__num {
     flex-shrink: 0;
-    width: 4ch;
-    padding-right: var(--dokk-spacing-md);
+    width: var(--dokk-component-codeViewer-line-number-width);
+    padding: 0 var(--dokk-spacing-sm);
     text-align: right;
+    font-variant-numeric: tabular-nums;
     color: var(--dokk-semantic-onSurfaceMuted);
     user-select: none;
+    border-right: var(--dokk-borderWidth-hairline) solid var(--dokk-semantic-surfaceContainerHigh);
   }
 
   .dokk-code__text {
     flex: 1;
     min-width: 0;
+    padding: 0 var(--dokk-spacing-sm);
     white-space: pre;
   }
 
@@ -282,9 +308,16 @@
   }
 
   .dokk-code__mark {
-    background: var(--dokk-color-warning-400);
-    color: var(--dokk-semantic-onSurface);
+    margin: 0;
+    padding: 0 1px;
+    background: var(--dokk-comp-code-find-mark-bg);
+    color: var(--dokk-comp-code-find-mark-fg);
     border-radius: var(--dokk-radius-sm);
+  }
+
+  .dokk-code__line[data-find-active='true'] .dokk-code__mark {
+    outline: 1px solid var(--dokk-comp-code-find-mark-fg);
+    outline-offset: 0;
   }
 
   .dokk-code__empty {
@@ -298,7 +331,7 @@
     align-items: center;
     justify-content: center;
     padding: var(--dokk-spacing-sm);
-    border-top: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surfaceContainerHigh);
+    border-top: var(--dokk-borderWidth-hairline) solid var(--dokk-semantic-surfaceContainerHigh);
   }
 
   .dokk-code__more-btn {

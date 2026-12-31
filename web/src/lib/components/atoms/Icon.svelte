@@ -71,13 +71,13 @@
     color: var(--dokk-semantic-accent);
   }
   .dokk-icon[data-tone='danger'] {
-    color: var(--dokk-color-danger-400);
+    color: var(--dokk-semantic-onStatusDanger);
   }
   .dokk-icon[data-tone='success'] {
-    color: var(--dokk-color-success-400);
+    color: var(--dokk-semantic-onStatusSuccess);
   }
   .dokk-icon[data-tone='warning'] {
-    color: var(--dokk-color-warning-400);
+    color: var(--dokk-semantic-onStatusWarn);
   }
 
   .dokk-icon[data-size='sm'] {

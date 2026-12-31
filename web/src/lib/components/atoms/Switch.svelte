@@ -50,32 +50,41 @@
 
   .dokk-switch :global(.dokk-switch__control) {
     position: relative;
-    width: 32px;
-    height: 18px;
+    width: var(--dokk-component-switch-width);
+    height: var(--dokk-component-switch-height);
     padding: 0;
     border: none;
     border-radius: var(--dokk-radius-pill);
-    background: var(--dokk-semantic-surfaceContainerHighest);
+    background: var(--dokk-comp-switch-track);
     cursor: pointer;
     transition: background-color var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard);
   }
 
+  .dokk-switch :global(.dokk-switch__control:focus-visible) {
+    outline: 2px solid var(--dokk-semantic-focusRing);
+    outline-offset: 2px;
+  }
+
   .dokk-switch :global(.dokk-switch__control[data-state='checked']) {
-    background: var(--dokk-semantic-accent);
+    background: var(--dokk-comp-switch-track-on);
   }
 
   .dokk-switch :global(.dokk-switch__thumb) {
     display: block;
-    width: 14px;
-    height: 14px;
+    width: var(--dokk-component-switch-thumb);
+    height: var(--dokk-component-switch-thumb);
     border-radius: var(--dokk-radius-pill);
-    background: var(--dokk-semantic-onSurface);
-    transform: translateX(2px);
+    background: var(--dokk-comp-switch-thumb);
+    transform: translateX(var(--dokk-spacing-xs));
     transition: transform var(--dokk-motion-duration-short) var(--dokk-motion-easing-standard);
   }
 
   .dokk-switch :global(.dokk-switch__control[data-state='checked'] .dokk-switch__thumb) {
-    transform: translateX(16px);
-    background: var(--dokk-semantic-onAccent);
+    transform: translateX(
+      calc(
+        var(--dokk-component-switch-width) - var(--dokk-component-switch-thumb) -
+          var(--dokk-spacing-xs)
+      )
+    );
   }
 </style>

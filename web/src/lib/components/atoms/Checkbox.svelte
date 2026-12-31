@@ -71,4 +71,9 @@
     background: var(--dokk-semantic-accent);
     border-color: var(--dokk-semantic-accent);
   }
+
+  .dokk-checkbox :global(.dokk-checkbox__control:focus-visible) {
+    outline: 2px solid var(--dokk-semantic-focusRing);
+    outline-offset: 2px;
+  }
 </style>

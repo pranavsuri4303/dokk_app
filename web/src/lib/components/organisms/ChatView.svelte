@@ -8,6 +8,7 @@
   import Composer from '../molecules/Composer.svelte';
   import EmptyState from '../molecules/EmptyState.svelte';
   import Markdown from '../molecules/Markdown.svelte';
+  import ModelPicker from '../molecules/ModelPicker.svelte';
   import Select from '../molecules/Select.svelte';
   import FilePathText from '../files/FilePathText.svelte';
   import { parseFileTokens } from '$lib/files/kind';
@@ -98,13 +99,6 @@
     return parseFileTokens(text).some((segment) => segment.type === 'link');
   }
 
-  const modelOptions = $derived(
-    models.map((model) => ({
-      value: model.id,
-      label: model.name || model.id
-    }))
-  );
-
   const modeOptions = [
     { value: 'supervised', label: 'Supervised' },
     { value: 'auto-accept-edits', label: 'Auto-accept edits' },
@@ -137,9 +131,9 @@
             <Button variant="ghost" size="sm" onclick={onretrymodels}>Refresh</Button>
           {/if}
         {:else}
-          <Select
+          <ModelPicker
             value={selectedModelId}
-            options={modelOptions}
+            {models}
             placeholder="Model"
             disabled={streaming}
             ariaLabel="Model"

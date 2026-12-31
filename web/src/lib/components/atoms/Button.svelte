@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Spinner from './Spinner.svelte';
+
   let {
     variant = 'primary',
     size = 'sm',
@@ -27,12 +29,11 @@
   data-full-width={fullWidth}
   {type}
   disabled={disabled || loading}
+  aria-busy={loading}
   {onclick}
 >
   {#if loading}
-    <svg class="dokk-btn__spinner" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="30 70" />
-    </svg>
+    <Spinner size="sm" />
   {/if}
   <span class="dokk-btn__content">
     {@render children?.()}
@@ -126,7 +127,7 @@
 
   /* ghost */
   .dokk-btn[data-variant='ghost'] {
-    background: transparent;
+    background: var(--dokk-comp-button-ghost-bg);
     color: var(--dokk-comp-button-ghost-fg);
   }
   .dokk-btn[data-variant='ghost']:hover:not(:disabled) {
@@ -151,23 +152,10 @@
     background: var(--dokk-comp-button-destructive-active-bg);
   }
 
-  /* spinner */
-  .dokk-btn__spinner {
-    width: var(--dokk-iconSize-md);
-    height: var(--dokk-iconSize-md);
-    animation: btn-spin 0.8s linear infinite;
-    flex-shrink: 0;
-  }
-
   .dokk-btn__content {
     display: inline-flex;
     align-items: center;
     gap: var(--dokk-spacing-sm);
   }
 
-  @keyframes btn-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
 </style>

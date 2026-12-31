@@ -80,15 +80,27 @@
     top: 50%;
     left: 50%;
     z-index: var(--dokk-zIndex-modal);
-    width: min(420px, calc(100vw - 32px));
+    width: min(
+      var(--dokk-component-dialog-max-width),
+      calc(100vw - var(--dokk-spacing-xxl))
+    );
     transform: translate(-50%, -50%);
-    padding: var(--dokk-spacing-lg);
-    border-radius: var(--dokk-radius-lg);
-    border: var(--dokk-borderWidth-thin) solid
-      var(--dokk-semantic-surfaceContainerHigh);
-    background: var(--dokk-semantic-surfaceRaised);
+    padding: var(--dokk-component-dialog-padding);
+    border-radius: var(--dokk-radius-xl);
+    border: var(--dokk-borderWidth-hairline) solid var(--dokk-comp-dialog-border);
+    background: var(--dokk-comp-dialog-bg);
     color: var(--dokk-semantic-onSurface);
     box-shadow: var(--dokk-elevation-shadow-level3);
+  }
+
+  :global(.dokk-dialog__content:focus-visible) {
+    outline: 2px solid var(--dokk-semantic-focusRing);
+    outline-offset: 2px;
+  }
+
+  :global(.dokk-dialog__trigger:focus-visible) {
+    outline: 2px solid var(--dokk-semantic-focusRing);
+    outline-offset: 2px;
   }
 
   .dokk-dialog__header {

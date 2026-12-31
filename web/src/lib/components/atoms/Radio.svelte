@@ -69,6 +69,11 @@
     border-color: var(--dokk-semantic-accent);
   }
 
+  .dokk-radio :global(.dokk-radio__control:focus-visible) {
+    outline: 2px solid var(--dokk-semantic-focusRing);
+    outline-offset: 2px;
+  }
+
   .dokk-radio__dot {
     width: var(--dokk-spacing-sm);
     height: var(--dokk-spacing-sm);

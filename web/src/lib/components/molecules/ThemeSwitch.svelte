@@ -39,6 +39,16 @@
     cursor: pointer;
   }
 
+  .dokk-theme-switch__option:focus-visible {
+    outline: 2px solid var(--dokk-semantic-focusRing);
+    outline-offset: 2px;
+  }
+
+  .dokk-theme-switch__option:disabled {
+    opacity: var(--dokk-opacity-disabled);
+    cursor: not-allowed;
+  }
+
   .dokk-theme-switch__option:hover {
     background: var(--dokk-semantic-surfaceContainerHigh);
     color: var(--dokk-semantic-onSurface);

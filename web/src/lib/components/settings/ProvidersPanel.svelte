@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Dialog } from 'bits-ui';
   import Badge from '../atoms/Badge.svelte';
   import Button from '../atoms/Button.svelte';
   import Icon from '../atoms/Icon.svelte';
@@ -10,6 +9,8 @@
   import ModelPickerList from './ModelPickerList.svelte';
   import { connections } from '$stores/connections.svelte';
   import type { ConnectionResponse } from '$lib/api/types';
+
+  let { embedded = false }: { embedded?: boolean } = $props();
 
   let confirmingId = $state<string | null>(null);
 
@@ -38,35 +39,7 @@
   }
 </script>
 
-<Dialog.Root
-  bind:open={connections.open}
-  onOpenChange={(open) => {
-    if (!open) connections.closePanel();
-  }}
->
-  <Dialog.Portal>
-    <Dialog.Overlay class="providers__overlay" />
-    <Dialog.Content class="providers__content">
-      <header class="providers__header">
-        <div class="providers__heading">
-          <Dialog.Title class="providers__title">Providers</Dialog.Title>
-          <Dialog.Description class="providers__description">
-            Connect model providers and add their models to Dokk.
-          </Dialog.Description>
-        </div>
-        <Dialog.Close>
-          {#snippet child({ props })}
-            <IconButton
-              icon="x"
-              label="Close providers"
-              variant="ghost"
-              size="sm"
-              {...props}
-            />
-          {/snippet}
-        </Dialog.Close>
-      </header>
-
+<div class="providers" data-embedded={embedded}>
       <div class="providers__body">
         {#if connections.formOpen}
           <ConnectionForm />
@@ -205,67 +178,20 @@
           </div>
         {/if}
       </div>
-    </Dialog.Content>
-  </Dialog.Portal>
-</Dialog.Root>
+</div>
 
 <style>
-  :global(.providers__overlay) {
-    position: fixed;
-    inset: 0;
-    z-index: var(--dokk-zIndex-overlay);
-    background: color-mix(
-      in srgb,
-      var(--dokk-semantic-surfaceDim) 72%,
-      transparent
-    );
-  }
-
-  :global(.providers__content) {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    z-index: var(--dokk-zIndex-modal);
-    width: min(640px, calc(100vw - 32px));
-    max-height: min(80vh, 720px);
-    transform: translate(-50%, -50%);
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--dokk-radius-lg);
-    border: var(--dokk-borderWidth-thin) solid
-      var(--dokk-semantic-surfaceContainerHigh);
-    background: var(--dokk-semantic-surfaceRaised);
-    color: var(--dokk-semantic-onSurface);
-    box-shadow: var(--dokk-elevation-shadow-level3);
-  }
-
-  .providers__header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--dokk-spacing-md);
-    padding: var(--dokk-spacing-lg) var(--dokk-spacing-lg) var(--dokk-spacing-sm);
-  }
-
-  .providers__heading {
+  .providers__body {
     min-width: 0;
   }
 
-  :global(.providers__title) {
-    margin: 0;
-    font: var(--dokk-style-title);
-    color: var(--dokk-semantic-onSurface);
-  }
-
-  :global(.providers__description) {
-    margin: var(--dokk-spacing-xs) 0 0;
-    color: var(--dokk-semantic-onSurfaceSecondary);
-    font: var(--dokk-style-body);
-  }
-
-  .providers__body {
+  .providers:not([data-embedded='true']) .providers__body {
     overflow-y: auto;
     padding: 0 var(--dokk-spacing-lg) var(--dokk-spacing-lg);
+  }
+
+  .providers[data-embedded='true'] .providers__body {
+    padding: 0;
   }
 
   .providers__list {

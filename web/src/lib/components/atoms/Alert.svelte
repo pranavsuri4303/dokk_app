@@ -22,7 +22,17 @@
 </script>
 
 <div class="dokk-alert" data-variant={variant} role="status">
-  <Icon name={icon} size="sm" />
+  <Icon
+    name={icon}
+    size="sm"
+    tone={variant === 'info'
+      ? 'default'
+      : variant === 'success'
+        ? 'success'
+        : variant === 'warning'
+          ? 'warning'
+          : 'danger'}
+  />
   <div class="dokk-alert__body">
     {#if title}
       <strong class="dokk-alert__title">{title}</strong>
@@ -40,31 +50,58 @@
     gap: var(--dokk-spacing-sm);
     padding: var(--dokk-spacing-md);
     border-radius: var(--dokk-radius-md);
-    border: var(--dokk-borderWidth-thin) solid var(--dokk-semantic-surfaceContainerHigh);
-    background: var(--dokk-semantic-surface);
-    color: var(--dokk-semantic-onSurface);
+    border: var(--dokk-borderWidth-hairline) solid transparent;
     font: var(--dokk-style-body);
   }
 
+  .dokk-alert[data-variant='info'] {
+    background: var(--dokk-semantic-statusInfo);
+    color: var(--dokk-semantic-onStatusInfo);
+    border-color: color-mix(
+      in srgb,
+      var(--dokk-semantic-onStatusInfo) 24%,
+      transparent
+    );
+  }
+
   .dokk-alert[data-variant='success'] {
-    border-color: var(--dokk-color-success-600);
+    background: var(--dokk-semantic-statusSuccess);
+    color: var(--dokk-semantic-onStatusSuccess);
+    border-color: color-mix(
+      in srgb,
+      var(--dokk-semantic-onStatusSuccess) 24%,
+      transparent
+    );
   }
 
   .dokk-alert[data-variant='warning'] {
-    border-color: var(--dokk-color-warning-600);
+    background: var(--dokk-semantic-statusWarn);
+    color: var(--dokk-semantic-onStatusWarn);
+    border-color: color-mix(
+      in srgb,
+      var(--dokk-semantic-onStatusWarn) 24%,
+      transparent
+    );
   }
 
   .dokk-alert[data-variant='danger'] {
-    border-color: var(--dokk-color-danger-600);
+    background: var(--dokk-semantic-statusDanger);
+    color: var(--dokk-semantic-onStatusDanger);
+    border-color: color-mix(
+      in srgb,
+      var(--dokk-semantic-onStatusDanger) 24%,
+      transparent
+    );
   }
 
   .dokk-alert__title {
     display: block;
     font: var(--dokk-style-bodyStrong);
     margin-bottom: var(--dokk-spacing-xs);
+    color: inherit;
   }
 
   .dokk-alert__content {
-    color: var(--dokk-semantic-onSurfaceSecondary);
+    color: color-mix(in srgb, currentColor 82%, transparent);
   }
 </style>
