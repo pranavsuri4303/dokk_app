@@ -76,10 +76,14 @@ do not start `ci.yml`; `release.yml` is the tag path.
 ## Waterfall
 
 Cheap gates run first: `make check-linux-fast` (fmt, contract, secrets,
-ratchets, shellcheck, agents). Clippy, tests, and the `dokk-server` build start
-only after those pass. Server DB tests, migrations, smoke, and the restore
-drill start only after that build. Smoke and the drill reuse the uploaded
-binary.
+ratchets, shellcheck, agents). Web, deny, WASM, citations, and the Apple-skip
+notice wait until cheap finishes so those short jobs do not occupy the Linux
+runners first. After cheap, a `dokk-server` binary job builds and uploads
+`dokk-server-dev`. Clippy, nextest, and doctests then run in the workspace
+job. Migrations, smoke, and the restore drill start after the binary upload
+and overlap nextest. They reuse the uploaded binary. Server DB tests start
+after workspace nextest and still run `cargo test -p dokk-server` with
+Postgres.
 
 The migrations job no longer runs `cargo test -p dokk-server`. Server DB
 already runs that suite, including the migration smoke test. Migrations boots
@@ -92,12 +96,14 @@ as the citation gate.
 ## Caches
 
 Cargo registry/git: `${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}`
-with restore-key `${{ runner.os }}-cargo-registry-`. Self-hosted dev builds use
-`/srv/gha-dokk/ci-cache/target-dev`, outside the checkout, so `git clean` does
-not delete them. WASM and release builds use `target-wasm` and
-`target-release` beside it. cargo-deny advisory DBs use a separate lockfile
-key. npm uses `web/package-lock.json`. Playwright browsers key on the same
-lockfile.
+with restore-key `${{ runner.os }}-cargo-registry-`. Self-hosted builds seed a
+per-run directory under `/srv/gha-dokk/ci-cache/runs/<run-id>/` from the warm
+`target-dev`, `target-wasm`, or `target-release` cache, so overlapping workflow
+runs do not share one Cargo lock. Jobs in the same run reuse that run
+directory. A successful compile job copies the run directory back onto the
+warm cache. `git clean` does not delete the host cache. cargo-deny advisory
+DBs use a separate lockfile key. npm uses `web/package-lock.json`. Playwright
+browsers key on the same lockfile.
 
 ## Permissions this workflow needs
 

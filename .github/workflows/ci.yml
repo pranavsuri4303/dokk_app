@@ -130,14 +130,57 @@ jobs:
       - name: make check-linux-fast
         run: make check-linux-fast
 
-  workspace:
-    name: Workspace (make check-linux)
+  server-bin:
+    name: Server binary (dokk-server)
     needs: [runners, changes, cheap]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.workspace == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     steps:
       - name: Cheap gates must pass
         if: needs.cheap.result != 'success'
+        run: exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - uses: ./.github/actions/setup-linux-ci
+
+      - name: Set up Rust toolchain
+        uses: ./.github/actions/setup-rust
+
+      - name: Select Cargo target directory
+        run: ./scripts/ci-cargo-env.sh dev
+
+      - name: Cache cargo registry
+        uses: ./.github/actions/cargo-cache
+
+      - name: Build dokk-server
+        run: cargo build -p dokk-server
+
+      - name: Upload dokk-server
+        uses: actions/upload-artifact@v4
+        with:
+          name: dokk-server-dev
+          path: ${{ env.CARGO_TARGET_DIR }}/debug/dokk-server
+          if-no-files-found: error
+
+      - name: Promote Cargo target cache
+        if: success()
+        run: ./scripts/ci-cargo-env.sh --promote dev
+
+  workspace:
+    name: Workspace (make check-linux)
+    needs: [runners, changes, cheap, server-bin]
+    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.workspace == 'true'
+    runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
+    steps:
+      - name: Cheap gates must pass
+        if: needs.cheap.result != 'success'
+        run: exit 1
+
+      - name: Server binary must pass
+        if: needs.server-bin.result != 'success'
         run: exit 1
 
       - uses: actions/checkout@v7
@@ -165,24 +208,18 @@ jobs:
       - name: Clippy and tests
         run: make lint test
 
-      - name: Build dokk-server
-        run: cargo build -p dokk-server
-
-      - name: Upload dokk-server
-        uses: actions/upload-artifact@v4
-        with:
-          name: dokk-server-dev
-          path: ${{ env.CARGO_TARGET_DIR }}/debug/dokk-server
-          if-no-files-found: error
-
       - name: Aggregate contract freshness (main only)
         if: github.ref == 'refs/heads/main'
         run: make contract-aggregate-check
 
+      - name: Promote Cargo target cache
+        if: success()
+        run: ./scripts/ci-cargo-env.sh --promote dev
+
   citations:
     name: Contract citations (vendor-pinned)
-    needs: [runners, changes]
-    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.citations == 'true'
+    needs: [runners, changes, cheap]
+    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.citations == 'true' && needs.cheap.result != 'cancelled'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     steps:
       - uses: actions/checkout@v7
@@ -199,8 +236,8 @@ jobs:
 
   wasm:
     name: WASM readiness (dokk-client)
-    needs: [runners, changes]
-    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.wasm == 'true'
+    needs: [runners, changes, cheap]
+    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.wasm == 'true' && needs.cheap.result != 'cancelled'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     steps:
       - uses: actions/checkout@v7
@@ -223,6 +260,10 @@ jobs:
       - name: cargo check (wasm32)
         run: cargo check -p dokk-client --target wasm32-unknown-unknown
 
+      - name: Promote Cargo target cache
+        if: success()
+        run: ./scripts/ci-cargo-env.sh --promote wasm
+
   server-db:
     name: Server DB integration (dokk-server)
     needs: [runners, changes, workspace]
@@ -232,7 +273,7 @@ jobs:
       group: dokk-ci-db-test
       cancel-in-progress: false
     steps:
-      - name: Workspace build must pass
+      - name: Workspace tests must pass
         if: needs.workspace.result != 'success'
         run: exit 1
 
@@ -274,17 +315,21 @@ jobs:
           : "${DOKK_TEST_DATABASE_URL:?set DOKK_TEST_DATABASE_URL on the runner}"
           cargo test -p dokk-server
 
+      - name: Promote Cargo target cache
+        if: success()
+        run: ./scripts/ci-cargo-env.sh --promote dev
+
   migrations:
     name: Migrations (fresh apply + schema drift + safety)
-    needs: [runners, changes, workspace]
+    needs: [runners, changes, server-bin]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     concurrency:
       group: dokk-ci-db-migrate
       cancel-in-progress: false
     steps:
-      - name: Workspace build must pass
-        if: needs.workspace.result != 'success'
+      - name: Server binary must pass
+        if: needs.server-bin.result != 'success'
         run: exit 1
 
       - uses: actions/checkout@v7
@@ -330,15 +375,15 @@ jobs:
 
   server-smoke:
     name: Server HTTP smoke (boots the binary)
-    needs: [runners, changes, workspace]
+    needs: [runners, changes, server-bin]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     concurrency:
       group: dokk-ci-db-smoke
       cancel-in-progress: false
     steps:
-      - name: Workspace build must pass
-        if: needs.workspace.result != 'success'
+      - name: Server binary must pass
+        if: needs.server-bin.result != 'success'
         run: exit 1
 
       - uses: actions/checkout@v7
@@ -392,15 +437,15 @@ jobs:
 
   restore-drill:
     name: Backup/restore drill
-    needs: [runners, changes, workspace]
+    needs: [runners, changes, server-bin]
     if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     concurrency:
       group: dokk-ci-db-drill
       cancel-in-progress: false
     steps:
-      - name: Workspace build must pass
-        if: needs.workspace.result != 'success'
+      - name: Server binary must pass
+        if: needs.server-bin.result != 'success'
         run: exit 1
 
       - uses: actions/checkout@v7
@@ -442,8 +487,8 @@ jobs:
 
   supply-chain:
     name: Supply chain (cargo-deny)
-    needs: [runners, changes]
-    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.deny == 'true'
+    needs: [runners, changes, cheap]
+    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.deny == 'true' && needs.cheap.result != 'cancelled'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     steps:
       - uses: actions/checkout@v7
@@ -470,8 +515,8 @@ jobs:
 
   web-check:
     name: Web app (build + svelte-check + audits)
-    needs: [runners, changes]
-    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.web == 'true'
+    needs: [runners, changes, cheap]
+    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.web == 'true' && needs.cheap.result != 'cancelled'
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     steps:
       - uses: actions/checkout@v7
@@ -516,8 +561,8 @@ jobs:
 
   apple-skip:
     name: Apple skipped (no macOS runner)
-    needs: [runners, changes]
-    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.apple == 'true' && (needs.runners.result != 'success' || needs.runners.outputs.macos_available != 'true')
+    needs: [runners, changes, cheap]
+    if: always() && needs.runners.result != 'cancelled' && needs.changes.result == 'success' && needs.changes.outputs.apple == 'true' && needs.cheap.result != 'cancelled' && (needs.runners.result != 'success' || needs.runners.outputs.macos_available != 'true')
     runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
     steps:
       - name: Skip cleanly
