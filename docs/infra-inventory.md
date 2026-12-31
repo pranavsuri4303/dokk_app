@@ -24,7 +24,7 @@ Mac and over SSH after deploy (secrets omitted):
 | CI runner | `github-actions-runner-dokk.service` running as `gha-dokk` (labels `self-hosted, linux, dokk`); CI jobs load secrets from 1Password via `OP_SERVICE_ACCOUNT_TOKEN` |
 | Web UI | not yet published on `:8443` (server is API-only; `GET /` → 404) — Caddy + `/srv/dokk/web/current` static deploy is the remaining R4-tailnet piece |
 | GitHub environment | `production` exists but required-reviewer protection was rejected by GitHub ("billing plan does not support") — deploy runs on stable tags without a GitHub approval gate until the plan changes |
-| First admin | fresh `dokk` DB has no users; signup is open until the first account (operator signs up in the app, then signup closes) |
+| First admin | fresh `dokk` DB has no users; signup stays open after the first admin unless an operator disables it |
 
 ## Access verification
 

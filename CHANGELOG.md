@@ -6,6 +6,15 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 
 ## [Unreleased]
 
+### Added
+- Path-classified GitHub Actions CI, lockfile cargo/npm/Playwright caches, and tag-driven release gates reused from `ci.yml`
+- Runner probe that prefers the online self-hosted Linux machine, falls back to GitHub-hosted, and skips macOS jobs when no Mac runner is online
+- README CI/Release/license badges and tailnet URLs for the running server
+
+### Changed
+- Public signup stays open after the first admin; new accounts default to role `user`
+- Migration `0011` reopens a persisted `ui.enable_signup=false` left by the old bootstrap close
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

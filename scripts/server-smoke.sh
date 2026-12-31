@@ -105,10 +105,10 @@ curl -sf -X POST "$BASE/api/v1/models/create" -H "Authorization: Bearer $TOKEN" 
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"model":"smoke-model","messages":[{"role":"user","content":"hi"}],"id":"r1","stream":true}')" = "502" ]
 
-echo "--- signup disabled after first admin ---"
+echo "--- second signup stays open ---"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auths/signup" \
   -H 'Content-Type: application/json' \
-  -d '{"email":"second@test.local","name":"Second","password":"testpass123"}')" = "403" ]
+  -d '{"email":"second@test.local","name":"Second","password":"testpass123"}')" = "200" ]
 
 rm -f "$JAR"
 echo "=== server-smoke: ALL PASSED ==="

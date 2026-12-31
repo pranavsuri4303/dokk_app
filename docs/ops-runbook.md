@@ -28,10 +28,13 @@ production step needs the operator's explicit OK.
   `/srv/dokk/web/current` + proxy `/api /auth /ws` to `:18080`), then point
   `:8443` at Caddy. Today `:8443/` returns 404 (API-only); Apple/CLI clients
   work against the API.
-- First admin: the fresh `dokk` database has no users; sign up once in the app
-  (signup closes after the first admin).
+- First admin: the fresh `dokk` database has no users; sign up once in the app.
+  Later signups stay open (default role `user`) until an admin disables signup.
+  Migration `0011` reopens a persisted `ui.enable_signup=false` from the old
+  bootstrap close; production stays closed until that binary is deployed.
 - `crates/dokk-server/deployed-migration` is `0009` (migration-safety gate now
-  enforces expand-only migrations after 0009).
+  enforces expand-only migrations after 0009). Tag deploy applies later
+  migrations, including `0011`, when the new binary boots.
 
 Migrations run when the binary boots (`sqlx::migrate!`); there is no separate
 migrate command. A backup is one `pg_dump` custom-format archive: schema,

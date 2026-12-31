@@ -2,8 +2,8 @@
 //!
 //! Vendor reference: `routers/auths.py` (`signup_handler` :927-982, signup
 //! :986-1038, signin :781-921); response shape `models/auths.py:88-110`.
-//! First user becomes admin and signup auto-disables (insert-then-count,
-//! TOCTOU-safe per vendor :944-965).
+//! First user becomes admin (insert-then-count, TOCTOU-safe per vendor
+//! :944-965). Signup stays open unless an admin disables it.
 
 use axum::extract::State;
 use axum::http::header::SET_COOKIE;
@@ -162,11 +162,6 @@ pub async fn signup(
             .update_user_role(user.id, "admin")
             .await?;
         user.role = "admin".to_string();
-        state
-            .signup_enabled
-            .store(false, std::sync::atomic::Ordering::SeqCst);
-        // Persist the gate (configs lane) so restarts keep signup disabled.
-        state.stores.configs.set_signup_enabled(false).await?;
     }
 
     let (access, refresh, _sid) = issue_browser_session(&state, &user, version).await?;

@@ -149,7 +149,7 @@ async fn config_export_import_and_namespace() {
 
     assert_eq!(
         get_json(&h.app, "/api/v1/configs/export", &token).await,
-        json!({"ui.enable_signup": false})
+        json!({})
     );
 
     let (status, body) = post_json(
@@ -169,7 +169,7 @@ async fn config_export_import_and_namespace() {
     );
     assert_eq!(
         get_json(&h.app, "/api/v1/configs/namespace/ui", &token).await,
-        json!({"ui.default_models": "qwen3.8-flash", "ui.enable_signup": false})
+        json!({"ui.default_models": "qwen3.8-flash"})
     );
 
     // Import overwrites existing keys; export reflects the latest value.
@@ -184,7 +184,7 @@ async fn config_export_import_and_namespace() {
     assert_eq!(body["folders.enable"], false);
     assert_eq!(
         get_json(&h.app, "/api/v1/configs/export", &token).await,
-        json!({"folders.enable": false, "ui.default_models": "qwen3.8-flash", "ui.enable_signup": false})
+        json!({"folders.enable": false, "ui.default_models": "qwen3.8-flash"})
     );
 }
 
@@ -223,7 +223,7 @@ async fn config_sections_roundtrip() {
     assert_eq!(body, visibility);
     assert_eq!(
         get_json(&h.app, "/api/v1/configs/namespace/ui", &token).await,
-        json!({"ui.enable_signup": false, "ui.visibility": {"sidebar": false, "chat": true}})
+        json!({"ui.visibility": {"sidebar": false, "chat": true}})
     );
 
     let models = json!({

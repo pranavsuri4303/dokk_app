@@ -19,6 +19,7 @@ Do not paste those rules into crate cards or source comments.
 source "$HOME/.cargo/env"   # if cargo is missing
 make check                  # fmt, clippy, tests, contract, secrets, ratchets (includes swift-lint)
 make check-linux            # same gate without swift-lint; what Linux CI runs
+make ci-lint                # actionlint + path-classify self-test
 make test-db                # dokk-server PG suite; required when touching crates/dokk-server
 make db-up && make server   # local owned server on :18080
 make web-check              # web build + svelte-check + prettier + a11y

@@ -90,11 +90,11 @@ async fn config_forms_match_slice_fields() {
     // KV endpoints: objects keyed by dotted config key.
     assert_eq!(
         get_json(&h.app, "/api/v1/configs/export", &token).await,
-        json!({"ui.enable_signup": false})
+        json!({})
     );
     assert_eq!(
         get_json(&h.app, "/api/v1/configs/namespace/ui", &token).await,
-        json!({"ui.enable_signup": false})
+        json!({})
     );
 
     // interface/visibility echoes the form.

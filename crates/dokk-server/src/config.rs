@@ -58,7 +58,7 @@ pub fn from_env() -> Result<ServerConfig, String> {
     }
 
     let default_user_role =
-        env::var("DOKK_DEFAULT_USER_ROLE").unwrap_or_else(|_| "pending".to_string());
+        env::var("DOKK_DEFAULT_USER_ROLE").unwrap_or_else(|_| "user".to_string());
     if !matches!(default_user_role.as_str(), "admin" | "user" | "pending") {
         return Err(format!(
             "DOKK_DEFAULT_USER_ROLE must be admin, user, or pending (got '{default_user_role}')"
@@ -251,7 +251,7 @@ mod tests {
             || {
                 let cfg = from_env().expect("config parses");
                 assert_eq!(cfg.bind, "127.0.0.1:18080");
-                assert_eq!(cfg.default_user_role, "pending");
+                assert_eq!(cfg.default_user_role, "user");
                 assert!(cfg.enable_signup);
             },
         );

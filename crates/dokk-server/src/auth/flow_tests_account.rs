@@ -84,13 +84,19 @@ async fn api_key_list_excludes_raw_values() {
 // ── Test 4: first-admin bootstrap ────────────────────────────────────────
 
 #[tokio::test]
-async fn first_user_admin_then_signup_disabled() {
+async fn first_user_admin_then_signup_stays_open() {
     let h = harness();
     let (st, body, _) = signup(&h.app, "first@test.local").await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(body["role"], "admin");
 
     let (st, body, _) = signup(&h.app, "second@test.local").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(body["role"], "pending");
+
+    h.signup_enabled
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let (st, body, _) = signup(&h.app, "third@test.local").await;
     assert_eq!(st, StatusCode::FORBIDDEN);
     assert_eq!(body["error"], "Signup is disabled.");
 }
@@ -98,12 +104,8 @@ async fn first_user_admin_then_signup_disabled() {
 #[tokio::test]
 async fn signup_duplicate_email_conflict() {
     let h = harness();
-    // Insert a second user directly so signup stays enabled for the dup check.
     let (st, _, _) = signup(&h.app, "first@test.local").await;
     assert_eq!(st, StatusCode::OK);
-    // first signup disabled signup; re-enable to exercise the duplicate path.
-    h.signup_enabled
-        .store(true, std::sync::atomic::Ordering::SeqCst);
     let (st, body, _) = signup(&h.app, "first@test.local").await;
     assert_eq!(st, StatusCode::CONFLICT);
     assert_eq!(body["error"], "Email already registered.");
@@ -128,7 +130,7 @@ async fn user_cannot_revoke_anothers_key() {
     let created = body_json(send(&h.app, req).await).await;
     let key_id = created["id"].as_str().unwrap().to_string();
 
-    // Provision user B directly (signup is disabled after the first admin).
+    // Provision user B directly.
     let uid_b = Uuid::now_v7();
     h.users
         .insert(UserRecord {

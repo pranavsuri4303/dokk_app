@@ -13,6 +13,18 @@ Status values: `normalized` (absorbed in dokk-client/core), `improved`
 (Dokk-native UX better than server), `upstream-candidate` (worth reporting
 to open-webui), combinations allowed.
 
+## UC-0 — First-admin signup auto-closes registration
+
+- Evidence: `vendor/open-webui@dd63cdd5 backend/open_webui/routers/auths.py:944-965`
+  promotes the first user and `Config.upsert({'ui.enable_signup': False})`.
+- Why it's odd: a self-hosted workspace that just created its admin cannot add
+  the next person until an operator reopens signup. Env `ENABLE_SIGNUP=true` is
+  then overridden by the persisted false.
+- Dokk resolution: keep first-user admin bootstrap; leave signup open unless an
+  admin disables it. Migration `0011` reopens a persisted false from the old
+  close. Default new-account role is `user` (`DOKK_DEFAULT_USER_ROLE`).
+  Status: `improved`.
+
 ## UC-1 — Pins `created_at` is epoch NANOSECONDS
 
 - Evidence: `vendor/open-webui/backend/open_webui/models/pins.py:33`

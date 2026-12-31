@@ -3578,7 +3578,7 @@ export interface ApiPaths {
         responseStatus: 200;
         response: AuthResponse;
     };
-    /** Register a user; the first user becomes admin and signup auto-disables */
+    /** Register a user; the first user becomes admin and later signups stay open */
     "POST /api/v1/auths/signup": {
         method: "POST";
         path: "/api/v1/auths/signup";

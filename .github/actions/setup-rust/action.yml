@@ -1,0 +1,36 @@
+name: Set up Rust
+description: Use the repo rust-toolchain; install rustup only when the runner lacks it.
+inputs:
+  components:
+    description: Extra rustup components (space-separated)
+    required: false
+    default: ""
+  targets:
+    description: Extra rustup targets (space-separated)
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Ensure rustup
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -f "$HOME/.cargo/env" ]]; then
+          # shellcheck source=/dev/null
+          source "$HOME/.cargo/env"
+        fi
+        if ! command -v rustup >/dev/null 2>&1; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          # shellcheck source=/dev/null
+          source "$HOME/.cargo/env"
+        fi
+        rustup show
+        if [[ -n "${{ inputs.components }}" ]]; then
+          # shellcheck disable=SC2086
+          rustup component add ${{ inputs.components }}
+        fi
+        if [[ -n "${{ inputs.targets }}" ]]; then
+          # shellcheck disable=SC2086
+          rustup target add ${{ inputs.targets }}
+        fi

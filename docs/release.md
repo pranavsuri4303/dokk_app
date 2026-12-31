@@ -71,12 +71,21 @@ until then a single `vX.Y.Z` tag is the rule.
 - Platform matrix grows with the native-everywhere scope (Windows/Linux/
   Android): each new platform adds one parallel job to `scripts/release.sh`
   and one required entry in the manifest — no procedure change.
-## Local Mac release (current path, 2026-12-31)
+## Tag-driven GitHub Actions (primary)
 
-GitHub-hosted release workflows run on the self-hosted runner; while that
-runner is backlogged/unavailable (e.g. GitHub Actions incidents), releases are
-built locally on the operator's Mac and published with the same tag/version/
-changelog contract:
+Pushing an annotated, SSH-signed `v*` tag on `main` runs `.github/workflows/release.yml`:
+verify the tag, reuse `ci.yml` with every job forced on, build Linux server/CLI and
+the web bundle, publish the GitHub release, then deploy the server on a stable tag.
+Linux jobs prefer the self-hosted `dokk` runner and fall back to GitHub-hosted.
+macOS artifacts build in the tag workflow only when a self-hosted Mac runner is
+online; otherwise those jobs skip and the Mac remains the local fallback.
+Cache keys and runner labels match CI; see [`docs/ci.md`](ci.md).
+
+## Local Mac release (fallback)
+
+While the self-hosted runner is backlogged/unavailable, or when Apple artifacts
+are required, releases can still be built locally on the operator's Mac and
+published with the same tag/version/changelog contract:
 
 ```sh
 # 1. clean, gated main at the release commit
@@ -105,10 +114,10 @@ The Linux server + web artifacts for the hosted deployment are built on
 rocket-server (`scripts/release/linux.sh` / `scripts/release/web.sh` build the
 same inputs) because cross-compiling the Rust server from macOS is not wired.
 
-The tag workflow (`.github/workflows/release.yml`) remains the automated path
-and is idempotent: if a release already exists it uploads the CI-built assets
-with `--clobber` instead of failing; `deploy-server` runs on stable tags once
-the self-hosted `dokk-deploy` runner is healthy.
+The tag workflow is idempotent: if a release already exists it uploads the
+CI-built assets with `--clobber` instead of failing; `deploy-server` runs on
+stable tags on the self-hosted `dokk-deploy` runner. Web SPA publish is still
+not part of that job (`:8443/` remains API-only until Caddy serves the bundle).
 
 Release management rules: SemVer 0.x, minor bump per milestone/wave, patch for
 fixes; annotated tags only on `main`; never move a published tag; a release is
@@ -127,9 +136,9 @@ and verified with `curl /health` + the web smoke.
   `chore(release): vX.Y.Z` → merge to `main` → `git tag -s vX.Y.Z` → push tag.
   `-beta.N` tags are marked prerelease.
 - **Tag workflow** (`.github/workflows/release.yml`): verify tag == sources +
-  changelog + tag is on main + `make check-linux` → build Linux server/CLI
-  (`scripts/release/linux.sh`) and web (`scripts/release/web.sh`) → publish
-  GitHub Release with `manifest.json` + `SHA256SUMS`
+  changelog + tag is on main → full `ci.yml` gates (`force_all`) → build Linux
+  server/CLI (`scripts/release/linux.sh`) and web (`scripts/release/web.sh`) →
+  publish GitHub Release with `manifest.json` + `SHA256SUMS`
   (`scripts/release/manifest.py`) → `deploy-server` (stable tags only,
   `environment: production`).
 - **Server deploy (R3)**: the `deploy-server` job runs the self-hosted

@@ -175,7 +175,7 @@ rm -f "$JAR"
 ```
 
 The PKCE verifier/challenge pair is the public RFC 7636 test vector, not a
-secret. Full assertion set (API keys, completions gate, signup auto-disable):
+secret. Full assertion set (API keys, completions gate, open signup after the first admin):
 `scripts/server-smoke.sh`.
 
 Owned-server health is `{"status":"ok"}`, not Open WebUI's `{"status":true}`;

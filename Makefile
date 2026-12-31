@@ -116,8 +116,10 @@ swift-fmt: ## Format Swift sources in place (generated code excluded)
 shell-check: ## shellcheck all shell scripts
 	shellcheck scripts/*.sh
 
-ci-lint: ## actionlint the CI workflow
+ci-lint: ## actionlint the CI workflows and self-test path/runner classification
 	actionlint .github/workflows/*.yml
+	./scripts/ci-classify.sh --self-test
+	./scripts/ci-pick-runners.sh --self-test
 
 agents-check: ## Fail if AGENTS.md cards drift from the tree
 	$(PYTHON) scripts/check-agents-docs.py
