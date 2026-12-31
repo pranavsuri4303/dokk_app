@@ -6,6 +6,21 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
+### Added
+- Design token contract freeze for the web wave: status, overlay, and code/diff roles plus settings layout metrics
+- Wave 1 shared web UI: atoms and overlays, settings modal, ChatView model picker, and token-styled CodeViewer
+- Named Dokk themes Forge, Plum, Harbor, Ink, and OLED alongside Graphite through Tide, with per-theme Inter, Vazirmatn, JetBrains Mono, and Montserrat stacks
+- DSH chrome and T3-style model picker on the web and Apple galleries, including the design-system split
+- Agent skills `dokk-code-architecture` and `dokk-comment-killer`
+
+### Fixed
+- Portable file list in `scripts/release/publish.sh` on macOS bash 3.2 (`mapfile` is unavailable)
+
+### Changed
+- Release publish job runs on the self-hosted `dokk` runner
+
 ### Security
 - Release key management: release-only 1Password vault `Dokk-Release` + read-only `dokk-release` service account (90-day token stored in 1Password and repo secret `RELEASE_OP_SERVICE_ACCOUNT_TOKEN`); the Release workflow verifies the SSH signature of every tag against the 1Password-held release key before building; local `make release-publish` can read an optional fine-grained `GITHUB_RELEASE_TOKEN` from 1Password (CI keeps using the ephemeral `GITHUB_TOKEN`)
 

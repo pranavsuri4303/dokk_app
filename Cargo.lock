@@ -890,7 +890,7 @@ dependencies = [
 
 [[package]]
 name = "dokk-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -905,7 +905,7 @@ dependencies = [
 
 [[package]]
 name = "dokk-client"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -924,7 +924,7 @@ dependencies = [
 
 [[package]]
 name = "dokk-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dokk-client",
  "futures",
@@ -938,7 +938,7 @@ dependencies = [
 
 [[package]]
 name = "dokk-domain"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -948,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "dokk-local"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures",
  "gix",
@@ -965,7 +965,7 @@ dependencies = [
 
 [[package]]
 name = "dokk-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "argon2",
  "async-trait",
