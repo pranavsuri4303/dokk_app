@@ -6,6 +6,11 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-31
+
+### Fixed
+- Stable release deploys continue when the macOS build skips and publish succeeds
+
 ## [0.4.0] - 2026-12-31
 
 ### Added
