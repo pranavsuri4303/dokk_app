@@ -71,6 +71,7 @@ until then a single `vX.Y.Z` tag is the rule.
 - Platform matrix grows with the native-everywhere scope (Windows/Linux/
   Android): each new platform adds one parallel job to `scripts/release.sh`
   and one required entry in the manifest — no procedure change.
+
 ## Tag-driven GitHub Actions (primary)
 
 Pushing an annotated, SSH-signed `v*` tag on `main` runs `.github/workflows/release.yml`:
@@ -80,6 +81,20 @@ Linux jobs prefer the self-hosted `dokk` runner and fall back to GitHub-hosted.
 macOS artifacts build in the tag workflow only when a self-hosted Mac runner is
 online; otherwise those jobs skip and the Mac remains the local fallback.
 Cache keys and runner labels match CI; see [`docs/ci.md`](ci.md).
+
+Release order:
+
+1. Integrator branch `chore/release-vX.Y.Z` from fresh `main`.
+2. `python3 scripts/version.py release X.Y.Z`, then commit `chore(release): vX.Y.Z`.
+3. Merge that branch to `main`. `main` is pushed and `HEAD` equals `origin/main`.
+4. On a clean tree, `make release` when this version needs Mac artifacts. The gate runs first. `--skip-gate` is never shipped.
+5. `make release-tag` creates a signed annotated `vX.Y.Z` when a signing key is configured, then pushes it.
+6. The tag workflow verifies the SSH signature and versions, builds, publishes, and deploys a stable tag. A tag containing `-` publishes and does not deploy.
+7. Never move, delete, or reuse a published tag. Bump the version instead.
+
+The operator approves the version bump, the tag, and the production deploy. An agent does not tag or deploy on its own. Ruleset `Release tags (v*)` restricts create, update, and delete of `v*` tags. `deploy-server` uses the GitHub `production` environment.
+
+The Mac is for local gates, Apple and FFI builds, and incident fallback. It does not run production deploy or `dokk-deploy`, build the official Linux tarballs, run CI database jobs, or host `release.yml`. A Mac `make release-publish` does not replace the tag workflow's Linux and web assets, manifest, or checksums. Do not tag from a dirty tree, from a branch other than `main`, or while `HEAD` is not `origin/main`. Local `make check`, `make ffi`, `make app`, `make ios-sim`, and `make release` stay on the Mac until a Mac runner exists.
 
 ## Local Mac release (fallback)
 
@@ -198,7 +213,7 @@ Pushing a `v*` tag runs, in order:
    principal read from the release-only 1Password vault `Dokk-Release` via the
    read-only `dokk-release` service account, verified with
    `git verify-tag` + an allowed-signers file), and its commit must be an
-   ancestor of `origin/main`; then `make check-linux`.
+   ancestor of `origin/main`. Verify does not run `make check-linux`; the called CI workflow does.
 2. **build-linux** / **build-web**: Linux server + CLI tarballs and the static
    web bundle.
 3. **publish** (self-hosted `linux` `dokk` runner — GitHub-hosted runners are
