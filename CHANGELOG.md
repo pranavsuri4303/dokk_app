@@ -17,6 +17,7 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 - Migration `0011` reopens a persisted `ui.enable_signup=false` left by the old bootstrap close
 - Hosted CI Postgres generates a disposable password instead of a repository credential
 - Self-hosted web CI installs Playwright without `--with-deps`, which needs sudo the runner user does not have
+- Restore drill expects a second signup to succeed now that signup stays open after the first admin
 
 ## [0.3.0] - 2026-12-31
 

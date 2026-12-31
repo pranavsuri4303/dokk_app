@@ -110,7 +110,7 @@ curl -sf "$BASE/api/v1/auths/me" -H "Authorization: Bearer $KEY" | jq -e ".email
 curl -sf "$BASE/api/v1/chats/$CHAT_ID" -H "Authorization: Bearer $TOKEN" | jq -e ".title == \"$TITLE\"" >/dev/null
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auths/signup" \
   -H 'Content-Type: application/json' \
-  -d '{"email":"second@test.local","name":"Second","password":"drillpass123"}')" = "403" ]
+  -d '{"email":"second@test.local","name":"Second","password":"drillpass123"}')" = "200" ]
 stop_server
 
 echo "=== rollback path: --clean restore over the populated database ==="
