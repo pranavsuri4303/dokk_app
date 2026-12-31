@@ -1,6 +1,6 @@
 # DSH → Dokk design-token mapping
 
-> **Status:** Wave-0 research artifact for the integrator (W0-C). **Nothing in `design/tokens.json` or `design/tokens.schema.json` was edited and `make tokens` was not run.** This file is the proposal to apply in one integrator change, then regenerate and gate.
+> **Status:** Wave-0 research artifact. **2026-12-31:** treated as a proposal, not landed truth. Wave 1 applied an in-scope subset (status roles, overlay/code/diff component colors, settings layout, radius 20/28, hairline, component anatomy) and kept the five Dokk theme identities. Unused terminal/CUA/onboarding/illustration/chart/macOS-glass keys and the DSH palette rewrite were not imported.
 >
 > **DSH authority:** `@deepseek-ai/dsh-client-ui-theme` v0.4.0-rc.1 (`/tmp/deepseek-harness/packages/client/ui-theme/src/styles/`). DSH has no token JSON; the CSS sheets are the authority.
 >

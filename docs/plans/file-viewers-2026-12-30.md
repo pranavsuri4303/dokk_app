@@ -1,6 +1,6 @@
 # Dokk file viewers + naming conventions (DSH/T3-inspired)
 
-Status: **Proposed 2026-12-30** (base `main` @ `fc8c056`). Companion to
+Status: **S13/S14/U15–U18 landed; U17 polish remains this wave** (reconciled 2026-12-31). Companion to
 `port-swarm-2026-12-30.md`, `t3-code-port-map.md`, `docs/tech-debt.md` (TD-8).
 References: installed DeepSeek Harness desktop sources (packages read from
 `app.asar`: `dsh-api-workspace-files`, `dsh-client-ui-sidebar-files`,

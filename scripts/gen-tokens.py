@@ -269,6 +269,12 @@ def validate_layout(layout: object) -> None:
         for key, value in breakpoints.items():
             check_ident("layout.breakpoints", key, "layout.breakpoints")
             check_number("layout.breakpoints", key, value, "layout.breakpoints")
+    settings = layout.get("settings")
+    if isinstance(settings, dict):
+        for field in ("width", "height", "navWidth", "navItemHeight"):
+            if field not in settings:
+                fail(f"layout.settings must define '{field}'")
+            check_number("layout.settings", field, settings[field], "layout.settings")
 
 
 def load_tokens() -> dict:
@@ -791,6 +797,12 @@ def render_swift(tokens: dict) -> str:
             for key, value in breakpoints.items():
                 add(f"            public static let {key}: CGFloat = {fmt_num(float(value))}")
             add("        }")
+        settings = layout.get("settings")
+        if isinstance(settings, dict):
+            add("        public enum Settings {")
+            for key in ("width", "height", "navWidth", "navItemHeight"):
+                add(f"            public static let {key}: CGFloat = {fmt_num(float(settings[key]))}")
+            add("        }")
         add("    }")
         add("")
 
@@ -1086,6 +1098,12 @@ def render_css(tokens: dict) -> str:
             add("  /* Responsive breakpoints */")
             for key, value in breakpoints.items():
                 add(f"  --dokk-layout-breakpoint-{key}: {fmt_num(float(value))}px;")
+            add("")
+        settings = layout.get("settings")
+        if isinstance(settings, dict):
+            add("  /* Settings modal layout metrics */")
+            for key in ("width", "height", "navWidth", "navItemHeight"):
+                add(f"  --dokk-layout-settings-{key}: {fmt_num(float(settings[key]))}px;")
             add("")
 
     add("  /* Font families */")

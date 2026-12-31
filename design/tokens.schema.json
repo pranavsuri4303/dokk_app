@@ -355,6 +355,17 @@
           "minProperties": 1,
           "additionalProperties": {"type": "number"},
           "propertyNames": {"pattern": "^[a-z][A-Za-z0-9]*$"}
+        },
+        "settings": {
+          "type": "object",
+          "required": ["width", "height", "navWidth", "navItemHeight"],
+          "properties": {
+            "width": {"type": "number"},
+            "height": {"type": "number"},
+            "navWidth": {"type": "number"},
+            "navItemHeight": {"type": "number"}
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -465,6 +476,95 @@
           "properties": {
             "iconSize": {"type": "number"},
             "gap": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "dialog": {
+          "type": "object",
+          "required": ["radius", "padding", "maxWidth"],
+          "properties": {
+            "radius": {"type": "string"},
+            "padding": {"type": "number"},
+            "maxWidth": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "menu": {
+          "type": "object",
+          "required": ["radius", "padding", "itemHeight"],
+          "properties": {
+            "radius": {"type": "string"},
+            "padding": {"type": "number"},
+            "itemHeight": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "tooltip": {
+          "type": "object",
+          "required": ["radius", "paddingX", "paddingY"],
+          "properties": {
+            "radius": {"type": "string"},
+            "paddingX": {"type": "number"},
+            "paddingY": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "switch": {
+          "type": "object",
+          "required": ["width", "height", "thumb"],
+          "properties": {
+            "width": {"type": "number"},
+            "height": {"type": "number"},
+            "thumb": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "badge": {
+          "type": "object",
+          "required": ["radius", "paddingX", "paddingY"],
+          "properties": {
+            "radius": {"type": "string"},
+            "paddingX": {"type": "number"},
+            "paddingY": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "settings": {
+          "type": "object",
+          "required": ["radius", "navRadius", "cardRadius", "rowHeight"],
+          "properties": {
+            "radius": {"type": "string"},
+            "navRadius": {"type": "string"},
+            "cardRadius": {"type": "string"},
+            "rowHeight": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "approvalCard": {
+          "type": "object",
+          "required": ["radius", "padding"],
+          "properties": {
+            "radius": {"type": "string"},
+            "padding": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "codeViewer": {
+          "type": "object",
+          "required": ["radius", "lineNumberWidth"],
+          "properties": {
+            "radius": {"type": "string"},
+            "lineNumberWidth": {"type": "number"}
+          },
+          "additionalProperties": false
+        },
+        "modelPicker": {
+          "type": "object",
+          "required": ["radius", "maxHeight", "rowHeight"],
+          "properties": {
+            "radius": {"type": "string"},
+            "maxHeight": {"type": "number"},
+            "rowHeight": {"type": "number"}
           },
           "additionalProperties": false
         }

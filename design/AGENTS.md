@@ -27,7 +27,9 @@ App UI, Rust crates. Do not rename a live token without reporting it as breaking
 - Generator is stdlib-only and byte-stable.
 - Semantic names (`surface.secondary`), not literal color names, where the scheme allows.
 - Control sizes live in `controlSize` (`xs`/`sm`/`md`/`lg`). Default is compact `sm`.
-- Dark themes live in `color.themes` (`graphite`, `zinc`, `slate`, `ember`, `tide`). `semantic.dark` stays the Graphite palette. Web applies Zinc by default via `data-theme`.
+- Dark themes live in `color.themes` (`graphite`, `zinc`, `slate`, `ember`, `tide`). `semantic.dark` stays the Graphite palette. Web applies Zinc by default via `data-theme`. Theme identities stay; new roles are filled for every theme in the same key order.
+- Status roles (`statusSuccess`/`Warn`/`Danger`/`Info` + `onStatus*`) live in `color.semantic`. Overlay/code roles (`dialog*`, `menu*`, `tooltip*`, `switch*`, `codeDiff*`, `codeFindMark*`, `settingsCard*`) live in `color.component`.
+- Settings modal metrics live in `layout.settings`. Radius adds `xxl` (20) and `panel` (28). `borderWidth.hairline` is 0.5.
 - Icons are Lucide. Add a name to `icons/catalog.json`, vendor the SVG, run `make icons`.
 
 ## Gates

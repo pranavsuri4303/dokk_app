@@ -1,7 +1,8 @@
 # DeepSeek Harness → Dokk: research report & implementation plan
 
 Status: **Decisions resolved 2026-12-29; execution underway.** Waves 1–2 (server loop,
-approvals, session events, capability domains) landed; Wave 0 DSH tokens remain open.
+approvals, session events, capability domains) landed. Wave 0 DSH tokens: 2026-12-31
+applied an in-scope subset (see `dsh-tokens-mapping.md`); unused DSH keys were not imported.
 DeepSeek Harness was inspected at `0.4.0-rc.1` (shallow clone). Every path below is a
 current, verified location.
 

@@ -2,7 +2,9 @@
 
 > Parallel execution: [`port-swarm-2026-12-30.md`](port-swarm-2026-12-30.md) (server slices, UI agent swarm, token/context budget). Release/versioning plan: [`release-ops-2026-12-30.md`](release-ops-2026-12-30.md). File viewers + naming: [`file-viewers-2026-12-30.md`](file-viewers-2026-12-30.md).
 
-Status: **Wave 3 landed (ACP connector + demo).** T3 Code studied via
+Status: **Reconciled 2026-12-31** (`main` @ `361b8d2`). ACP connector + demo,
+sidebar, approvals, files/diff, and providers UI have landed. Settings shell
+and a searchable provider/model picker remain this wave. T3 Code studied via
 [t3.codes docs](https://t3.codes/docs) and the MIT repo
 [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code); ACP protocol authority is
 [agentclientprotocol.com](https://agentclientprotocol.com) (v2 spec, v1 fallback).
@@ -30,12 +32,12 @@ Auto-accept edits / Auto / Full access).
 | 3 | ACP Registry catalog + SHA-256 installer | future providers domain | **Skip → later — P2** | — |
 | 4 | `session/request_permission` → durable approval (hold request, options, native id) | `approvals` + `acp` bridge | **Adapt — P0** | Landed (Wave 3) |
 | 5 | Per-thread permission modes (Supervised / Auto-accept edits / Auto / Full access) | thread meta + approvals policy | **Adapt — P0** | Landed (Wave 4, request-scoped) |
-| 6 | Provider → model → options picker (ACP `configOptions`, custom models, defaults) | `models` + web/Apple picker | **Adapt — P0** | Wave 4 |
-| 7 | Thread view, sidebar/project grouping, Working/status sections | web `Sidebar`/`chatList` | **Port — P1** | Wave 4 |
-| 8 | Composer queue/steer, cancel ordering | web `Composer` + server loop | **Adapt — P1** | Wave 4 |
+| 6 | Provider → model → options picker (ACP `configOptions`, custom models, defaults) | `models` + web picker (`ChatView` + `molecules/`) | **Adapt — P0** | Basic dropdown landed; searchable picker this wave. `configOptions`/queued switch stay gallery fixtures until the server contract exists |
+| 7 | Thread view, sidebar/project grouping, Working/status sections | web `Sidebar`/`chatList` | **Port — P1** | Sidebar landed; project grouping later |
+| 8 | Composer queue/steer, cancel ordering | web `Composer` + server loop | **Adapt — P1** | Composer + stop landed; queue/steer later |
 | 9 | Approval cards + tool-call cards + collapsible activity | web `ChatView`/`ChatBubble` + `session_events` | **Port — P1** | Landed (Wave 3) |
 | 10 | Status vocabulary (busy / waiting / needs-approval / done) | realtime + web stores | **Port — P1** | Landed (Wave 3) |
-| 11 | Diff viewer (turn/uncommitted/branch/commits) | `dokk-local` git | **Skip → later — P2** | — |
+| 11 | Diff viewer (turn/uncommitted/branch/commits) | web Files inspector Diff tab + `CodeViewer` | **Adapt — P1** | Landed (S14/U10); polish this wave. No T3 source copied |
 | 12 | Terminal surface | `dokk-local/pty.rs` | **Skip — P2** | — |
 | 13 | Per-thread git worktrees | `forge` seam | **Skip now — P2** | — |
 | 14 | Event-sourced server + typed RPC socket | `session_events` + socket.io | **Skip rewrite; port semantics** | keep socket.io floor |

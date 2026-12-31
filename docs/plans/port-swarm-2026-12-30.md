@@ -1,8 +1,10 @@
 # Dokk porting swarm: T3 Code + capability slices, UI agents, token/context budget
 
-Status: **Proposed 2026-12-30** (base `main` @ `2a9f005`). Companion to
+Status: **Reconciled 2026-12-31** against `main` @ `361b8d2` (v0.2.0). Companion to
 `t3-code-port-map.md` (what to port/adapt/skip), `smart-subagents.md`
 (dispatch protocol), `dsh-port-research-2026-12-28.md` (domain map).
+Historical wave notes in §§13–15 stay as landed records; §16 is the live
+two-wave web design-system queue.
 
 ## 1. Baseline: landed vs open
 
@@ -11,7 +13,7 @@ Status: **Proposed 2026-12-30** (base `main` @ `2a9f005`). Companion to
 | Server loop | turn→step loop, tool registry seam, RAG, session events, durable approvals (+ decision bus), offline demo provider, ACP connector v2 + demo agent + permission modes (request-scoped) | tool registry registration for MCP; ACP v1 fallback/reconnect/cancel/session resume; registry + real agents; mode persistence + auto-accept-edits path containment; per-thread model options/queued switching |
 | Capability domains | MCP registry CRUD/status; workspaces CRUD/resources; lexical session search; compaction records; aux-model routing over prefs | MCP live stdio/HTTP client + status union + `mcp__<server>__<tool>`; workspace↔session association; pgvector semantic + hybrid search; compaction summarizer/token meter/shadow replacement; aux catalog/effort + loop/compaction consumption |
 | Forge | — | `dokk-local` remotes/upstream/ahead-behind/GitHub URLs + worktree create/enter/exit; contract slice |
-| UI | chat shell, sidebar (T3-inspired), streamed chat, model picker, permission-mode selector, approval card + decide, tool rows, demo screenshots | settings shell, providers/ACP settings, model picker options + queued switching, thread/status/notifications, MCP/workspaces/search/compaction/aux surfaces, diff/PR/worktree panel, terminal, remote/mobile, command palette |
+| UI | chat shell, sidebar (T3-inspired), streamed chat, basic model dropdown, permission-mode selector, approval card + decide, tool rows, provider dialog, five dark themes, unauthenticated `/gallery`, file tree/preview/diff | settings section shell, complete gallery, richer model selector, stable populated demo account, build timing baseline. Out of this two-wave push: terminal, CUA, Apple UI implementation, command palette, MCP/workspaces/search/compaction settings surfaces |
 | Apple | chat/sign-in/gallery/UniFFI bridge | remote client parity later (optional; web first) |
 | Release | local `make release`, demo, screenshots | versioning + tag release + auto-deploy (see `release-ops-2026-12-30.md`) |
 
@@ -336,3 +338,32 @@ lead's sessions domain; integrated on `feat/wave-a-engines`:
   `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` until the operator
   runs `sudo xcode-select -s ...`; SwiftPM needs full-access sandbox for its
   nested compiler sandboxes/caches.
+
+## 16. Web design-system two-wave push (2026-12-31)
+
+Live queue. Do not treat §1/§5/§7 open lists as current without this section.
+Tree at dispatch: chat shell, provider dialog, five dark themes, public
+`/gallery`, files/preview/diff, basic model dropdown. Token contract v0.6.0
+is frozen on `cursor/web-design-system-90de` before UI lanes start.
+
+Integrator-owned: `design/tokens.json`, `design/tokens.schema.json`,
+`scripts/**`, `Makefile`, `.github/**`, migrations, generated token outputs,
+plan/port-map refresh. UI lanes use existing tokens and report missing ones.
+
+| Lane | Owner files | Depends | Gate |
+|---|---|---|---|
+| A Shared components | `web/src/lib/components/atoms/**` + assigned molecules only | tokens v0.6.0 | `npm run check` + computed-styles |
+| B Settings shell | `web/src/lib/components/settings/**`, `web/src/routes/+page.svelte`, `web/src/lib/stores/preferences.svelte.ts` | A atoms, tokens | same + keyboard/hash |
+| C Model selector | `web/src/lib/components/organisms/ChatView.svelte`, new `molecules/ModelPicker.svelte` | tokens; `ModelSummary` `{id,name}` only | same |
+| D Gallery | `web/src/routes/gallery/**`, `web/tests/gallery.spec.ts` | A–C surfaces as fixtures if needed | Playwright gallery + axe logged out |
+| E File viewer | `web/src/lib/components/files/CodeViewer.svelte`, `web/tests/files.spec.ts` | code/diff tokens | files Playwright |
+| F Critic | read-only screenshots + changed components | D screenshots | ranked issues, no edits |
+| G Demo seed | `scripts/demo-seed*`, ignored credential file, docs | Wave 1 UI | seed twice, prod refuse |
+| H CI/timing | `.github/workflows/**`, cache keys | measured baseline | existing gates preserved |
+
+Wave 1 exit: complete gallery, settings + model selector, `make web-check`,
+before/after screenshots, Swift token outputs current, component behavior spec
+for the later Apple wave. No Swift UI port. Wave 2 exit: opt-in demo seed,
+timing comparison, release prep without tagging or deploying.
+
+Syntax highlighting stays a decision: no editor dependency this wave.
