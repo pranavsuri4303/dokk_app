@@ -6,6 +6,9 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 
 ## [Unreleased]
 
+### Security
+- Release key management: release-only 1Password vault `Dokk-Release` + read-only `dokk-release` service account (90-day token stored in 1Password and repo secret `RELEASE_OP_SERVICE_ACCOUNT_TOKEN`); the Release workflow verifies the SSH signature of every tag against the 1Password-held release key before building; local `make release-publish` can read an optional fine-grained `GITHUB_RELEASE_TOKEN` from 1Password (CI keeps using the ephemeral `GITHUB_TOKEN`)
+
 ## [0.2.0] - 2026-12-31
 
 ### Added

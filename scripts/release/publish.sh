@@ -9,6 +9,16 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
+# Release token: prefer a fine-grained PAT stored in 1Password
+# (op://Dokk-Release/dokk-release/GITHUB_RELEASE_TOKEN); otherwise fall back to
+# the local `gh` login. CI never uses this — it uses the ephemeral GITHUB_TOKEN.
+if [[ -z "${GH_TOKEN:-}" ]] && command -v op >/dev/null 2>&1; then
+  token="$(op read 'op://Dokk-Release/dokk-release/GITHUB_RELEASE_TOKEN' 2>/dev/null || true)"
+  if [[ -n "$token" ]]; then
+    export GH_TOKEN="$token"
+  fi
+fi
+
 version="$(python3 scripts/version.py current)"
 tag="v$version"
 out="build/release/$tag"

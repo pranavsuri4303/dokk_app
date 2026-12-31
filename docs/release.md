@@ -146,14 +146,50 @@ and verified with `curl /health` + the web smoke.
 - **Access**: tailnet-only for now (`tailscale serve`); Cloudflare Tunnel +
   `dokk.pranav-suri.com` are the approved future public path.
 
+## Credentials and key management (1Password)
+
+No secret lives in the repository, workflow files, or logs. Everything is
+provisioned from 1Password and referenced by item + field path.
+
+| Credential | 1Password location | GitHub / host location | Who can read it |
+|---|---|---|---|
+| Release tag signing key (SSH ed25519) | vault `Developer`, item `ssh-github-macbook` (private key; used through the 1Password SSH agent) | registered on GitHub as an SSH signing key; GitHub shows tags/commits Verified | local `git tag -s` / `commit -S`; never leaves 1Password |
+| Release signing public key + principal + repo | vault `Dokk-Release`, item `dokk-release` (`TAG_SIGNING_PUBLIC_KEY`, `TAG_SIGNING_PRINCIPAL`, `TAG_SIGNING_FINGERPRINT`, `GITHUB_REPOSITORY`) | — | read-only `dokk-release` service account |
+| Release service account token | vault `Dokk`, item `dokk-release-service-account` | repo secret `RELEASE_OP_SERVICE_ACCOUNT_TOKEN` | Release workflow `verify` job only. Scope: `read_items` on `Dokk-Release` only; expires 90 days |
+| Optional local publish PAT | vault `Dokk-Release`, item `dokk-release`, field `GITHUB_RELEASE_TOKEN` (fine-grained, repo `dokk_app` only, Contents RW + Metadata R, ≤90 days) | — | local `make release-publish` (reads via `op` when `GH_TOKEN` is unset); CI never uses a PAT |
+| Runtime secrets (`DOKK_DATABASE_URL`, `DOKK_JWT_SECRET`, `DOKK_ENCRYPTION_KEY`, `DOKK_BIND`) | vault `Dokk`, item `rocket-server-dokk-server` | `/etc/dokk/dokk.env` on rocket-server (0600 root:root), written by `scripts/bootstrap-secrets.sh` / the deploy run | `dokk-server` service + root deploy helper |
+| CI database/test secrets | vault `Dokk`, item `rocket-server-ci-runner` | repo secret `OP_SERVICE_ACCOUNT_TOKEN` (CI service account token in `Dokk/dokk-ci-service-account`) | CI workflow jobs that run DB tests |
+| Per-user provider API keys | — (user-supplied at runtime) | `connections.key_ciphertext` in Postgres, AES-256-GCM under `DOKK_ENCRYPTION_KEY` | `dokk-server`; write-only over the API (`has_key`/`key_hint`) |
+
+**GitHub tokens.** CI never uses a long-lived PAT: the Release workflow uses the
+ephemeral `GITHUB_TOKEN` with `contents: write` only on the `publish` job.
+Local publishing prefers the fine-grained PAT in 1Password and falls back to the
+operator's `gh` login.
+
+**Rotation.**
+- *Release service account (90 days):* `op service-account create dokk-release --vault Dokk-Release:read_items --expires-in=2160h --raw`, store in `Dokk/dokk-release-service-account`, `gh secret set RELEASE_OP_SERVICE_ACCOUNT_TOKEN`, verify with the next tag, then delete the old account in the 1Password admin console.
+- *Tag signing key:* create a new SSH key in 1Password, add its public key to GitHub (Settings → SSH and GPG keys → New SSH signing key), update `TAG_SIGNING_PUBLIC_KEY`/`TAG_SIGNING_PRINCIPAL`/`TAG_SIGNING_FINGERPRINT` in `Dokk-Release/dokk-release`, make and verify a test tag, then remove the old key from GitHub.
+- *Local publish token (optional):* rotate the fine-grained PAT in GitHub and update `GITHUB_RELEASE_TOKEN` in `Dokk-Release/dokk-release`.
+- *Runtime secrets:* rotate in 1Password + `/etc/dokk/dokk.env` and restart `dokk-server`. Rotating `DOKK_ENCRYPTION_KEY` makes existing per-user provider ciphertexts unreadable (there is no key-version wrapper) — users must re-enter their provider keys.
+- *Provider keys:* per-user, write-only; a user rotates/clears their own key in Settings → Providers.
+
+Repo settings that back this up: ruleset `Release tags (v*)` (only admins
+create/update/delete `refs/tags/v*`), `production` environment (reviewers
+require a paid plan; tag protection is the gate meanwhile), and SSH-signed
+commits/tags verified by GitHub.
+
 ## Tag-triggered pipeline (`.github/workflows/release.yml`)
 
 Pushing a `v*` tag runs, in order:
 
 1. **verify** (self-hosted `linux` `dokk` runner): the tag name must be SemVer
    and match every version source (`scripts/version.py verify-tag`), include a
-   matching CHANGELOG section, be **annotated** (`git cat-file -t` = `tag`), and
-   its commit must be an ancestor of `origin/main`; then `make check-linux`.
+   matching CHANGELOG section, be **annotated** (`git cat-file -t` = `tag`),
+   carry a valid **SSH signature from the Dokk release key** (public key +
+   principal read from the release-only 1Password vault `Dokk-Release` via the
+   read-only `dokk-release` service account, verified with
+   `git verify-tag` + an allowed-signers file), and its commit must be an
+   ancestor of `origin/main`; then `make check-linux`.
 2. **build-linux** / **build-web**: Linux server + CLI tarballs and the static
    web bundle.
 3. **publish** (self-hosted `linux` `dokk` runner — GitHub-hosted runners are
