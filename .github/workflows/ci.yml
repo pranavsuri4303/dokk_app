@@ -559,6 +559,19 @@ jobs:
           make swift-lint
           swift build --package-path apple --product DokkGalleryMac
 
+  cache-claim:
+    name: Release Cargo cache claim
+    needs: [runners, server-bin, workspace, wasm, server-db]
+    if: always() && needs.runners.result != 'cancelled'
+    runs-on: ${{ fromJSON(needs.runners.result == 'success' && needs.runners.outputs.linux_json || '["self-hosted","linux","dokk"]') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Release this run's Cargo cache claim
+        run: ./scripts/ci-cargo-env.sh --release-active
+
   apple-skip:
     name: Apple skipped (no macOS runner)
     needs: [runners, changes, cheap]

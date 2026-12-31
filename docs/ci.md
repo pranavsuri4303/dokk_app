@@ -96,14 +96,16 @@ as the citation gate.
 ## Caches
 
 Cargo registry/git: `${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}`
-with restore-key `${{ runner.os }}-cargo-registry-`. Self-hosted builds seed a
-per-run directory under `/srv/gha-dokk/ci-cache/runs/<run-id>/` from the warm
-`target-dev`, `target-wasm`, or `target-release` cache, so overlapping workflow
-runs do not share one Cargo lock. Jobs in the same run reuse that run
-directory. A successful compile job copies the run directory back onto the
-warm cache. `git clean` does not delete the host cache. cargo-deny advisory
-DBs use a separate lockfile key. npm uses `web/package-lock.json`. Playwright
-browsers key on the same lockfile.
+with restore-key `${{ runner.os }}-cargo-registry-`. A self-hosted run that is
+the only user of `target-dev`, `target-wasm`, or `target-release` builds in
+that warm cache in place. An overlapping run seeds a private directory under
+`/srv/gha-dokk/ci-cache/runs/<run-id>/` so the two runs do not share one Cargo
+lock. Later jobs in the overlapping run reuse the private directory. Promote
+copies that directory back onto the warm cache only when no other run is
+still using it. A final job drops this run's cache claim so the next run can
+reuse the warm cache in place. `git clean` does not delete the host cache. cargo-deny
+advisory DBs use a separate lockfile key. npm uses `web/package-lock.json`.
+Playwright browsers key on the same lockfile.
 
 ## Permissions this workflow needs
 
