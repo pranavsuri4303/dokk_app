@@ -10,7 +10,7 @@ cd "$REPO_ROOT"
 
 PRODUCT="DokkiOS"                                  # SwiftPM executable product name
 BUNDLE_ID="app.dokk.ios"
-VERSION="${DOKK_VERSION:-0.1.0}"
+VERSION="${DOKK_VERSION:-$(python3 scripts/version.py current)}"
 BUILD_NUMBER="${DOKK_BUILD:-1}"
 TRIPLE="arm64-apple-ios26.0-simulator"
 SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"

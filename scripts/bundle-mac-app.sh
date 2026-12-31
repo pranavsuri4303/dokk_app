@@ -11,7 +11,7 @@ cd "$REPO_ROOT"
 APP_NAME="DokkMac"
 BUNDLE_ID="app.dokk.mac"          # keep stable: Keychain ACLs bind to this bundle id
 EXECUTABLE="DokkMac"              # must match Package.swift executable product/target
-VERSION="${DOKK_VERSION:-0.1.0}"
+VERSION="${DOKK_VERSION:-$(python3 scripts/version.py current)}"
 BUILD_NUMBER="${DOKK_BUILD:-1}"
 MIN_MACOS="26.0"
 CODESIGN_IDENTITY="${DOKK_CODESIGN_IDENTITY:--}"   # "-" = ad-hoc; set a stable cert to avoid Keychain re-prompts
