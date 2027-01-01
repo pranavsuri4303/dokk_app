@@ -8,6 +8,7 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 
 ### Fixed
 - Overlapping CI runs no longer copy the warm Cargo cache when that copy would fill the runner disk
+- CI deletes private per-run Cargo caches when a run finishes, removes orphaned copies and interrupted promote directories, keeps a 10 GiB / 10% free-space margin before copy or promote, caps each shared target cache at 15 GiB, and adds a scheduled disk-report and cache-cleanup job
 
 ### Changed
 - Linux CI builds `dokk-server` after cheap gates, runs nextest in its own job, and starts smoke, migrations, and the restore drill from the uploaded binary while nextest runs

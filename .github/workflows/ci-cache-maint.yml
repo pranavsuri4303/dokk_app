@@ -1,0 +1,28 @@
+name: CI cache maintenance
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cache-maint
+  cancel-in-progress: false
+
+jobs:
+  maint:
+    name: Report disk and clean stale Cargo caches
+    runs-on: [self-hosted, linux, dokk]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Report runner disk
+        run: df -h / /srv/gha-dokk 2>/dev/null || df -h /
+
+      - name: Clean stale Cargo caches
+        run: ./scripts/ci-cargo-env.sh --maint
