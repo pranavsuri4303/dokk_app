@@ -136,7 +136,7 @@ jobs:
         if: always()
         run: ./scripts/ci-cargo-env.sh --release-active
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-artifacts
           path: dist/*.tar.gz
@@ -164,7 +164,7 @@ jobs:
           OUT_DIR: dist
         run: ./scripts/release/web.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: web-artifacts
           path: dist/*.tar.gz
@@ -191,7 +191,7 @@ jobs:
           OUT_DIR: dist
         run: ./scripts/release/macos.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-artifacts
           path: dist/*
@@ -267,7 +267,7 @@ jobs:
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       - name: Upload checksums for deploy jobs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-checksums
           path: dist/SHA256SUMS
