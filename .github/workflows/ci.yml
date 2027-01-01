@@ -253,7 +253,7 @@ jobs:
 
       - name: Load secrets from 1Password
         if: needs.runners.result != 'success' || needs.runners.outputs.self_hosted == 'true'
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5
         with:
           export-env: true
         env:
@@ -295,7 +295,7 @@ jobs:
 
       - name: Load secrets from 1Password
         if: needs.runners.result != 'success' || needs.runners.outputs.self_hosted == 'true'
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5
         with:
           export-env: true
         env:
@@ -355,7 +355,7 @@ jobs:
 
       - name: Load secrets from 1Password
         if: needs.runners.result != 'success' || needs.runners.outputs.self_hosted == 'true'
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5
         with:
           export-env: true
         env:
@@ -417,7 +417,7 @@ jobs:
 
       - name: Load secrets from 1Password
         if: needs.runners.result != 'success' || needs.runners.outputs.self_hosted == 'true'
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5
         with:
           export-env: true
         env:
