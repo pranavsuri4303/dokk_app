@@ -6,6 +6,9 @@ versioning: [SemVer](https://semver.org/) (0.x during the full-client port;
 
 ## [Unreleased]
 
+### Fixed
+- Overlapping CI runs no longer copy the warm Cargo cache when that copy would fill the runner disk
+
 ### Changed
 - Linux CI builds `dokk-server` after cheap gates, runs nextest in its own job, and starts smoke, migrations, and the restore drill from the uploaded binary while nextest runs
 - Overlapping CI runs use a private Cargo target directory so they do not wait on one host-cache lock
