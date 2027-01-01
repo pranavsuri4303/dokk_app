@@ -278,7 +278,7 @@ tokens-check, icons-check, contract-check, secret-check, citations-check,
 migration-safety-check, wire-coverage-check, comment-check, realtime-check,
 file-length-check, module-deps-check, ui-atomicity-check, scaffold-check,
 contrast-check, ui-tokens-check, shell-check, agents-check, swift-lint.
-Linux CI runs `make check-linux` (the same list without swift-lint).
+Linux CI runs `make check-linux` (the same list without swift-lint). Cheap gates run first, then the server binary, then clippy and tests.
 UI/FFI lanes additionally run `make ffi` + `swift build` +
 `swift test`; client lanes run the WASM check
 (`cargo check -p dokk-client --target wasm32-unknown-unknown`).

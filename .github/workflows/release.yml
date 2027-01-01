@@ -128,6 +128,14 @@ jobs:
           OUT_DIR: dist
         run: ./scripts/release/linux.sh
 
+      - name: Promote Cargo target cache
+        if: success()
+        run: ./scripts/ci-cargo-env.sh --promote release
+
+      - name: Release this run's Cargo cache claim
+        if: always()
+        run: ./scripts/ci-cargo-env.sh --release-active
+
       - uses: actions/upload-artifact@v4
         with:
           name: linux-artifacts
