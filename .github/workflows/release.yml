@@ -220,7 +220,7 @@ jobs:
       - uses: ./.github/actions/setup-linux-ci
 
       - name: Download release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: '*-artifacts'
           path: dist
@@ -309,13 +309,13 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Download server artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: linux-artifacts
           path: dist
 
       - name: Download published checksums
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-checksums
           path: dist
@@ -355,13 +355,13 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Download web artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: web-artifacts
           path: dist
 
       - name: Download published checksums
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-checksums
           path: dist
