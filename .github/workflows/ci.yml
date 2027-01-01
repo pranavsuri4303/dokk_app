@@ -355,7 +355,7 @@ jobs:
         run: ./scripts/ci-migrate-db.sh
 
       - name: Download dokk-server
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dokk-server-dev
           path: ${{ runner.temp }}/dokk-bin
@@ -393,7 +393,7 @@ jobs:
       - uses: ./.github/actions/setup-linux-ci
 
       - name: Download dokk-server
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dokk-server-dev
           path: ${{ runner.temp }}/dokk-bin
@@ -455,7 +455,7 @@ jobs:
       - uses: ./.github/actions/setup-linux-ci
 
       - name: Download dokk-server
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dokk-server-dev
           path: ${{ runner.temp }}/dokk-bin
