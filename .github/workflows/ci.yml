@@ -569,7 +569,12 @@ jobs:
         with:
           submodules: false
 
+      - name: Report runner disk
+        if: always()
+        run: df -h / /srv/gha-dokk 2>/dev/null || df -h /
+
       - name: Release this run's Cargo cache claim
+        if: always()
         run: ./scripts/ci-cargo-env.sh --release-active
 
   apple-skip:

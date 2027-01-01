@@ -15,6 +15,10 @@ online.
 | `workflow_dispatch` | Manual run on the selected ref. |
 | `workflow_call` | `release.yml` reuses this workflow with `force_all: true`. |
 
+`ci-cache-maint.yml` runs daily at 03:17 UTC and on `workflow_dispatch`. It
+reports runner disk usage and cleans stale Cargo caches on
+`[self-hosted, linux, dokk]`.
+
 A push to a branch that also has an open pull request used to start both a `push` run and a `pull_request` run. Concurrency was keyed by `github.event_name`, so those two runs did not cancel each other. Push is now limited to `main`. Feature-branch commits get CI from the pull request.
 
 A branch with no open pull request does not get GitHub Actions CI until a pull request is opened. That is the tradeoff for never starting two runs for the same commit. `workflow_dispatch` can still run that branch by hand.
@@ -100,12 +104,21 @@ with restore-key `${{ runner.os }}-cargo-registry-`. A self-hosted run that is
 the only user of `target-dev`, `target-wasm`, or `target-release` builds in
 that warm cache in place. An overlapping run seeds a private directory under
 `/srv/gha-dokk/ci-cache/runs/<run-id>/` so the two runs do not share one Cargo
-lock. Later jobs in the overlapping run reuse the private directory. Promote
+lock, unless that copy would leave less than max(10 GiB, 10% of the volume)
+free on the runner disk. In that case the overlapping run waits, then builds
+in the warm cache. The same free-space margin applies before a promote copy.
+Later jobs in the overlapping run reuse the private directory. Promote
 copies that directory back onto the warm cache only when no other run is
-still using it. A final job drops this run's cache claim so the next run can
-reuse the warm cache in place. `git clean` does not delete the host cache. cargo-deny
-advisory DBs use a separate lockfile key. npm uses `web/package-lock.json`.
-Playwright browsers key on the same lockfile.
+still using it and the copy fits. A final job drops this run's cache claim
+and deletes its private directory so the next run can reuse the warm cache
+in place, including after a failed job. A cancelled run may skip that final
+job; the next cache select removes orphaned private directories and leftover
+`target-<kind>.promote.*` staging directories. Each shared kind is capped at
+15 GiB: when a kind exceeds that cap and no other run holds it, the warm
+cache for that kind is wiped so the next build starts clean. `ci-cache-maint.yml`
+reports runner disk usage and runs the same cleanup. `git clean` does not
+delete the host cache. cargo-deny advisory DBs use a separate lockfile key.
+npm uses `web/package-lock.json`. Playwright browsers key on the same lockfile.
 
 ## Permissions this workflow needs
 
