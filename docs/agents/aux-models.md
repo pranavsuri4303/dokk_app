@@ -23,14 +23,14 @@ Per-task auxiliary-model routing (title, compaction, translation, report, review
 - Effort validation: `lowest` and `inherit` are always valid policies; explicit ids must be advertised by the selected model at `meta.reasoning.efforts` (ascending), else provider defaults (`low`/`medium`/`high` for openai/ollama; none for demo/acp), else 400 `UNSUPPORTED_REASONING_EFFORT`. Symbolic `primary`/`auxiliary`/omitted routes validate against the known shared target or the canonical `low`/`medium`/`high` set at save time.
 - Consumer resolver: `AuxModelService::resolve_route(user_id, task, primary: Option<&ModelRecord>) -> ResolvedAuxModel` (`task`, `model`, `reasoning_effort`, `model_id`, `effort`, `used_fallback`); it never errors for a missing route or catalog. Fallback: configured target in catalog → conversation primary → first available catalog model (listing order) → symbolic with `model_id: None`. `effort`: `lowest` → first advertised; `inherit` → shared effort if advertised; explicit → itself if advertised, else the task's default policy.
 - `AuxModelService::with_catalog(store, configs, models)` is the constructor (also used by `routes.rs` and the compaction summarizer): it enables PUT validation and catalog resolution.
-- Not yet implemented: live provider-catalog listing (`isModelInCatalog` against adapters); loop/compaction consumption (wiring only).
+- `compaction/summarizer.rs` consumes the resolved `compaction` model via global providers. It does not forward reasoning effort to `ProviderRequest`.
+- Not yet implemented: live provider-catalog listing against adapters or completions consumption for session titles and translation.
 
 ## Integrator wiring hook
 
-1. `completions/routes.rs::chat_completions`, after `resolve_model` (line 57): build `AuxModelService::with_catalog(state.stores.aux_models.clone(), state.stores.configs.clone(), state.stores.models.clone())` and call `resolve_route(auth.user_id, <task>, Some(&model)).await?`; use `resolved.model_id` and `resolved.effort`.
-2. `compaction/summarizer.rs::Summarizer::resolve` (already wired by S5): call `resolve_route(user_id, AuxModelTask::Compaction, None)` and use `model_id`/`effort` (effort is not yet forwarded to `ProviderRequest`).
-3. Constructor is `AuxModelService::with_catalog(store, configs, models)`; `resolve`/`list`/GET/PUT shapes are unchanged.
-4. S6 did not edit `src/agent/**` or `src/compaction/**`.
+For a contracted task in `completions/routes.rs::chat_completions`, use
+`AuxModelService::with_catalog` and `resolve_route(auth.user_id, task, Some(&model))`
+after `resolve_model`. Keep provider calls in the consumer.
 
 ## Seams
 
