@@ -207,8 +207,9 @@ make db-reset     # destroy + recreate the disposable dev database
 - `gh` is wrapped through 1Password (`op plugin run -- gh`) and requires an
   interactive TTY. **NEVER run `gh` non-interactively** — it will hang or fail.
   Instead, print the exact `gh` command for the user to run themselves in iTerm.
-- Server: `https://rocket-server.falcon-lydian.ts.net:8443/` — Open WebUI v0.14.3,
-  reachable only over the `falcon-lydian` Tailscale tailnet.
+- Server: `https://rocket-server.falcon-lydian.ts.net:8443/` — Dokk web UI and
+  owned API, reachable only over the `falcon-lydian` Tailscale tailnet
+  ([ops runbook](../ops-runbook.md)).
 - Local fallback: Ollama at `http://localhost:11434`.
 - Models on rocket-server: heavy = `qwen4-max`, `qwen3.8-max`, `deepseek-v4-pro`,
   `glm-5.4`; fast/subagent = `qwen3.8-flash`, `deepseek-v4.1-flash`, `qwen3.6-flash`.

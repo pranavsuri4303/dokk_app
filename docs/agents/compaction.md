@@ -19,9 +19,9 @@ Non-destructive compaction records for a session; raw history is never rewritten
 
 - Manual compaction reads the session's messages, derives the shadowed span (`range_start` = inclusive 0-based `{start, end}`) and a real token estimate, then summarizes via the configured model route; raw messages are never deleted or rewritten.
 - `token_count` stores a chars/4 estimate over the rendered (role + content) text of the shadowed messages. `model` records the summarizer model id, or `null` when no summarizer is configured or the call fails (deterministic non-destructive fallback checkpoint).
-- `compaction/summarizer.rs` resolves the `compaction` aux-model route first, then the first active model in the catalog, reusing `completions::providers::resolve_provider`. `compaction/history.rs::shadow_history` is the pure shadow-replacement helper the agent loop wires to rebuild the model-visible history.
-- The request body (`range` / `retain_tail`) is still accepted for wire shape but ignored; explicit range selection lands with automatic pressure triggers.
-- GET returns the last committed record with status `succeeded` or `idle`.
+- `compaction/summarizer.rs` resolves the `compaction` aux-model route, with catalog fallback, reusing `completions::providers::resolve_provider`. `compaction/history.rs::shadow_history` exists but the turn loop does not apply it to model-visible history yet.
+- The request body (`range` / `retainTail`) is accepted but ignored; explicit range selection and automatic pressure triggers are pending.
+- POST returns `202` with the committed status; GET returns the last committed record with status `succeeded` or `idle`. The manual path does not append a `CompactionEvent` to the session log.
 
 ## Seams
 

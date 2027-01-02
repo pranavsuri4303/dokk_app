@@ -1,15 +1,17 @@
 # Dokk architecture
 
-Status: live reference as of 2026-12-25. Phase R (2026-12-24) split
+Status: v0.4.1, 2027-01-02 · [live queue](plans/live-queue.md) · [coverage](coverage.md).
+Phase R (2026-12-24) split
 monoliths along existing seams and made layer direction checkable.
 Binding history: `docs/plans/phase-r-architecture.md`. Current product:
 
 | Surface | State |
 |---|---|
-| `dokk-server` | axum + sqlx + pgvector. Auth, chats, completions, realtime, files, knowledge, prompts, tools, users. Email/password for the web SPA; PKCE remains the native-client session path. |
-| `web` | SvelteKit. Zinc is the default dark theme. Gallery is `/gallery`. Search is compact by default (`variant="plain"`); `variant="float"` floats the label. |
-| Apple | SwiftUI atoms + DEBUG gallery. Mac snapshots are a local gate. Apple tests are local-only (`swift build` + `swift test`); macOS/Swift CI jobs are removed (TD-11). |
-| Design | `design/tokens.json` → `DokkTheme.swift` + `tokens.css`. Themes: graphite, zinc, slate, ember, tide, forge, plum, harbor, ink, oled. |
+| `dokk-server` | axum + sqlx + Postgres/pgvector. Owns the agent loop, ACP, MCP, approvals and persistence. Open WebUI v0.14.3 is the wire-compatibility floor, not a runtime dependency. |
+| `web` | SvelteKit SPA → REST + Socket.IO. Email/password, streaming chat, searchable model picker, approval decisions, Files/Diff, Appearance and Providers settings, `/gallery`. |
+| Rust clients | CLI → SDK; Apple → UniFFI → SDK. PKCE for native sessions. Session-event reads and workspace files exist in both SDK and FFI; MCP and session search are stubs. |
+| Apple | SwiftUI chat, Files and DEBUG gallery. Unit tests stay local; [CI](ci.md) runs Swift lint and gallery build only with a Mac runner. |
+| Design | `design/tokens.json` (`0.7.0`) → `DokkTheme.swift` + `tokens.css`. Zinc is the default dark theme. |
 
 Do not treat the Phase R non-goals below as the current product. Those lines
 record what that refactor refused to change. The owned server, migrations,
@@ -46,7 +48,7 @@ dokk-local                     (isolated Mac leaf: gix, PTY, Ollama)
 Single crate, layered like `dokk-client`: application depends on store **ports**;
 infrastructure implements them (Postgres adapters + in-memory mocks). Handlers are
 testable without a network via `tower::ServiceExt::oneshot` against `build_router`
-with mock stores. `app.rs`/`main.rs`/`config.rs`/`mod.rs` are composition-root wiring.
+with mock stores. `app.rs`/`app_routes.rs`/`main.rs`/`config.rs`/`mod.rs` are composition-root wiring.
 
 ```mermaid
 flowchart TD
@@ -143,7 +145,7 @@ Process-wide singletons (A10) moved as-is, not replaced with a DI
 framework: the `OnceLock` refresh gate (`auth/refresh.rs`), the runtime
 `OnceLock` (`ffi/controller.rs`), the session side table (`ffi/session/`).
 
-## Agentic engine + file viewers (2026-12-30)
+## Agentic engine + file viewers
 
 The engine is one server-owned authority (rule 3/5, R8): clients render and send
 intents; `dokk-server` owns the loop, the durable event log, approvals,
@@ -175,7 +177,7 @@ flowchart TD
   ENGINE --> PORTS["store/ ports"]
   PORTS --> PG[("Postgres + pgvector")]
   PORTS --> INFRA["infra/ adapters + mocks"]
-  API --> DOMAINS["domains: chats · workspaces · workspace-files · sessions · search · compaction · aux-models · mcp · approvals · auths"]
+  API --> DOMAINS["domains: chats · connections · workspaces · workspace-files · workspace-changes · sessions · search · compaction · aux-models · mcp · approvals · auths"]
 ```
 
 | Seam | Location | Role |
@@ -185,6 +187,11 @@ flowchart TD
 | `ToolRegistry` | `crates/dokk-server/src/agent/tool.rs` | model-facing tools; native tools default `Auto`; MCP adapters declare `Mcp`/`Ask` and escalate to `Auto` only under auto-approve permission modes |
 | Session event log | `crates/dokk-server/src/store/session_events.rs` + `sessions/` | append-only rows written by the agent loop and ACP runtime; read back through owner-checked `GET /api/v1/sessions/{id}/events?after_seq=` |
 | `workspace-files` | `crates/dokk-server/src/workspace_files/` | read-only file browser (list/stat/text/raw/search) with path confinement, symlink rules, and caps; no writes, no new tables |
+| `workspace-changes` | `crates/dokk-server/src/workspace_changes/` | bounded read-only git listing and per-file unified diff for the web inspector; separate from Mac-local forge |
+| Workspace membership | `workspaces/` + `search/` | one workspace per attached chat; hybrid lexical + optional vector search can filter by workspace |
+| Provider resolution | `connections/provider.rs` + `completions/routes.rs` | native turns resolve the user's provider connection before falling back to global configuration |
+| MCP runtime | `mcp/runtime.rs` + `mcp/tools.rs` | process-wide fleet, lazy mount, per-turn tool registration; per-user runtime isolation and boot reconciliation remain open |
+| Compaction | `compaction/` + `aux_models/` | manual summaries use the aux route and global providers; `shadow_history` is not yet applied to model input |
 | Contract → client types | `scripts/gen-contract-types.py` → `web/src/lib/api/generated/contract.ts` | TS schemas + path/operation tables generated from `docs/api/domains/*.json`; `make contract-types-check` is in the gate |
 
 Invariants held by this shape:
@@ -204,7 +211,7 @@ Invariants held by this shape:
 6. **Clients are thin and role-specific.** `dokk-client` is the shared Rust SDK
    for CLI + Apple; the web consumes generated TS types and the REST/socket API.
 
-## Module map (post-split)
+## Phase R module map (historical split, not current coverage)
 
 Split pattern: the parent file stays the module root (`mod` + `pub use`);
 children live in the parent-named directory (Rust 2018 resolves children
@@ -274,13 +281,14 @@ swallows errors; wiring failure is later).
 ## Deterministic gates (P7)
 
 `make check` runs the local Mac gate: fmt-check, lint, test,
-tokens-check, icons-check, contract-check, secret-check, citations-check,
+tokens-check, version-check, icons-check, contract-check, contract-types-check, secret-check, citations-check,
 migration-safety-check, wire-coverage-check, comment-check, realtime-check,
 file-length-check, module-deps-check, ui-atomicity-check, scaffold-check,
 contrast-check, ui-tokens-check, shell-check, agents-check, swift-lint.
 Linux CI runs `make check-linux` (the same list without swift-lint). Cheap gates run first, then the server binary, then clippy and tests.
-UI/FFI lanes additionally run `make ffi` + `swift build` +
-`swift test`; client lanes run the WASM check
+Web lanes additionally run `make web-check`; server lanes require `make test-db`
+and `scripts/server-smoke.sh`. Apple UI/FFI lanes run `make ffi` + `swift build` +
+`swift test` on a Mac; client lanes run the WASM check
 (`cargo check -p dokk-client --target wasm32-unknown-unknown`).
 
 Architecture gates added in R1:

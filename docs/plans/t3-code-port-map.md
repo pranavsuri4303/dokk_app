@@ -2,9 +2,13 @@
 
 > Parallel execution: [`port-swarm-2026-12-30.md`](port-swarm-2026-12-30.md) (server slices, UI agent swarm, token/context budget). Release/versioning plan: [`release-ops-2026-12-30.md`](release-ops-2026-12-30.md). File viewers + naming: [`file-viewers-2026-12-30.md`](file-viewers-2026-12-30.md).
 
-Status: **Reconciled 2026-12-31** (`main` @ `361b8d2`). ACP connector + demo,
-sidebar, approvals, files/diff, and providers UI have landed. Settings shell
-and a searchable provider/model picker remain this wave. T3 Code studied via
+Status: **Reconciled 2027-01-02** (`main` @ `40683fe`, v0.4.1). ACP connector
+(per-turn v2), sidebar, approvals, files/diff, Settings (Appearance/Providers),
+and ranked searchable `ModelPicker` in `ChatHeader` have landed (`web/AGENTS.md`).
+See [coverage](../coverage.md) for server and SDK capabilities and the
+[live queue](live-queue.md) for dispatch order.
+
+T3 Code studied via
 [t3.codes docs](https://t3.codes/docs) and the MIT repo
 [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code); ACP protocol authority is
 [agentclientprotocol.com](https://agentclientprotocol.com) (v2 spec, v1 fallback).
@@ -27,47 +31,36 @@ Auto-accept edits / Auto / Full access).
 
 | # | T3 concept | Dokk home | Verdict | Status |
 |---|---|---|---|---|
-| 1 | ACP connector runtime (spawn, NDJSON stdio, initialize, session/new, session/prompt, session/update, request_permission, cancel, close) | `crates/dokk-server/src/acp/` | **Adapt — P0** | Landed (Wave 3) |
-| 2 | Local ACP command (executable + literal args + display name, no shell) | `connections` kind `acp` + `config{command,args,display_name}` | **Adapt — P0** | Landed (Wave 3) |
+| 1 | ACP connector runtime | `crates/dokk-server/src/acp/` | **Adapt — P0** | v2 per turn with best-effort close; v1 fallback, cancel, reconnect and resume pending |
+| 2 | Local ACP command (executable + literal args + display name, no shell) | `agent/backend.rs::acp_agent_for_model` | **Adapt — P0** | Reads `meta.acp` on a model with `acp:` base id |
 | 3 | ACP Registry catalog + SHA-256 installer | future providers domain | **Skip → later — P2** | — |
 | 4 | `session/request_permission` → durable approval (hold request, options, native id) | `approvals` + `acp` bridge | **Adapt — P0** | Landed (Wave 3) |
-| 5 | Per-thread permission modes (Supervised / Auto-accept edits / Auto / Full access) | thread meta + approvals policy | **Adapt — P0** | Landed (Wave 4, request-scoped) |
-| 6 | Provider → model → options picker (ACP `configOptions`, custom models, defaults) | `models` + web picker (`ChatView` + `molecules/`) | **Adapt — P0** | Basic dropdown landed; searchable picker this wave. `configOptions`/queued switch stay gallery fixtures until the server contract exists |
+| 5 | Per-thread permission modes (Supervised / Auto-accept edits / Auto / Full access) | `completions/routes.rs` + approvals policy | **Adapt — P0** | Per-request mode only; persistence and edit containment open |
+| 6 | Provider → model → options picker (ACP `configOptions`, custom models, defaults) | `models` + web `molecules/ModelPicker.svelte` in `ChatHeader` | **Adapt — P0** | **Landed** ranked searchable picker + Providers settings (`web/AGENTS.md`). Open: `configOptions`/queued switch until server contract exists (live-queue) |
 | 7 | Thread view, sidebar/project grouping, Working/status sections | web `Sidebar`/`chatList` | **Port — P1** | Sidebar landed; project grouping later |
 | 8 | Composer queue/steer, cancel ordering | web `Composer` + server loop | **Adapt — P1** | Composer + stop landed; queue/steer later |
 | 9 | Approval cards + tool-call cards + collapsible activity | web `ChatView`/`ChatBubble` + `session_events` | **Port — P1** | Landed (Wave 3) |
 | 10 | Status vocabulary (busy / waiting / needs-approval / done) | realtime + web stores | **Port — P1** | Landed (Wave 3) |
-| 11 | Diff viewer (turn/uncommitted/branch/commits) | web Files inspector Diff tab + `CodeViewer` | **Adapt — P1** | Landed (S14/U10); polish this wave. No T3 source copied |
+| 11 | Diff viewer (turn/uncommitted/branch/commits) | web Files inspector Diff tab + `CodeViewer` | **Adapt — P1** | Read-only changes list + per-file unified diff landed |
 | 12 | Terminal surface | `dokk-local/pty.rs` | **Skip — P2** | — |
-| 13 | Per-thread git worktrees | `forge` seam | **Skip now — P2** | — |
+| 13 | Per-thread git worktrees | `forge` seam | **Skip now — P2** | Contract slice only; runtime deferred (lane **F**) |
 | 14 | Event-sourced server + typed RPC socket | `session_events` + socket.io | **Skip rewrite; port semantics** | keep socket.io floor |
-| 15 | Mobile/remote layout (phone thread list, approval cards, composer) | iOS app + shared views | **Adapt — P1** | Wave 4 (Apple parity optional) |
+| 15 | Mobile/remote layout (phone thread list, approval cards, composer) | iOS app + shared views | **Adapt — P1** | Later, after web; Apple parity optional |
 | 16 | Subagents, side chats, workflows, browser, devices, source-control/secrets connectors | — | **Skip this wave** | — |
-| 17 | MCP-over-ACP bridge / passing Dokk tools to ACP agents | `mcp` | **Skip now; adapt later** | — |
+| 17 | MCP-over-ACP bridge / passing Dokk tools to ACP agents | `mcp` | **Skip** | Native MCP tools register lazily; no ACP bridge |
 
-## ACP connector design (what we build)
+## ACP connector today
 
-- **Transport:** one child process per thread (simplest; T3's shared-process multiplexing
-  is deferred). NDJSON newline-delimited JSON-RPC 2.0 over stdio; bounded line buffer;
-  stderr captured for diagnostics only; shell-free argv.
-- **Lifecycle:** spawn → `initialize` (negotiate protocolVersion 2, fall back to v1) →
-  `session/new` → `session/prompt` → consume `session/update` notifications → on
-  `session/request_permission` create a durable approval and hold the JSON-RPC request
-  open → on decision reply `{outcome:{selected|rejected|cancelled}}` → on `state_update
-  idle/end_turn` finish the turn → `session/cancel` (stop) / `session/close` (cleanup).
-- **Stream mapping:** `agent_message_chunk` → text deltas (`response.output_text.delta`);
-  `tool_call_update` → tool-call events (`agent:tool` realtime kind); `state_update
-  requires_action` → "needs approval" status.
-- **Approvals:** reuse the durable `ApprovalService`; add a decision channel so the
-  connector can await the HTTP decide/cancel. On expiry/cancel/process exit, reply
-  `cancelled` (never treat an error or a missing/unknown option as approval). ACP pending
-  approvals die with the process — keep the DB row for audit and mark cancelled on
-  disconnect.
-- **Permission policy (Wave 4):** map ACP tool kinds (read/search/think never ask;
-  Supervised asks; auto-accept-edits allows in-workspace edit/delete/move with canonical,
-  symlink-aware path containment; auto/full auto-approve). Default Dokk to **Supervised**
-  (safety inversion of T3's Full-access default); fall back to Supervised if a saved mode
-  disappears.
+- **Transport:** newline-delimited JSON-RPC 2.0 over stdio, shell-free argv.
+- **Lifecycle (shipped):** one process per turn via `run_acp_session` in
+  `crates/dokk-server/src/acp/runtime.rs` — spawn → `initialize` (protocol v2) →
+  `session/new` → `session/prompt` → consume `session/update` → on
+  `session/request_permission` apply the request's mode. On normal completion
+  the runtime sends `session/close` best-effort and terminates the child.
+- **Approvals:** requests that need a decision wait on the [durable approval
+  bridge](../agents/approvals.md). Auto and Full access auto-approve;
+  Supervised is the default. Auto-accept edits checks tool kind (edit/delete/move),
+  not canonical workspace path containment. Do not present it as workspace-confined.
 
 ## Demo fallback (no local agents/keys on the dev Mac)
 

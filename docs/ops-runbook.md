@@ -1,43 +1,36 @@
 # dokk-server ops runbook
 
-> Automation plan: [`plans/release-ops-2026-12-30.md`](plans/release-ops-2026-12-30.md) (R3 server deploy helper/layout, R4 web/domain, backups, service users). Manual steps below remain the fallback/first-run reference. **Current exposure is tailnet-only** (`tailscale serve`); public Cloudflare/`dokk.pranav-suri.com` deferred. Production deploy uses a `production` environment with operator reviewer; R1/R2 (version gate + tag build/publish) landed 2026-12-30.
+> [Live queue](plans/live-queue.md) · [Automation plan](plans/release-ops-2026-12-30.md). Manual steps below are fallback/first-run instructions. **Tailnet only**; public `dokk.pranav-suri.com` remains deferred.
 
 Plan: `docs/plans/stability-machinery-2026-12-25.md` P2.5, P5.1–P5.3. Every
 production step needs the operator's explicit OK.
 
-## Live state (2026-12-30)
+## Live state (2027-01-02)
 
-- Provisioned and cut over on rocket-server: `dokk-server` active + enabled at
-  `/opt/dokk/current` → `/opt/dokk/releases/72e3a98`, bound to `127.0.0.1:18080`;
-  `tailscale serve --https=8443` → `http://127.0.0.1:18080`;
-  `https://rocket-server.falcon-lydian.ts.net:8443/health` → `{"status":"ok"}`.
+- The [v0.4.1 release](https://github.com/pranavsuri4303/dokk_app/releases/tag/v0.4.1)
+  (`40683fe`) records the web UI at `https://rocket-server.falcon-lydian.ts.net:8443/`
+  alongside the API. The [release run](https://github.com/pranavsuri4303/dokk_app/actions/runs/53217687784)
+  passed both deploy jobs, including the server health check, `/dokk-version.json`
+  version match and HTML check at `/`. These are release-time checks, not a live host probe.
+- The [checked-in migration marker](../crates/dokk-server/deployed-migration)
+  is `0010`. The newest file, [0011_reopen_signup.sql](../crates/dokk-server/migrations/0011_reopen_signup.sql),
+  sets `ui.enable_signup` to true once; an admin can subsequently disable it.
+  Confirm the highest successful version in production `_sqlx_migrations` before
+  advancing the marker. Neither the marker nor the release proves current signup policy.
+- Both deploy jobs use `environment: production`. Required reviewers were
+  unavailable at provisioning; do not assume a GitHub approval prompt. Obtain
+  operator approval **before** pushing a stable tag.
+
+### Host provisioning record
+
 - Open WebUI is **disabled + stopped** (kept for rollback; rollback steps in
   `deploy/README.md`).
 - `/etc/dokk/dokk.env` (`0600 root:root`) was seeded from 1Password item
   `Dokk/rocket-server-dokk-server`; `/etc/dokk` is `0711 root:root` so the
   DynamicUser server can stat it. `/etc/dokk/ci.env` is absent by design now —
   CI loads its DB/JWT from 1Password (`OP_SERVICE_ACCOUNT_TOKEN` secret).
-- Deploy service account is live: Linux user `dokk-deploy` runs runner
-  `dokk-deploy` (label `dokk-deploy`), whose only sudo rule is
-  `NOPASSWD: /usr/local/sbin/dokk-deploy`. After provision is re-run from this
-  branch, sudoers also allows `/usr/local/sbin/dokk-deploy-web`. The existing CI
-  runner stays on `gha-dokk` (labels `self-hosted, linux, dokk`).
-- GitHub's plan rejected required-reviewer protection on the `production`
-  environment ("billing plan does not support"), so stable-tag deploys are not
-  GitHub-gated yet; tag protection + operator-controlled releases are the gate.
-- Remaining R4-tailnet piece: the release workflow can publish the web bundle
-  on an approved stable tag, but the host still needs Caddy on
-  `127.0.0.1:8081` serving `/srv/dokk/web/current` and proxying `/api`, `/auth`,
-  `/health`, and `/ws` to `:18080`, then `tailscale serve :8443` pointed at
-  Caddy. Today `:8443/` returns 404 (API-only); Apple/CLI clients work against
-  the API. Public `dokk.pranav-suri.com` stays deferred.
-- First admin: the fresh `dokk` database has no users; sign up once in the app.
-  Later signups stay open (default role `user`) until an admin disables signup.
-  Migration `0011` reopens a persisted `ui.enable_signup=false` from the old
-  bootstrap close; production stays closed until that binary is deployed.
-- `crates/dokk-server/deployed-migration` is `0009` (migration-safety gate now
-  enforces expand-only migrations after 0009). Tag deploy applies later
-  migrations, including `0011`, when the new binary boots.
+- The `dokk-deploy` runner invokes the server and web deploy helpers via sudo.
+  CI runs separately on `gha-dokk` (labels `self-hosted, linux, dokk`).
 
 Migrations run when the binary boots (`sqlx::migrate!`); there is no separate
 migrate command. A backup is one `pg_dump` custom-format archive: schema,
@@ -45,13 +38,14 @@ data, and the `_sqlx_migrations` journal.
 
 ## Automated deploy + tailnet exposure (R3)
 
-**Tailnet-only for now** — no public `dokk.pranav-suri.com`, no Caddy/cloudflared/
-DNS. The owned server stays bound to `127.0.0.1:18080` and is reached over the
-tailnet via `tailscale serve` (see [`deploy/tailscale-serve.md`](../../deploy/tailscale-serve.md)).
+The [loopback proxy configuration](../deploy/Caddyfile) serves `/srv/dokk/web/current`
+on `127.0.0.1:8081` and forwards API, auth, health and WebSocket requests to
+`127.0.0.1:18080`. Pointing `:8443` directly at the backend bypasses the web UI.
+See [tailnet setup](../deploy/tailscale-serve.md); no public tunnel or DNS change.
 
 | Piece | What happens |
 |---|---|
-| `deploy-server` job | `.github/workflows/release.yml`; stable tags only, `environment: production` (operator reviewer), runner `[self-hosted, linux, dokk-deploy]` |
+| `deploy-server` job | [Release workflow](../.github/workflows/release.yml); after publish on stable tags, `environment: production`, runner `[self-hosted, linux, dokk-deploy]` |
 | `deploy-web` job | same workflow and runner; flips `/srv/dokk/web/current` and records `https://rocket-server.falcon-lydian.ts.net:8443/` plus `/dokk-version.json` on the GitHub release |
 | `dokk-deploy` helper | `/usr/local/sbin/dokk-deploy` — verifies SHA-256 → pre-deploy `pg_dump` → stage `/opt/dokk/releases/<id>` → atomic `/opt/dokk/current` swap → `systemctl restart dokk-server` → poll `/health` → auto-rollback on failure → prune to 5 releases → log `/var/log/dokk/deploy.log` |
 | `dokk-deploy-web` helper | `/usr/local/sbin/dokk-deploy-web` — verifies SHA-256, stages `/srv/dokk/web/releases/<id>`, writes `dokk-version.json`, atomic `/srv/dokk/web/current` swap, keep 5 |
@@ -60,8 +54,7 @@ tailnet via `tailscale serve` (see [`deploy/tailscale-serve.md`](../../deploy/ta
 
 ### Deploy
 
-Production deploy is triggered by pushing a stable `vX.Y.Z` tag; the operator
-approves via the `production` environment review. Manual fallback:
+An approved stable `vX.Y.Z` tag triggers publish → server → web. Manual fallback:
 
 ```sh
 sudo /usr/local/sbin/dokk-deploy /path/to/dokk-server-<v>-linux-x86_64.tar.gz <sha256> --version <git-sha>
@@ -149,12 +142,11 @@ schema: landed migrations are never edited, and destructive changes ship as
 expand in one release and contract in a later one. Update the marker after
 each deploy that applies new migrations.
 
-## Linux host (CI, demo, later product)
+## Linux host (CI, demo, product)
 
-Operator 2026-12-27: rocket-server hosts the self-hosted Actions runner, local
-Postgres 16 + pgvector, and later the product on Tailscale. Secrets live in
-1Password. Open WebUI data import is out of scope. GitHub Actions stays
-disabled until the runner is proven with `scripts/ci-linux.sh`.
+rocket-server hosts the self-hosted Actions runner, local Postgres 16 + pgvector
+and the product on Tailscale. Secrets live in 1Password. Open WebUI data import
+is out of scope.
 
 | Runner env | Database |
 |---|---|
@@ -174,9 +166,6 @@ Independent CI jobs queue when only one `dokk` runner process is online.
 Add more processes on rocket-server with the same labels and separate
 directories; see `docs/ci.md` and `scripts/ci-runner-lanes.sh`.
 
-## Open operator decisions
+## Open operator decision
 
-| Decision | Why it blocks cutover |
-|---|---|
-| systemd unit, service user, install path, `DOKK_ENV_FILE` location (0600) | unit install needs interactive sudo |
-| Backup schedule, retention, and off-host destination | the host has no `crontab` binary and no existing backup job |
+Choose an off-host backup destination (D8). Local rotation alone does not cover host loss.

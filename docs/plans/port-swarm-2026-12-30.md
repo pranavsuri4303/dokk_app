@@ -1,21 +1,22 @@
 # Dokk porting swarm: T3 Code + capability slices, UI agents, token/context budget
 
-Status: **Reconciled 2026-12-31** against `main` @ `361b8d2` (v0.2.0). Companion to
+Status: **Reconciled 2027-01-02** against `main` @ `40683fe` (v0.4.1). Companion to
 `t3-code-port-map.md` (what to port/adapt/skip), `smart-subagents.md`
 (dispatch protocol), `dsh-port-research-2026-12-28.md` (domain map).
-Historical wave notes in §§13–15 stay as landed records; §16 is the live
-two-wave web design-system queue.
+**Dispatch from the [live queue](live-queue.md).** Use this plan for swarm
+structure only. The original scopes, decisions and dispatch tables in §§4–16
+are historical, not instructions to implement, tag or deploy.
 
 ## 1. Baseline: landed vs open
 
-| Area | Landed | Open (this plan) |
+| Area | Landed (v0.4.1 @ `40683fe`) | Open ([`live-queue.md`](live-queue.md)) |
 |---|---|---|
-| Server loop | turn→step loop, tool registry seam, RAG, session events, durable approvals (+ decision bus), offline demo provider, ACP connector v2 + demo agent + permission modes (request-scoped) | tool registry registration for MCP; ACP v1 fallback/reconnect/cancel/session resume; registry + real agents; mode persistence + auto-accept-edits path containment; per-thread model options/queued switching |
-| Capability domains | MCP registry CRUD/status; workspaces CRUD/resources; lexical session search; compaction records; aux-model routing over prefs | MCP live stdio/HTTP client + status union + `mcp__<server>__<tool>`; workspace↔session association; pgvector semantic + hybrid search; compaction summarizer/token meter/shadow replacement; aux catalog/effort + loop/compaction consumption |
-| Forge | — | `dokk-local` remotes/upstream/ahead-behind/GitHub URLs + worktree create/enter/exit; contract slice |
-| UI | chat shell, sidebar (T3-inspired), streamed chat, model picker, permission-mode selector, approval card + decide, tool rows, settings shell, named dark themes on the Dokk token set, unauthenticated `/gallery`, file tree/preview/diff | complete gallery, stable populated demo account, build timing baseline. Out of this two-wave push: terminal, CUA, Apple UI implementation, command palette, MCP/workspaces/search/compaction settings surfaces |
-| Apple | chat/sign-in/gallery/UniFFI bridge | remote client parity later (optional; web first) |
-| Release | local `make release`, demo, screenshots | versioning + tag release + auto-deploy (see `release-ops-2026-12-30.md`) |
+| Web | Appearance/Providers, ranked model picker, approvals, Files/Diff, gallery | U: MCP and workspace management, session search, compaction and aux models |
+| Native | Event log and workspace files in SDK/FFI; Apple file views | C: MCP, search, workspaces, workspace changes, compaction, aux models |
+| Server | Server-owned loop, RAG, durable approvals, ACP v2 per turn, live MCP tools with policy checks | S: ACP v1 fallback/cancel/reconnect/resume, mode persistence and containment, MCP boot reconciliation, isolation and generation swap |
+| Capabilities | Workspace membership, hybrid search, aux validation and compaction summaries with token estimates | S: apply shadow history to model input; consume title routes; review contracts before model options |
+| Forge | Contract only; existing Mac git browser | F: remotes, upstream/divergence, GitHub URLs, worktrees and FFI |
+| Release | Tagged server + web deployed to tailnet `:8443` | R: [operator checkpoints](../ops-runbook.md); public domain deferred |
 
 ## 2. Swarm roles & rules
 
@@ -155,25 +156,15 @@ U14, U10, U12, U11, A1 + refinements. Every slice ends with screenshots under
 | **W-D** | Deep surfaces & remote | forge/worktree, diff/PR, terminal, mobile, optional Apple | per-tree gates + full `make check` | worktree/branch + diff/PR; phone remote; optional iOS parity |
 | **W-E** | Hardening + release | integrator + docs lane | all gates + `make release`/tag dry-run → beta | beta release with updated cards/coverage/port map |
 
-Each wave: refreshed demo checklist, coverage matrix, domain cards, port map,
-screenshots, wave journal, and an operator-approved merge checkpoint. Every
-wave ships a `beta` tag (release plan) once W-0 lands.
+Each product wave: refreshed demo checklist, coverage matrix, domain cards, port map,
+screenshots, wave journal and an operator-approved checkpoint. Tags need separate
+explicit approval.
 
-## 7. First dispatch queue (ready to send)
+## 7. Dispatch queue (retired snapshot — 2026-12-30)
 
-| Lane | Tier | Scope | Target |
-|---|---|---|---|
-| S1 MCP client | strong | MCP stdio + streamable-HTTP client, status union, reconnect, tool discovery, `mcp__<s>__<t>` registration hook | `src/mcp/**`, `mcp.json` |
-| S4 search semantic | strong | pgvector semantic + hybrid ranking; `hasMore`/`complete` | `src/search/**` |
-| S5 compaction | strong | summarizer via aux model, token meter, range/shadow replacement | `src/compaction/**` |
-| S3 workspace-session | fast | session↔workspace association + listing | `src/workspaces/**` |
-| S6 aux consumption | fast | catalog validation + effort + route lookup used by loop/compaction | `src/aux_models/**` |
-| U1 settings shell + U2 providers | fast | settings modal/section chrome; providers/ACP CRUD UI | `settings/**` |
-| U4 tool/status cards + U5 approvals queue | fast | thread activity cards, status badges, approval queue/toasts | chat components |
-| Critic C1 | fast | screenshot critique of U1/U2/U4/U5 outputs | screenshots |
-
-Launch order: W-0 (R1/R2) and W-A server lanes in parallel; UI batch C1 starts
-after U1/U2 stubs exist; integrator wires + merges each wave.
+The original S1/S3–S6 and settings/approval packets are superseded. See
+§§13–15 for the integration record and the [live queue](live-queue.md) for
+remaining work.
 
 ## 8. Risks & mitigations
 
@@ -208,7 +199,7 @@ after U1/U2 stubs exist; integrator wires + merges each wave.
   updated; screenshots for UI; no new secrets/deps without approval.
 - Gates: `make check`; server lanes `make test-db` + `server-smoke`; web
   `make web-check` (build/check/lint/computed-styles/axe/Playwright).
-- Operator-approved merge checkpoint; beta tag after W-0.
+- Operator-approved merge checkpoint; no implicit release or tag.
 
 ## 11. Decisions resolved (2026-12-30)
 
@@ -339,31 +330,10 @@ lead's sessions domain; integrated on `feat/wave-a-engines`:
   runs `sudo xcode-select -s ...`; SwiftPM needs full-access sandbox for its
   nested compiler sandboxes/caches.
 
-## 16. Web design-system two-wave push (2026-12-31)
+## 16. Web design-system two-wave push (retired snapshot — 2026-12-31)
 
-Live queue. Do not treat §1/§5/§7 open lists as current without this section.
-Tree at dispatch: chat shell, provider dialog, five dark themes, public
-`/gallery`, files/preview/diff, basic model dropdown. Token contract v0.6.0
-is frozen on `cursor/web-design-system-90de` before UI lanes start.
-
-Integrator-owned: `design/tokens.json`, `design/tokens.schema.json`,
-`scripts/**`, `Makefile`, `.github/**`, migrations, generated token outputs,
-plan/port-map refresh. UI lanes use existing tokens and report missing ones.
-
-| Lane | Owner files | Depends | Gate |
-|---|---|---|---|
-| A Shared components | `web/src/lib/components/atoms/**` + assigned molecules only | tokens v0.6.0 | `npm run check` + computed-styles |
-| B Settings shell | `web/src/lib/components/settings/**`, `web/src/routes/+page.svelte`, `web/src/lib/stores/preferences.svelte.ts` | A atoms, tokens | same + keyboard/hash |
-| C Model selector | `web/src/lib/components/organisms/ChatView.svelte`, new `molecules/ModelPicker.svelte` | tokens; `ModelSummary` `{id,name}` only | same |
-| D Gallery | `web/src/routes/gallery/**`, `web/tests/gallery.spec.ts` | A–C surfaces as fixtures if needed | Playwright gallery + axe logged out |
-| E File viewer | `web/src/lib/components/files/CodeViewer.svelte`, `web/tests/files.spec.ts` | code/diff tokens | files Playwright |
-| F Critic | read-only screenshots + changed components | D screenshots | ranked issues, no edits |
-| G Demo seed | `scripts/demo-seed*`, ignored credential file, docs | Wave 1 UI | seed twice, prod refuse |
-| H CI/timing | `.github/workflows/**`, cache keys | measured baseline | existing gates preserved |
-
-Wave 1 exit: complete gallery, settings + model selector, `make web-check`,
-before/after screenshots, Swift token outputs current, component behavior spec
-for the later Apple wave. No Swift UI port. Wave 2 exit: opt-in demo seed,
-timing comparison, release prep without tagging or deploying.
-
-Syntax highlighting stays a decision: no editor dependency this wave.
+The [v0.3.0 changelog](../../CHANGELOG.md) records the shared components,
+settings modal, model picker and CodeViewer. The [web card](../../web/AGENTS.md)
+maps the current gallery, inspector and settings shell. Use the existing
+`0.7.0` tokens. Demo seeding, CI timing and editor dependencies are not U
+packets. See the [live queue](live-queue.md).
